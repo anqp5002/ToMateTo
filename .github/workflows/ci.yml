@@ -60,6 +60,7 @@ jobs:
         if: steps.project.outputs.present == 'true'
         with:
           channel: stable
+          flutter-version: 3.47.9
       - run: flutter pub get
         if: steps.project.outputs.present == 'true'
         working-directory: app
