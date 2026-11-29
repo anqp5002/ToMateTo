@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NoReturn
 
@@ -21,6 +23,9 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from tests.support.ddl import apply_ddl
+from tomateto._stubs.clock import FixedClock
+from tomateto.business.identity.config import IdentityConfig
+from tomateto.business.identity.session_token_service import SessionTokenService
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEST_DATABASE_URL = (
@@ -134,3 +139,18 @@ def db_session(db_connection: Connection) -> Iterator[Session]:
         yield session
     finally:
         session.close()
+
+
+@pytest.fixture
+def identity_config() -> IdentityConfig:
+    return IdentityConfig(jwt_secret=secrets.token_hex(32), otp_pepper=secrets.token_hex(32))
+
+
+@pytest.fixture
+def clock() -> FixedClock:
+    return FixedClock(datetime(2026, 11, 24, 12, tzinfo=UTC))
+
+
+@pytest.fixture
+def tokens(identity_config: IdentityConfig, clock: FixedClock) -> SessionTokenService:
+    return SessionTokenService(identity_config, clock)
