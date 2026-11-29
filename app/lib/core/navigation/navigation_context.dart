@@ -11,6 +11,7 @@ final class InternalTarget {
         uri.hasFragment ||
         !path.startsWith('/') ||
         !(path == '/' ||
+            path == '/collections' ||
             parts != null &&
                 parts.length == 2 &&
                 const {

@@ -53,7 +53,8 @@ GoRouter buildAppRouter({
         ),
       for (final (String path, String title) in <(String, String)>[
         ('/posts/:id', 'Chi tiết bài'),
-        ('/collections/:id', 'Bộ sưu tập'),
+        ('/collections', 'Bộ sưu tập'),
+        ('/collections/:id', 'Chi tiết bộ sưu tập'),
         ('/profiles/:id', 'Hồ sơ'),
       ])
         GoRoute(

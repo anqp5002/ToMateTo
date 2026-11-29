@@ -12,6 +12,8 @@ final class SessionController extends ChangeNotifier {
 
   final GraphQLTransport? _transport;
   final AccountSessionStore _store;
+  String? _userId;
+  String? get userId => _userId;
   String? displayName;
   bool busy = false;
   bool restored = false;
@@ -43,6 +45,7 @@ final class SessionController extends ChangeNotifier {
   Future<void> restore() async {
     try {
       final session = await _store.readSession();
+      _userId = session?.userId;
       displayName = session?.displayName;
       if (session != null) _watchExpiry(session);
     } on Exception {
@@ -93,6 +96,7 @@ final class SessionController extends ChangeNotifier {
       );
       await _store.setSession(session);
       _watchExpiry(session);
+      _userId = session.userId;
       displayName = label;
       return true;
     });
@@ -123,6 +127,7 @@ final class SessionController extends ChangeNotifier {
   Future<void> _clear() async {
     await _store.clearSession();
     _expiry?.cancel();
+    _userId = null;
     displayName = null;
   }
 

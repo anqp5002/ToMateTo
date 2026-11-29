@@ -38,8 +38,10 @@ void main() {
     );
     expect(await store.readToken(), 'sample');
     expect(controller.displayName, 'Minh');
+    expect(controller.userId, '1');
     expect(await controller.logout(), isTrue);
     expect(await store.readToken(), isNull);
+    expect(controller.userId, isNull);
   });
 
   test(
@@ -70,6 +72,7 @@ void main() {
       expect(await store.readToken(), 'sample');
       expect(await controller.endLocalSession(), isTrue);
       expect(await store.readToken(), isNull);
+      expect(controller.userId, isNull);
     },
   );
 }
