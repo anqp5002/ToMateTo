@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tomateto._stubs.clock import Clock
-from tomateto._stubs.errors import NotFoundError
+from tomateto._stubs.errors import UNAUTHENTICATED, AuthorizationError, NotFoundError
 from tomateto._stubs.post_repository import StubPostRepository
 from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
@@ -81,7 +81,10 @@ class SocialInteractionService:
     ) -> LikeStateData:
         """Đặt trạng thái thích của `principal` trên `post_id` (5 bước S9.1)."""
         self._policy.authorize_write(principal, WriteAction.LIKE)
-        assert principal is not None  # noqa: S101 - đã được policy đảm bảo
+        if principal is None:  # policy đã ném; nhánh này chỉ để thu hẹp kiểu
+            raise AuthorizationError(
+                "Cần đăng nhập để thực hiện thao tác này.", code=UNAUTHENTICATED
+            )
 
         excluded = self._block_filter.for_viewer(principal.user_id)
         post = self._posts.find_viewable(
@@ -118,7 +121,9 @@ class SocialInteractionService:
         """Lưu bài vào bộ chỉ định hoặc bộ mặc định "Đã lưu" (no-op nếu đã lưu)."""
         if principal is None:
             self._policy.authorize_write(None, WriteAction.SAVE)
-            raise AssertionError("unreachable")  # pragma: no cover
+            raise AuthorizationError(
+                "Cần đăng nhập để thực hiện thao tác này.", code=UNAUTHENTICATED
+            )  # pragma: no cover
 
         excluded = self._block_filter.for_viewer(principal.user_id)
         post = self._posts.find_viewable(
@@ -175,7 +180,9 @@ class SocialInteractionService:
         """Bỏ lưu bài khỏi bộ chỉ định hoặc chỉ bộ mặc định khi thiếu `collection_id` (O12)."""
         if principal is None:
             self._policy.authorize_write(None, WriteAction.SAVE)
-            raise AssertionError("unreachable")  # pragma: no cover
+            raise AuthorizationError(
+                "Cần đăng nhập để thực hiện thao tác này.", code=UNAUTHENTICATED
+            )  # pragma: no cover
 
         if collection_id is not None:
             collection = self._collections.find_by_id(collection_id)
