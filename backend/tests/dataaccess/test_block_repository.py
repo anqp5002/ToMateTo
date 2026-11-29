@@ -7,12 +7,12 @@ trùng, và không lẫn người không liên quan.
 from __future__ import annotations
 
 import pytest
-from app.dataaccess.social.block_repository import BlockRepository
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_user
+from tomateto.dataaccess.social.block_repository import BlockRepository
 
 
 def _block(session: Session, blocker_id: int, blocked_id: int) -> None:

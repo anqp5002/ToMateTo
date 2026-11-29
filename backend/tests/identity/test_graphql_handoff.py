@@ -4,23 +4,24 @@ import secrets
 from dataclasses import dataclass
 
 import strawberry
-from app._stubs.clock import FixedClock
-from app._stubs.errors import AuthorizationError
-from app.bootstrap.identity_scope import build_identity_service
-from app.business.identity.config import IdentityConfig
-from app.business.identity.session_token_service import SessionTokenService
-from app.dataaccess.identity.account_repository import AccountRepository
-from app.domain.identity.user import User
-from app.presentation.graphql.context import (
+from graphql import GraphQLError
+from sqlalchemy.orm import Session
+from starlette.requests import Request
+from strawberry.types import Info
+
+from tomateto._stubs.clock import FixedClock
+from tomateto._stubs.errors import AuthorizationError
+from tomateto.bootstrap.identity_scope import build_identity_service
+from tomateto.business.identity.config import IdentityConfig
+from tomateto.business.identity.session_token_service import SessionTokenService
+from tomateto.dataaccess.identity.account_repository import AccountRepository
+from tomateto.domain.identity.user import User
+from tomateto.presentation.graphql.context import (
     ContextFactory,
     RequestContext,
     SessionVerifier,
     require_principal,
 )
-from graphql import GraphQLError
-from sqlalchemy.orm import Session
-from starlette.requests import Request
-from strawberry.types import Info
 
 
 @dataclass

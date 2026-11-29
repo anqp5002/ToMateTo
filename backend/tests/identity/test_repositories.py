@@ -5,24 +5,24 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from app._stubs.clock import FixedClock
-from app._stubs.errors import AuthorizationError
-from app.bootstrap.identity_scope import build_identity_service
-from app.business.identity.config import IdentityConfig
-from app.business.identity.session_token_service import SessionTokenService
-from app.dataaccess.identity.account_repository import AccountRepository
-from app.dataaccess.identity.device_repository import DeviceRepository
-from app.dataaccess.identity.password_reset_repository import PasswordResetRepository
-from app.dataaccess.identity.session_repository import SessionRepository
-from app.domain.identity.password_reset import PasswordReset
-from app.domain.identity.revoked_token import RevokedToken
-from app.domain.identity.user import User
-from app.domain.identity.user_device import UserDevice
 from sqlalchemy import Connection, Engine, event, func, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_user
+from tomateto._stubs.clock import FixedClock
+from tomateto._stubs.errors import AuthorizationError
+from tomateto.bootstrap.identity_scope import build_identity_service
+from tomateto.business.identity.config import IdentityConfig
+from tomateto.business.identity.session_token_service import SessionTokenService
+from tomateto.dataaccess.identity.account_repository import AccountRepository
+from tomateto.dataaccess.identity.device_repository import DeviceRepository
+from tomateto.dataaccess.identity.password_reset_repository import PasswordResetRepository
+from tomateto.dataaccess.identity.session_repository import SessionRepository
+from tomateto.domain.identity.password_reset import PasswordReset
+from tomateto.domain.identity.revoked_token import RevokedToken
+from tomateto.domain.identity.user import User
+from tomateto.domain.identity.user_device import UserDevice
 
 
 def user_record(email: str | None = None) -> User:

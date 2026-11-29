@@ -6,11 +6,12 @@ from dataclasses import FrozenInstanceError
 from uuid import uuid4
 
 import pytest
-from app._stubs.errors import UNAUTHENTICATED, AuthorizationError
-from app._stubs.principal import Principal
-from app.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from app.domain.enum.write_action import WriteAction
-from app.domain.value.resource_ref import ResourceRef
+
+from tomateto._stubs.errors import UNAUTHENTICATED, AuthorizationError
+from tomateto._stubs.principal import Principal
+from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
+from tomateto.domain.enum.write_action import WriteAction
+from tomateto.domain.value.resource_ref import ResourceRef
 
 OWNER_ID = 7
 OTHER_ID = 99

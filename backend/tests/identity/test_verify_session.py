@@ -5,16 +5,16 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 import pytest
-from app._stubs.clock import FixedClock
-from app._stubs.errors import AuthorizationError
-from app.business.identity.config import IdentityConfig
-from app.business.identity.identity_service import IdentityService
-from app.business.identity.session_token_service import SessionTokenService
-from app.domain.identity.user import User
-from app.presentation.graphql.context import ContextFactory, SessionVerifier, require_principal
 from starlette.requests import Request
 
 from tests.fakes.fake_session_verifier import FakeSessionVerifier
+from tomateto._stubs.clock import FixedClock
+from tomateto._stubs.errors import AuthorizationError
+from tomateto.business.identity.config import IdentityConfig
+from tomateto.business.identity.identity_service import IdentityService
+from tomateto.business.identity.session_token_service import SessionTokenService
+from tomateto.domain.identity.user import User
+from tomateto.presentation.graphql.context import ContextFactory, SessionVerifier, require_principal
 
 
 class AccountSpy:

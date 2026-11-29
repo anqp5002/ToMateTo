@@ -10,14 +10,14 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app._stubs.pagination import PageRequest
-from app.dataaccess.social.notification_repository import NotificationRepository
-from app.domain.social.notification import Notification, NotificationType
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
+from tomateto._stubs.pagination import PageRequest
+from tomateto.dataaccess.social.notification_repository import NotificationRepository
+from tomateto.domain.social.notification import Notification, NotificationType
 
 BASE_TIME = datetime(2026, 11, 17, 8, 0, 0, tzinfo=UTC)
 

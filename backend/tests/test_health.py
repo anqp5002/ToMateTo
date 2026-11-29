@@ -1,7 +1,8 @@
 """Smoke test `/health`: phải 200 và KHÔNG chạm CSDL."""
 
-from app.main import app
 from fastapi.testclient import TestClient
+
+from tomateto.main import app
 
 client = TestClient(app)
 

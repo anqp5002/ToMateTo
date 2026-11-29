@@ -9,9 +9,10 @@ from typing import Final
 from uuid import UUID, uuid4
 
 import pytest
-from app._stubs.clock import Clock, FixedClock
-from app._stubs.db import make_engine, resolve_database_url
-from app._stubs.errors import (
+
+from tomateto._stubs.clock import Clock, FixedClock
+from tomateto._stubs.db import make_engine, resolve_database_url
+from tomateto._stubs.errors import (
     UNAUTHENTICATED,
     VALIDATION_FAILED,
     AuthorizationError,
@@ -23,9 +24,9 @@ from app._stubs.errors import (
     SystemError,
     ValidationError,
 )
-from app._stubs.pagination import CursorCodec, PageRequest
-from app._stubs.principal import Principal, SessionClaims
-from app._stubs.transaction import TransactionManager
+from tomateto._stubs.pagination import CursorCodec, PageRequest
+from tomateto._stubs.principal import Principal, SessionClaims
+from tomateto._stubs.transaction import TransactionManager
 
 INSTANT: Final = datetime(2026, 11, 17, 3, 4, 5, 123456, tzinfo=UTC)
 

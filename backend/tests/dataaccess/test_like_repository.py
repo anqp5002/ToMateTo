@@ -5,12 +5,12 @@ Không SQLite, không mock: fixture `db_session` của P2 dựng schema từ DDL
 
 from __future__ import annotations
 
-from app.dataaccess.social.like_repository import LikeRepository
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
+from tomateto.dataaccess.social.like_repository import LikeRepository
 
 
 def _count_likes(session: Session, post_id: int) -> int:

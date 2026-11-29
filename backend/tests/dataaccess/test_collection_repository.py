@@ -9,17 +9,17 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app._stubs.pagination import PageRequest
-from app.dataaccess.social.collection_repository import (
-    DEFAULT_COLLECTION_NAME,
-    CollectionRepository,
-    normalize_name,
-)
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
+from tomateto._stubs.pagination import PageRequest
+from tomateto.dataaccess.social.collection_repository import (
+    DEFAULT_COLLECTION_NAME,
+    CollectionRepository,
+    normalize_name,
+)
 
 
 def _insert_item(session: Session, *, collection_id: int, post_id: int, added_at: datetime) -> None:

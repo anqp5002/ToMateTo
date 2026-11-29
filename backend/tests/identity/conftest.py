@@ -2,9 +2,10 @@ import secrets
 from datetime import UTC, datetime
 
 import pytest
-from app._stubs.clock import FixedClock
-from app.business.identity.config import IdentityConfig
-from app.business.identity.session_token_service import SessionTokenService
+
+from tomateto._stubs.clock import FixedClock
+from tomateto.business.identity.config import IdentityConfig
+from tomateto.business.identity.session_token_service import SessionTokenService
 
 
 @pytest.fixture

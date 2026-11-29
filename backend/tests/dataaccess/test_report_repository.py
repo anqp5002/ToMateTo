@@ -8,13 +8,13 @@ Phủ yêu cầu bắt buộc: xoá bài → `post_id` NULL nhưng `original_pos
 from __future__ import annotations
 
 import pytest
-from app.dataaccess.social.report_repository import ReportRepository
-from app.domain.social.report import Report
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
+from tomateto.dataaccess.social.report_repository import ReportRepository
+from tomateto.domain.social.report import Report
 
 SNAPSHOT = {"caption": "ảnh chụp nội dung", "dish": "phở", "author": 1}
 

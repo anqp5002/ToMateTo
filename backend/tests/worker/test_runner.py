@@ -5,11 +5,12 @@ from threading import Event, Thread
 from typing import Any
 
 import pytest
-from app.bootstrap.worker_scope import WorkerScope
-from app.shared.job_lock import JobLock
-from app.worker.background_job_runner import BackgroundJobRunner, JobStatus
 from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
+
+from tomateto.bootstrap.worker_scope import WorkerScope
+from tomateto.shared.job_lock import JobLock
+from tomateto.worker.background_job_runner import BackgroundJobRunner, JobStatus
 
 
 class FakeSession:
