@@ -1,7 +1,7 @@
 """Fixture CSDL PostgreSQL thật cho toàn bộ test backend (SPEC S8 r2 §5).
 
 Không SQLite, không mock: mỗi session tạo `tomateto_test` nếu thiếu, dựng schema
-bằng DDL nguyên văn DOC 6.4-B (T12–T17, T25 + bảng cha), mỗi test chạy trong một
+bằng Alembic `upgrade head` từ `db/migrations`, mỗi test chạy trong một
 transaction rồi rollback. Thiếu CSDL thì báo rõ và bỏ qua test cần DB, không
 xanh giả.
 """
@@ -10,17 +10,19 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NoReturn
 
 import psycopg
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import Connection, Engine, create_engine
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import OperationalError as SQLAlchemyOperationalError
 from sqlalchemy.orm import Session, sessionmaker
-
-from tests.support.ddl import apply_ddl
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEST_DATABASE_URL = (
@@ -93,14 +95,33 @@ def database_url() -> str:
     return resolve_test_database_url()
 
 
+def apply_migrations(database_url: str) -> None:
+    """Chạy Alembic `upgrade head` (idempotent) trên DB test."""
+    repo_root_str = str(REPO_ROOT)
+    if repo_root_str not in sys.path:
+        sys.path.insert(0, repo_root_str)
+    cfg = Config(str(REPO_ROOT / "db" / "alembic.ini"))
+    cfg.set_main_option("script_location", str(REPO_ROOT / "db" / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", database_url)
+    previous_database_url = os.environ.get("DATABASE_URL")
+    os.environ["DATABASE_URL"] = database_url
+    try:
+        command.upgrade(cfg, "head")
+    finally:
+        if previous_database_url is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = previous_database_url
+
+
 @pytest.fixture(scope="session")
 def db_engine(database_url: str) -> Iterator[Engine]:
-    """Engine session-scoped; schema được dựng lại một lần từ DDL 6.4-B."""
+    """Engine session-scoped; schema được dựng từ Alembic migration `head`."""
     ensure_database(database_url)
     engine = create_engine(database_url, pool_pre_ping=True, future=True)
     try:
-        apply_ddl(engine)
-    except psycopg.OperationalError as error:
+        apply_migrations(database_url)
+    except (psycopg.OperationalError, SQLAlchemyOperationalError) as error:
         engine.dispose()
         _skip_without_postgres(make_url(database_url), error)
     try:

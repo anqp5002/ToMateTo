@@ -42,7 +42,22 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy .
-      - run: pytest -q
+      - name: Verify Alembic migrations (upgrade, downgrade, upgrade)
+        env:
+          PYTHONPATH: ..:.
+          DATABASE_URL: ${{ env.DATABASE_URL_TEST }}
+        run: |
+          alembic -c ../db/alembic.ini upgrade head
+          alembic -c ../db/alembic.ini downgrade base
+          alembic -c ../db/alembic.ini upgrade head
+      - name: Run backend and db tests
+        env:
+          PYTHONPATH: ..:.
+          DATABASE_URL: ${{ env.DATABASE_URL_TEST }}
+          ALLOW_TEST_DATABASE_RESET: "1"
+        run: |
+          pytest -q
+          pytest ../db/tests -q
 
   flutter:
     runs-on: ubuntu-latest

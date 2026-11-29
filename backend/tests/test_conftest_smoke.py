@@ -1,37 +1,74 @@
-"""Kiểm conftest: DDL trích đúng bảng, dữ liệu test bị rollback giữa các test."""
+"""Kiểm conftest: Alembic migration dựng đủ 25 bảng và dữ liệu test bị rollback."""
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Final
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session
 
-from tests.support.ddl import REQUIRED_TABLES, ddl_statements
 from tests.support.factories import insert_post, insert_user
 
+REPO_ROOT: Final = Path(__file__).resolve().parents[2]
+EXPECTED_TABLES: Final[frozenset[str]] = frozenset(
+    {
+        "users",
+        "password_resets",
+        "revoked_tokens",
+        "user_devices",
+        "media_assets",
+        "dishes",
+        "restaurants",
+        "tags",
+        "posts",
+        "post_images",
+        "post_tags",
+        "likes",
+        "follows",
+        "collections",
+        "collection_items",
+        "reports",
+        "notifications",
+        "chat_sessions",
+        "chat_messages",
+        "trending_runs",
+        "trending_post_snapshots",
+        "trending_dish_snapshots",
+        "trending_tag_snapshots",
+        "media_cleanup_jobs",
+        "user_blocks",
+    }
+)
 ROLLBACK_PROBE_EMAIL = "rollback-probe@example.invalid"
 
 
-def test_ddl_trich_du_bang_va_khong_sua_ddl() -> None:
-    statements = ddl_statements()
+def test_alembic_version_tai_head(db_connection: Connection) -> None:
+    cfg = Config(str(REPO_ROOT / "db" / "alembic.ini"))
+    cfg.set_main_option("script_location", str(REPO_ROOT / "db" / "migrations"))
+    expected_head = ScriptDirectory.from_config(cfg).get_current_head()
 
-    creates = [item for item in statements if item.startswith("CREATE TABLE")]
-    assert len(creates) == len(REQUIRED_TABLES)
-    table_names = {item.split()[2].strip() for item in creates}
-    assert table_names == set(REQUIRED_TABLES)
-    # Không kéo theo bảng ngoài phạm vi hay câu lệnh ALTER trỏ media_assets.
-    assert not any("media_assets" in item for item in statements)
-    assert not any(item.startswith(("COMMENT ON", "BEGIN", "COMMIT")) for item in statements)
+    version = db_connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+
+    assert expected_head is not None
+    assert version == expected_head
 
 
 def test_schema_co_du_bang(db_connection: Connection) -> None:
-    rows = db_connection.execute(
-        text(
-            "SELECT table_name FROM information_schema.tables"
-            " WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
-        )
-    ).scalars()
+    rows = set(
+        db_connection.execute(
+            text(
+                "SELECT table_name FROM information_schema.tables"
+                " WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+            )
+        ).scalars()
+    )
 
-    assert set(REQUIRED_TABLES) <= set(rows)
+    assert "alembic_version" in rows
+    assert EXPECTED_TABLES <= rows
+    assert len(EXPECTED_TABLES) == 25
 
 
 def test_01_ghi_du_lieu_trong_test(db_session: Session) -> None:

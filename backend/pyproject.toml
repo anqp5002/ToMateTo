@@ -19,6 +19,7 @@ dependencies = [
   # 2.11 bỏ `_typing_extra.is_new_type` → strawberry 0.237 không import được; ghim 2.10.x.
   "pydantic==2.10.6",
   "pydantic-settings==2.7.0",
+  "alembic==1.14.1",
 ]
 
 [project.optional-dependencies]
