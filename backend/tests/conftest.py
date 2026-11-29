@@ -63,12 +63,15 @@ def _libpq_url(url: URL) -> str:
 
 
 def _skip_without_postgres(url: URL, error: BaseException) -> NoReturn:
-    pytest.skip(
+    reason = (
         "Không kết nối được PostgreSQL "
         f"({url.host}:{url.port}/{url.database}). Docker có thể đang tắt: chạy"
         " `docker compose up -d postgres` rồi `cd backend && pytest -q`. Không dùng"
-        f" SQLite/mock. Lỗi gốc: {type(error).__name__}",
+        f" SQLite/mock. Lỗi gốc: {type(error).__name__}"
     )
+    if os.environ.get("REQUIRE_POSTGRES", "").strip().lower() in {"1", "true"}:
+        pytest.fail(reason)
+    pytest.skip(reason)
 
 
 def ensure_database(url_text: str) -> None:

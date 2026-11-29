@@ -27,6 +27,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      REQUIRE_POSTGRES: '1'
       DATABASE_URL_TEST: postgresql+psycopg://tomateto:change_me_dev_only@localhost:5432/tomateto_test
     defaults:
       run:
