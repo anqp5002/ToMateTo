@@ -84,5 +84,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Chưa có dữ liệu.'), findsOneWidget);
+
+    await tester.tap(find.text('Đọc bảng tin thử'));
+    await tester.pump();
+    responses.last.complete(
+      http.Response('{"data":{"feed":{"edges":[{"node":null}]}}}', 200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa tải được dữ liệu.'), findsOneWidget);
+    expect(find.text('Đã đọc được bảng tin.'), findsNothing);
+
+    await tester.tap(find.text('Thử lại'));
+    await tester.pump();
+    responses.last.complete(
+      http.Response('{"data":{"feed":{"edges":[{"node":{"id":"p1"}}]}}}', 200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Đã đọc được bảng tin.'), findsOneWidget);
   });
 }

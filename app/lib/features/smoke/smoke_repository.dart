@@ -19,8 +19,15 @@ final class SmokeRepository {
     }
     final Object? feed = response.data?['feed'];
     final Object? edges = feed is JsonMap ? feed['edges'] : null;
-    return edges is List<Object?>
-        ? Result<bool>.success(edges.isNotEmpty)
-        : Result<bool>.failed(AppFailure(FailureKind.internalError));
+    if (edges is! List<Object?> || !edges.every(_hasPostId)) {
+      return Result<bool>.failed(AppFailure(FailureKind.internalError));
+    }
+    return Result<bool>.success(edges.isNotEmpty);
+  }
+
+  static bool _hasPostId(Object? edge) {
+    final Object? node = edge is JsonMap ? edge['node'] : null;
+    final Object? id = node is JsonMap ? node['id'] : null;
+    return id is String && id.isNotEmpty;
   }
 }
