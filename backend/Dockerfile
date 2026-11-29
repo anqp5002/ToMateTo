@@ -16,7 +16,7 @@ ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 WORKDIR /build
 # Cài dependency + package trước để tận dụng cache layer khi mã đổi.
 COPY backend/pyproject.toml ./backend/pyproject.toml
-COPY backend/app ./backend/app
+COPY backend/src ./backend/src
 RUN pip install --no-cache-dir ./backend
 
 # ---------- runtime ----------
@@ -25,7 +25,7 @@ FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     VIRTUAL_ENV=/opt/venv \
-    PYTHONPATH=/srv/backend \
+    PYTHONPATH=/srv/backend/src \
     UPLOAD_DIR=/srv/uploads
 
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"
@@ -42,4 +42,4 @@ USER appuser
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "tomateto.main:app", "--host", "0.0.0.0", "--port", "8000"]
