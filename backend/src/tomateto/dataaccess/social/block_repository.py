@@ -19,13 +19,21 @@ class BlockRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def list_blocked_user_ids(self, viewer_id: int) -> list[int]:
+    def list_blocked_user_ids(self, viewer_id: int, *, two_way: bool = True) -> list[int]:
         """Mã những người phải ẩn với `viewer`, theo cả hai chiều, đã sắp xếp.
 
         Một câu `SELECT DISTINCT CASE …` trên các dòng có `viewer` ở một trong hai
         cột: dòng `viewer → X` trả `X`, dòng `X → viewer` cũng trả `X`. Nhờ
         `DISTINCT`, chặn chéo hai chiều vẫn chỉ ra một mã.
         """
+        if not two_way:
+            return list(
+                self._session.scalars(
+                    select(UserBlock.blocked_id)
+                    .where(UserBlock.blocker_id == viewer_id)
+                    .order_by(UserBlock.blocked_id)
+                )
+            )
         other_side = case(
             (UserBlock.blocker_id == viewer_id, UserBlock.blocked_id),
             else_=UserBlock.blocker_id,
