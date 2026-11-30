@@ -25,6 +25,7 @@ REQUIRED_TABLES: Final[tuple[str, ...]] = (
     "revoked_tokens",
     "user_devices",
     "dishes",
+    "tags",
     "restaurants",
     "posts",
     "likes",
@@ -34,6 +35,12 @@ REQUIRED_TABLES: Final[tuple[str, ...]] = (
     "reports",
     "notifications",
     "user_blocks",
+    "chat_sessions",
+    "chat_messages",
+    "trending_runs",
+    "trending_post_snapshots",
+    "trending_dish_snapshots",
+    "trending_tag_snapshots",
 )
 
 #: Thứ tự xóa ngược thứ tự tạo để không vướng khóa ngoại.
