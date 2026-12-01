@@ -8,6 +8,7 @@ description = "ToMateTo backend — FastAPI + Strawberry GraphQL"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi==0.115.6",
+  "httpx==0.28.1",
   "uvicorn[standard]==0.34.0",
   "strawberry-graphql==0.237.3",
   # graphql-core 3.3 changes execute(), incompatible with this Strawberry version.

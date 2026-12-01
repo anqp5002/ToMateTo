@@ -29,8 +29,21 @@ backend/
     └── integration/<module>/   cần PostgreSQL (HTTP/GraphQL, repository thật)
 ```
 
-`contract/` và `integration/` hiện chỉ có `__init__.py` (chưa có mã). `<module>` là `identity`,
-`social`, `content`, `discovery`, `assistant`… theo DOC 6.1-A §3.
+`<module>` là `identity`, `social`, `content`, `discovery`, `assistant`… theo DOC 6.1-A §3.
+
+## Cấu hình Discovery và Assistant S9
+
+- `AI_PROVIDER_URL` và `AI_PROVIDER_KEY` phải được cấu hình cùng nhau; có thể để trống cả hai.
+  Khi không cấu hình AI, ứng dụng vẫn khởi động nếu các cấu hình bắt buộc khác hợp lệ. Yêu cầu
+  trợ lý trả lỗi `INTEGRATION_UNAVAILABLE`; câu trả lời được lưu ở trạng thái `FALLBACK` nếu có
+  dữ liệu công khai phù hợp, hoặc `FAILED` nếu không có. Có thể đọc lại qua lịch sử trợ lý.
+- Điểm nối `app.state.block_filter_for` cần được cấu hình bằng bộ lọc chặn dùng chung của nhóm.
+  Khi chưa được cấu hình, các operation S9 sử dụng bộ lọc cho người đã đăng nhập trả
+  `INTEGRATION_UNAVAILABLE`, gồm tìm kiếm, xu hướng và trợ lý. Khách chưa đăng nhập dùng danh
+  sách chặn rỗng; quyền truy cập của từng operation vẫn được kiểm tra riêng.
+- Tìm kiếm bài viết cần `app.state.search_post_cards_factory` nối tới adapter sử dụng
+  `PostSummaryBuilder` của nhóm. Nếu có bài viết trong kết quả mà adapter chưa được cấu hình,
+  tìm kiếm trả `INTEGRATION_UNAVAILABLE` thay vì trả thẻ bài thiếu dữ liệu.
 
 ## Đặt mã ở đâu
 
