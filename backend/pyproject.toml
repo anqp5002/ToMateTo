@@ -20,6 +20,8 @@ dependencies = [
   "pydantic==2.10.6",
   "pydantic-settings==2.7.0",
   "alembic==1.14.1",
+  "pillow==11.1.0",
+  "python-multipart==0.0.20",
 ]
 
 [project.optional-dependencies]

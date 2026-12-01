@@ -1,10 +1,11 @@
+from collections.abc import Collection
 from pathlib import Path
 
-from sqlalchemy import delete, insert, select, text, update
+from sqlalchemy import and_, delete, exists, func, insert, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from tomateto.dataaccess.content.common import snapshot, values
-from tomateto.dataaccess.schema import post_images, posts
+from tomateto.dataaccess.schema import post_images, posts, user_blocks
 from tomateto.domain.content.paging import FeedItem, PageRequest, PageResult, PostCursor
 from tomateto.domain.content.records import PostImageRecord, PostRecord
 
@@ -19,6 +20,39 @@ class PostRepository:
         statement = select(posts).where(posts.c.id == post_id)
         if for_update:
             statement = statement.with_for_update()
+        row = self.session.execute(statement).mappings().first()
+        return snapshot(PostRecord, row) if row else None
+
+    def find_viewable(
+        self,
+        post_id: int,
+        viewer_id: int | None,
+        *,
+        excluded_user_ids: Collection[int] = (),
+    ) -> PostRecord | None:
+        excluded = set(excluded_user_ids)
+        statement = select(posts).where(
+            posts.c.id == post_id,
+            posts.c.is_hidden.is_(False),
+        )
+        if excluded:
+            statement = statement.where(posts.c.user_id.notin_(excluded))
+        if viewer_id is not None:
+            block_exists = exists(
+                select(1).where(
+                    or_(
+                        and_(
+                            user_blocks.c.blocker_id == viewer_id,
+                            user_blocks.c.blocked_id == posts.c.user_id,
+                        ),
+                        and_(
+                            user_blocks.c.blocker_id == posts.c.user_id,
+                            user_blocks.c.blocked_id == viewer_id,
+                        ),
+                    )
+                )
+            )
+            statement = statement.where(~block_exists)
         row = self.session.execute(statement).mappings().first()
         return snapshot(PostRecord, row) if row else None
 
@@ -100,6 +134,21 @@ class PostRepository:
         return self._page(page, viewer_id, blocked_user_ids=blocked_user_ids)
 
     def list_by_author(
-        self, author_id: int, page: PageRequest, viewer_id: int | None = None
+        self,
+        author_id: int,
+        page: PageRequest,
+        viewer_id: int | None = None,
+        *,
+        excluded_user_ids: Collection[int] = (),
     ) -> PageResult:
+        if author_id in set(excluded_user_ids):
+            return PageResult((), False, None)
         return self._page(page, viewer_id, author_id)
+
+    def count_visible_by_author(self, author_id: int) -> int:
+        count = self.session.execute(
+            select(func.count())
+            .select_from(posts)
+            .where(posts.c.user_id == author_id, posts.c.is_hidden.is_(False))
+        ).scalar_one()
+        return int(count)
