@@ -4,13 +4,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import select, text
+from sqlalchemy import BigInteger, all_, literal, select, text, tuple_
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.selectable import Exists
 
 from tomateto._stubs.errors import ValidationError
 from tomateto._stubs.pagination import PageRequest
 from tomateto.dataaccess.discovery.page import RepositoryPage
 from tomateto.dataaccess.discovery.ranked_cursor import RankedCursorCodec, TrendingCursor
+from tomateto.dataaccess.schema import dishes, posts
 from tomateto.domain.discovery.trending import (
     TrendingDishSnapshot,
     TrendingPostSnapshot,
@@ -74,6 +77,29 @@ class TrendingDish:
     dish_id: int
     name: str
     score: Decimal
+
+
+@dataclass(frozen=True)
+class CatalogDish:
+    dish_id: int
+    name: str
+
+
+def _has_visible_post_snapshot(run_id: int, excluded_user_ids: frozenset[int]) -> Exists:
+    excluded = literal(sorted(excluded_user_ids), type_=ARRAY(BigInteger))
+    return (
+        select(1)
+        .select_from(TrendingPostSnapshot)
+        .join(posts, posts.c.id == TrendingPostSnapshot.post_id)
+        .where(
+            TrendingPostSnapshot.run_id == run_id,
+            posts.c.dish_id == dishes.c.id,
+            posts.c.is_hidden.is_(False),
+            posts.c.user_id != all_(excluded),
+        )
+        .correlate(dishes)
+        .exists()
+    )
 
 
 class TrendingSnapshotRepository:
@@ -181,34 +207,49 @@ class TrendingSnapshotRepository:
             if not isinstance(decoded, TrendingCursor):
                 raise ValidationError("Con trỏ không hợp lệ.")
             key = decoded
-        statement = text("""
-            SELECT s.dish_id, d.name, s.score
-            FROM trending_dish_snapshots s JOIN dishes d ON d.id=s.dish_id
-            WHERE s.run_id=:run_id AND EXISTS (
-                SELECT 1 FROM trending_post_snapshots ps JOIN posts p ON p.id=ps.post_id
-                WHERE ps.run_id=s.run_id AND p.dish_id=s.dish_id AND NOT p.is_hidden
-                AND p.user_id <> ALL(CAST(:blocked_user_ids AS bigint[]))
-            ) AND (CAST(:after_score AS numeric) IS NULL
-                   OR (s.score,s.dish_id)<(:after_score,:after_id))
-            ORDER BY s.score DESC,s.dish_id DESC LIMIT :limit
-        """)
-        rows = (
-            self._session.execute(
-                statement,
-                {
-                    "run_id": run_id,
-                    "blocked_user_ids": list(excluded_user_ids),
-                    "after_score": key.score if key else None,
-                    "after_id": key.target_id if key else None,
-                    "limit": page.first + 1,
-                },
+        statement = (
+            select(TrendingDishSnapshot.dish_id, dishes.c.name, TrendingDishSnapshot.score)
+            .join(dishes, dishes.c.id == TrendingDishSnapshot.dish_id)
+            .where(
+                TrendingDishSnapshot.run_id == run_id,
+                _has_visible_post_snapshot(run_id, excluded_user_ids),
             )
-            .mappings()
-            .all()
+            .order_by(TrendingDishSnapshot.score.desc(), TrendingDishSnapshot.dish_id.desc())
+            .limit(page.first + 1)
         )
+        if key is not None:
+            statement = statement.where(
+                tuple_(TrendingDishSnapshot.score, TrendingDishSnapshot.dish_id)
+                < tuple_(literal(key.score), literal(key.target_id))
+            )
+        rows = self._session.execute(statement).mappings()
         items = [TrendingDish(int(r["dish_id"]), str(r["name"]), Decimal(r["score"])) for r in rows]
         return RepositoryPage.from_rows(
             items,
             page,
             lambda item: self._codec.encode_trending(run_id, item.score, item.dish_id, scope=scope),
         )
+
+    def list_seed_dishes(
+        self, limit: int, *, run_id: int | None, excluded_user_ids: frozenset[int]
+    ) -> list[CatalogDish]:
+        """Read the public catalog, leaving all visible trending matches in their own pool."""
+        statement = (
+            select(dishes.c.id, dishes.c.name)
+            .where(dishes.c.is_seed.is_(True))
+            .order_by(dishes.c.id)
+            .limit(limit)
+        )
+        if run_id is not None:
+            already_trending = (
+                select(1)
+                .where(
+                    TrendingDishSnapshot.run_id == run_id,
+                    TrendingDishSnapshot.dish_id == dishes.c.id,
+                    _has_visible_post_snapshot(run_id, excluded_user_ids),
+                )
+                .correlate(dishes)
+                .exists()
+            )
+            statement = statement.where(~already_trending)
+        return [CatalogDish(int(row.id), str(row.name)) for row in self._session.execute(statement)]

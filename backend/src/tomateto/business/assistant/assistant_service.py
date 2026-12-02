@@ -1,7 +1,7 @@
 """Assistant transaction boundaries, owner checks, and bounded public context."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from sqlalchemy.orm import Session
@@ -10,20 +10,25 @@ from tomateto._stubs.clock import Clock
 from tomateto._stubs.errors import (
     UNAUTHENTICATED,
     AuthorizationError,
+    FieldError,
     IntegrationError,
     NotFoundError,
     ValidationError,
 )
 from tomateto._stubs.pagination import PageRequest
 from tomateto._stubs.transaction import TransactionManager
+from tomateto.business.assistant.post_draft import PostDraftData
 from tomateto.business.discovery.geo import distance_meters
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
 from tomateto.dataaccess.assistant.chat_repository import (
     AssistantConversationRepository,
     ClaimResult,
+    PublicContextRow,
     ReplyResult,
     SessionSummary,
 )
+from tomateto.dataaccess.content.dish_repo import DishRepository
+from tomateto.dataaccess.content.restaurant_repo import RestaurantRepository
 from tomateto.dataaccess.discovery.page import RepositoryPage
 from tomateto.dataaccess.discovery.search_repository import NearbyCandidate
 from tomateto.domain.assistant.chat import ChatMessage
@@ -53,10 +58,18 @@ _COORDINATES = re.compile(
     r"(?:\s*[NSEW]\b)?",
     re.I,
 )
+_AI_UNAVAILABLE = "Trợ lý đang bận. Vui lòng thử lại sau."
+_RESOURCE_MISSING = "Nội dung này không còn khả dụng."
+_MAX_REFERENCES = 20
+_BIGINT_MAX = 2**63 - 1
 
 
 def _sanitized(value: str) -> str:
     return _COORDINATES.sub("[đã ẩn vị trí]", _PRIVATE_DATA.sub("[đã ẩn]", value))
+
+
+def _reference_ids(ids: tuple[int, ...]) -> tuple[int, ...]:
+    return tuple(dict.fromkeys(i for i in ids if 0 < i <= _BIGINT_MAX))[:_MAX_REFERENCES]
 
 
 class NearbyReader(Protocol):
@@ -69,6 +82,40 @@ class NearbyReader(Protocol):
 class AssistantReplyData:
     session_id: int
     message: ChatMessage
+
+
+@dataclass(frozen=True)
+class AssistantReferences:
+    posts: list[PublicContextRow]
+    dishes: dict[int, str]
+    restaurants: dict[int, str]
+
+    def render(self) -> str:
+        """Use current database labels and join dishes to places only through real posts."""
+        suggestions: list[str] = []
+        shown_dishes: set[int] = set()
+        shown_restaurants: set[int] = set()
+        for post in self.posts:
+            dish = _sanitized(post.dish_name)
+            restaurant = _sanitized(post.restaurant_name) if post.restaurant_name else None
+            suggestions.append(f"{dish} tại {restaurant}" if restaurant else dish)
+            shown_dishes.add(post.dish_id)
+            if post.restaurant_id is not None:
+                shown_restaurants.add(post.restaurant_id)
+        suggestions.extend(
+            _sanitized(name) for dish_id, name in self.dishes.items() if dish_id not in shown_dishes
+        )
+        places = [
+            _sanitized(name)
+            for place_id, name in self.restaurants.items()
+            if place_id not in shown_restaurants
+        ]
+        parts = []
+        if suggestions:
+            parts.append("Bạn có thể tham khảo món " + "; ".join(dict.fromkeys(suggestions)) + ".")
+        if places:
+            parts.append("Quán gợi ý: " + "; ".join(dict.fromkeys(places)) + ".")
+        return " ".join(parts)
 
 
 class AssistantService:
@@ -89,6 +136,8 @@ class AssistantService:
         self.adapter = adapter
         self.policy = policy
         self.repo = AssistantConversationRepository(session, clock)
+        self.dishes = DishRepository(session)
+        self.restaurants = RestaurantRepository(session)
         self.nearby_reader = nearby_reader
         self.default_location = default_location
 
@@ -187,6 +236,61 @@ class AssistantService:
 
         return self.transaction.run(read)
 
+    def create_post_draft(self, message_id: int, principal: Principal | None) -> PostDraftData:
+        """Read and recheck a draft without creating a post or consuming a media ticket."""
+        user = self._user(principal)
+
+        def read() -> PostDraftData:
+            message = self.repo.find_message(message_id, user.user_id)
+            if message is None:
+                owner = self.repo.find_message_owner(message_id)
+                if owner is not None and owner != user.user_id:
+                    note = "Bạn không có quyền thực hiện thao tác này."
+                    raise AuthorizationError(
+                        note, field_errors=(FieldError("messageId", "OWNER_REQUIRED", note),)
+                    )
+            if (
+                message is None
+                or message.role != "assistant"
+                or message.status not in {"OK", "FALLBACK"}
+            ):
+                raise self._draft_missing()
+            draft = self._validated_draft(message.post_draft)
+            if draft is None:
+                raise self._draft_missing()
+            return draft
+
+        return self.transaction.run(read)
+
+    @staticmethod
+    def _draft_missing() -> NotFoundError:
+        return NotFoundError(
+            _RESOURCE_MISSING,
+            field_errors=(FieldError("messageId", "RESOURCE_MISSING", _RESOURCE_MISSING),),
+        )
+
+    def _validated_draft(self, payload: dict[str, object] | None) -> PostDraftData | None:
+        draft = PostDraftData.from_payload(payload, _sanitized)
+        if draft is None:
+            return None
+        try:
+            dish = self.dishes.find_by_name_normalized(draft.dish_name)
+            restaurant = (
+                self.restaurants.find_by_name_normalized(draft.restaurant_name)
+                if draft.restaurant_name is not None
+                else None
+            )
+        except ValueError:
+            # An ambiguous restaurant name is insufficient to identify a saved reference.
+            return None
+        if dish is None or (draft.restaurant_name is not None and restaurant is None):
+            return None
+        return replace(
+            draft,
+            dish_name=_sanitized(dish.name),
+            restaurant_name=_sanitized(restaurant.name) if restaurant is not None else None,
+        )
+
     def _location(self, location: tuple[float, float] | None) -> tuple[float, float] | None:
         effective = location if location is not None else self.default_location
         if effective is not None and not (
@@ -242,13 +346,11 @@ class AssistantService:
         try:
             candidate = self.adapter.complete(context)
             if not candidate.content.strip():
-                raise IntegrationError("Trợ lý đang bận. Vui lòng thử lại sau.")
-            result = self.transaction.run(
-                lambda: self._validated(candidate, context, user.user_id, location)
-            )
+                raise IntegrationError(_AI_UNAVAILABLE)
+            result = self.transaction.run(lambda: self._validated(candidate, user.user_id))
         except IntegrationError:
             unavailable = True
-            result = self.transaction.run(lambda: self._fallback(context, user.user_id, location))
+            result = self.transaction.run(lambda: self._fallback(context, user.user_id))
         committed = self.transaction.run(
             lambda: self.repo.complete_reply(
                 claim.reply_id, user.user_id, claim.processing_version, result, self.clock.now()
@@ -258,7 +360,10 @@ class AssistantService:
         if current is None:
             raise NotFoundError("Không tìm thấy phiên hoặc tin nhắn.")
         if unavailable and committed:
-            raise IntegrationError(message="Trợ lý đang bận. Vui lòng thử lại sau.")
+            raise IntegrationError(
+                _AI_UNAVAILABLE,
+                field_errors=(FieldError("message", "AI_UNAVAILABLE", _AI_UNAVAILABLE),),
+            )
         return AssistantReplyData(sid, current)
 
     def _prompt_context(
@@ -279,45 +384,28 @@ class AssistantService:
     def _validated(
         self,
         candidate: AiCompletion,
-        context: PromptContext,
         user_id: int,
-        location: tuple[float, float] | None = None,
     ) -> ReplyResult:
-        current = self._public_context(context.question, user_id, location)
-        visible = {p.post_id: p for p in current.posts}
-        allowed = [visible[p.post_id] for p in context.posts if p.post_id in visible]
-        # Ignore references not found in the freshly checked, visible context.
-        # Provider prose is not used, so dropped references cannot leak via text.
-        post_ids = set(candidate.post_ids) & {p.post_id for p in allowed}
-        dish_ids = set(candidate.dish_ids) & {p.dish_id for p in allowed}
-        restaurant_ids = set(candidate.restaurant_ids) & {
-            p.restaurant_id for p in allowed if p.restaurant_id is not None
-        }
-        selected = next(
-            (
-                post
-                for post in allowed
-                if post.post_id in post_ids
-                or post.dish_id in dish_ids
-                or post.restaurant_id in restaurant_ids
-            ),
-            None,
+        references = AssistantReferences(
+            self._visible_posts(_reference_ids(candidate.post_ids), user_id),
+            self.repo.referenced_dish_names(_reference_ids(candidate.dish_ids)),
+            self.repo.referenced_restaurant_names(_reference_ids(candidate.restaurant_ids)),
         )
-        if selected is None:
-            raise IntegrationError("Trợ lý đang bận. Vui lòng thử lại sau.")
-        # S9: câu mẫu từ dữ liệu đã kiểm; S10 cần kiểm nội dung AI trước khi đo NFR-15.
-        answer = "Bạn có thể tham khảo món " + selected.dish_name
-        if selected.restaurant_name:
-            answer += " tại " + selected.restaurant_name
-        return ReplyResult("OK", answer + ".", None)
+        answer = references.render()
+        if not answer:
+            raise IntegrationError(_AI_UNAVAILABLE)
+        draft = self._validated_draft(candidate.draft)
+        return ReplyResult("OK", answer, draft.to_payload() if draft is not None else None)
 
-    def _fallback(
-        self, context: PromptContext, user_id: int, location: tuple[float, float] | None = None
-    ) -> ReplyResult:
-        visible = {
-            p.post_id: p for p in self._public_context(context.question, user_id, location).posts
-        }
-        posts = [visible[p.post_id] for p in context.posts if p.post_id in visible]
+    def _visible_posts(self, ids: tuple[int, ...], user_id: int) -> list[PublicContextRow]:
+        if not ids:
+            return []
+        return self.repo.list_public_context(
+            user_id, len(ids), excluded_user_ids=self.excluded_user_ids, post_ids=ids
+        )
+
+    def _fallback(self, context: PromptContext, user_id: int) -> ReplyResult:
+        posts = self._visible_posts(tuple(post.post_id for post in context.posts), user_id)
         if not posts:
             return ReplyResult("FAILED", "")
-        return ReplyResult("FALLBACK", "Bạn có thể tham khảo món " + posts[0].dish_name + ".")
+        return ReplyResult("FALLBACK", AssistantReferences(posts[:1], {}, {}).render())

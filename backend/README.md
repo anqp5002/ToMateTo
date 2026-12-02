@@ -45,6 +45,26 @@ backend/
   `PostSummaryBuilder` của nhóm. Nếu có bài viết trong kết quả mà adapter chưa được cấu hình,
   tìm kiếm trả `INTEGRATION_UNAVAILABLE` thay vì trả thẻ bài thiếu dữ liệu.
 
+## Quy ước Discovery và Assistant S10
+
+- **O-01 · Quán gần.** Khi thiếu vị trí, BE lấy tâm Hà Nội từ
+  `ASSISTANT_DEFAULT_LATITUDE` và `ASSISTANT_DEFAULT_LONGITUDE` và trả `usedDefaultLocation=true`.
+  Cặp `21.0285, 105.8542` trong cấu hình mẫu là giá trị tạm chờ BE và FE thống nhất.
+- **O-07 · Dùng bản nháp.** BE tra lại món và quán khi người dùng mở bản nháp. Nếu món đã
+  bị xoá, BE trả `NOT_FOUND · RESOURCE_MISSING` để MH-08 tránh điền một món đã mất.
+  Đây là phương án S10 đề nghị FE đối chiếu.
+- **O-08 · Lý do quay món.** DOC 7.1-A v1.5 §5 quy định hai câu theo nguồn. Món xu hướng
+  trả “Món đang được quan tâm”, món từ danh mục trả “Món gợi ý từ danh mục”.
+  Quy mô 40 và tỷ lệ 70/30 vẫn là đề xuất cấu hình chờ Lead/DB duyệt.
+- **Bộ 20 câu NFR-15.** Test cố định nội dung câu hỏi, đáp án và điều kiện chấm trong
+  `data/ai_questions_20.json` bằng SHA-256 trên JSON chuẩn hoá. Lead/DB cần duyệt bộ này
+  trước lượt đo S11. Khi thay bộ đã duyệt, cập nhật dữ liệu và mã kiểm cùng nhau.
+
+Để nghiệm thu theo hướng dẫn nhóm 4.4, chạy từng ca, ví dụ `pytest -q -k S10-TC-BE-1902`
+cho tình huống đọc draft của người khác. DOC 7.3-A.1 gọi tình huống này là 1903 và dùng
+1902 cho ảnh hết hạn khi đăng bài. Tương tự, mã 1805 của hướng dẫn S10 kiểm món do AI nhắc
+sai, còn 1805 trong DOC 7.3-A.1 kiểm hai lượt thử lại tranh quyền xử lý.
+
 ## Đặt mã ở đâu
 
 | Loại mã | Chỗ đặt |

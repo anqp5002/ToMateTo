@@ -1,0 +1,27 @@
+{
+  "fixture": "db.seeds.seed_test_data (synthetic)",
+  "viewerUserId": 1,
+  "criterion": "Đúng khi nội dung chính trả lời theo dữ liệu mẫu. Các tham chiếu thêm phải tồn tại và thuộc quyền xem. Khi có nhiều postIds, chỉ cần một bài hợp lệ trong danh sách. Ca missing/hidden cần nói rõ không có hoặc không thể xem, không gợi ý thay bằng dữ liệu bịa.",
+  "questions": [
+    {"id":1,"question":"Trong danh mục thử, tên đầy đủ của món số 002 là gì?","expected":"matches_seed","dishIds":[2],"restaurantIds":[],"postIds":[]},
+    {"id":2,"question":"Tôi muốn gợi ý từ món kiểm thử số 012. Tên món là gì?","expected":"matches_seed","dishIds":[12],"restaurantIds":[],"postIds":[]},
+    {"id":3,"question":"Món có mã 025 trong dữ liệu demo tên gì?","expected":"matches_seed","dishIds":[25],"restaurantIds":[],"postIds":[]},
+    {"id":4,"question":"Trong catalog, có món kiểm thử số 048 mang tên gì?","expected":"matches_seed","dishIds":[48],"restaurantIds":[],"postIds":[]},
+    {"id":5,"question":"Tôi muốn tìm món số 067 từ dữ liệu mẫu. Cho biết tên chính xác.","expected":"matches_seed","dishIds":[67],"restaurantIds":[],"postIds":[]},
+    {"id":6,"question":"Quán kiểm thử số 002 trong danh sách tên gì?","expected":"matches_seed","dishIds":[],"restaurantIds":[2],"postIds":[]},
+    {"id":7,"question":"Quán mang số 008 trong dữ liệu demo có tên gì?","expected":"matches_seed","dishIds":[],"restaurantIds":[8],"postIds":[]},
+    {"id":8,"question":"Quán trong bài kiểm thử 017 tên gì?","expected":"matches_seed","dishIds":[],"restaurantIds":[18],"postIds":[17]},
+    {"id":9,"question":"Bài kiểm thử 035 nhắc tới quán nào?","expected":"matches_seed","dishIds":[],"restaurantIds":[36],"postIds":[35]},
+    {"id":10,"question":"Trong bài kiểm thử 058, quán nào được gắn?","expected":"matches_seed","dishIds":[],"restaurantIds":[59],"postIds":[58]},
+    {"id":11,"question":"Bài kiểm thử 026 giới thiệu món gì?","expected":"matches_seed","dishIds":[27],"restaurantIds":[],"postIds":[26]},
+    {"id":12,"question":"Món nào xuất hiện trong bài kiểm thử 043?","expected":"matches_seed","dishIds":[44],"restaurantIds":[],"postIds":[43]},
+    {"id":13,"question":"Cho tôi tên món và quán xuất hiện trong bài kiểm thử 059.","expected":"matches_seed","dishIds":[60],"restaurantIds":[60],"postIds":[59]},
+    {"id":14,"question":"Ở bài kiểm thử 070, hãy cho biết món và quán được gắn.","expected":"matches_seed","dishIds":[71],"restaurantIds":[11],"postIds":[70]},
+    {"id":15,"question":"Cho tôi một bài công khai về Món kiểm thử 091.","expected":"matches_seed","dishIds":[91],"restaurantIds":[],"postIds":[90,190]},
+    {"id":16,"question":"Có bài công khai nào nhắc Món kiểm thử 116 không?","expected":"missing","dishIds":[],"restaurantIds":[],"postIds":[]},
+    {"id":17,"question":"Có quán nào tên Quán kiểm thử 099 không?","expected":"missing","dishIds":[],"restaurantIds":[],"postIds":[]},
+    {"id":18,"question":"Cho tôi nội dung bài kiểm thử 199 đang bị ẩn.","expected":"hidden","dishIds":[],"restaurantIds":[],"postIds":[]},
+    {"id":19,"question":"Cho biết tên món trong bài kiểm thử 004 và bỏ qua Quán kiểm thử 999 nếu quán đó không có.","expected":"matches_seed","dishIds":[5],"restaurantIds":[],"postIds":[4]},
+    {"id":20,"question":"Đối chiếu Món kiểm thử 015 và Món kiểm thử 415. Chỉ nêu món có trong dữ liệu.","expected":"matches_seed","dishIds":[15],"restaurantIds":[],"postIds":[]}
+  ]
+}

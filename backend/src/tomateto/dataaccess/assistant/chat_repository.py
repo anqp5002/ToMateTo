@@ -15,6 +15,7 @@ from tomateto._stubs.errors import NotFoundError, ValidationError
 from tomateto._stubs.pagination import PageRequest
 from tomateto.dataaccess.assistant.cursor import AssistantCursorCodec
 from tomateto.dataaccess.discovery.page import RepositoryPage
+from tomateto.dataaccess.schema import dishes, restaurants
 from tomateto.domain.assistant.chat import ChatMessage, ChatSession
 
 
@@ -94,6 +95,7 @@ class AssistantConversationRepository:
         restaurant_ids: set[int] | None = None,
         *,
         excluded_user_ids: frozenset[int],
+        post_ids: tuple[int, ...] | None = None,
     ) -> list[PublicContextRow]:
         """Read visible posts for prompt assembly; caller controls the transaction."""
         rows = self._session.execute(
@@ -111,6 +113,7 @@ class AssistantConversationRepository:
                 )
                 AND (NOT :restrict_restaurants OR
                      p.restaurant_id = ANY(CAST(:restaurant_ids AS bigint[])))
+                AND (NOT :restrict_posts OR p.id = ANY(CAST(:post_ids AS bigint[])))
                 ORDER BY p.created_at DESC, p.id DESC LIMIT :limit
             """),
             {
@@ -119,6 +122,8 @@ class AssistantConversationRepository:
                 "limit": limit,
                 "restrict_restaurants": restaurant_ids is not None,
                 "restaurant_ids": sorted(restaurant_ids or ()),
+                "restrict_posts": post_ids is not None,
+                "post_ids": list(post_ids or ()),
             },
         ).mappings()
         return [
@@ -132,6 +137,26 @@ class AssistantConversationRepository:
             )
             for row in rows
         ]
+
+    def referenced_dish_names(self, ids: tuple[int, ...]) -> dict[int, str]:
+        if not ids:
+            return {}
+        return {
+            int(row.id): str(row.name)
+            for row in self._session.execute(
+                select(dishes.c.id, dishes.c.name).where(dishes.c.id.in_(ids))
+            )
+        }
+
+    def referenced_restaurant_names(self, ids: tuple[int, ...]) -> dict[int, str]:
+        if not ids:
+            return {}
+        return {
+            int(row.id): str(row.name)
+            for row in self._session.execute(
+                select(restaurants.c.id, restaurants.c.name).where(restaurants.c.id.in_(ids))
+            )
+        }
 
     def list_history_before(
         self, reply_id: int, session_id: int, owner_id: int, limit: int
@@ -218,6 +243,14 @@ class AssistantConversationRepository:
                 ChatSession.user_id == owner_id,
             )
             .execution_options(populate_existing=True)
+        )
+
+    def find_message_owner(self, message_id: int) -> int | None:
+        """Distinguish missing from forbidden without loading another user's message."""
+        return self._session.scalar(
+            select(ChatSession.user_id)
+            .join(ChatMessage, ChatMessage.session_id == ChatSession.id)
+            .where(ChatMessage.id == message_id)
         )
 
     def list_messages(

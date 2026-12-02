@@ -1,4 +1,4 @@
-"""Composable S9 schema for the operations currently integrated by this group."""
+"""Composable schema for the Discovery and Assistant group."""
 
 from collections.abc import Iterable
 from typing import Any
@@ -10,10 +10,14 @@ from strawberry.types.execution import ExecutionResult
 from strawberry.types.graphql import OperationType
 
 from tomateto.presentation.graphql.assistant.schema import AssistantMutation, AssistantQuery
+from tomateto.presentation.graphql.discovery.nearby import NearbyQuery
+from tomateto.presentation.graphql.discovery.random_dish import RandomDishQuery
 from tomateto.presentation.graphql.discovery.search import SearchQuery
 from tomateto.presentation.graphql.discovery.trending import TrendingQuery
 
-Query = merge_types("Query", (SearchQuery, TrendingQuery, AssistantQuery))
+Query = merge_types(
+    "Query", (SearchQuery, TrendingQuery, NearbyQuery, RandomDishQuery, AssistantQuery)
+)
 Mutation = merge_types("Mutation", (AssistantMutation,))
 
 
