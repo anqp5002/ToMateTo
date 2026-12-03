@@ -29,7 +29,7 @@ backend/
     └── integration/<module>/   cần PostgreSQL (HTTP/GraphQL, repository thật)
 ```
 
-`contract/` và `integration/` hiện chỉ có `__init__.py` (chưa có mã). `<module>` là `identity`,
+`<module>` là `identity`,
 `social`, `content`, `discovery`, `assistant`… theo DOC 6.1-A §3.
 
 ## Đặt mã ở đâu
@@ -63,3 +63,21 @@ ruff format --check .
 mypy .
 pytest -q
 ```
+
+## Khôi phục mật khẩu
+
+Chạy backend với PostgreSQL đã áp dụng migration. Để nhận OTP trên tài khoản thử,
+đặt các biến `EMAIL_SMTP_*` và `EMAIL_FROM` theo `.env.example` vào môi trường
+tiến trình API. SMTP dùng STARTTLS. Trên Flutter, mở **Đăng nhập → Quên mật khẩu?**,
+gửi mã rồi nhập OTP trên cùng màn. Xác minh thành công sẽ mở màn đặt mật khẩu mới.
+
+Hai tác vụ `purgeExpiredResetRequests` và `purgeExpiredRevocations` chạy qua
+`python -m tomateto.worker`. Đặt
+`JOB_INTERVALS_SECONDS={"purgeExpiredResetRequests":86400,"purgeExpiredRevocations":86400}`
+để chạy hằng ngày. Có thể chạy test luồng gửi OTP bằng hộp thư giả trong
+`pytest -q tests/integration/identity/test_s10_recovery_http.py`.
+
+Giá trị O10 dự thảo là 3 lượt gửi trong 1 giờ theo email và IP, cấu hình qua
+`RECOVERY_SEND_LIMIT` và `RECOVERY_SEND_WINDOW_SECONDS`. Bộ đếm áp dụng trên một
+tiến trình API. Cần chốt giá trị O10 và dùng kho giới hạn chung trước khi triển khai
+nhiều tiến trình hoặc nhiều máy chủ.

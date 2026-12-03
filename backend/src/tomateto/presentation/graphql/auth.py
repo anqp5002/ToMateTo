@@ -3,7 +3,7 @@ from dataclasses import asdict
 from typing import Annotated
 
 import strawberry
-from fastapi import Depends, Request
+from fastapi import BackgroundTasks, Depends, Request
 from graphql import GraphQLError
 from sqlalchemy.orm import Session
 from strawberry.fastapi import BaseContext, GraphQLRouter
@@ -13,9 +13,11 @@ from strawberry.types import Info
 from tomateto._stubs.errors import DomainError
 from tomateto.business.content.contracts import ContentWritePolicy
 from tomateto.business.identity.auth_service import SESSION_SECONDS, AuthResult, AuthService
+from tomateto.business.identity.password_recovery_service import PasswordRecoveryService
 from tomateto.business.identity.session_token_service import unauthenticated
 from tomateto.presentation.content_graphql import Query as ContentQuery
 from tomateto.presentation.graphql.context import ContextFactory, SessionVerifier, require_principal
+from tomateto.presentation.graphql.recovery import RecoveryMutation, SuccessPayload
 from tomateto.shared.exceptions import AuthorizationError
 from tomateto.shared.identity import Principal as ContentPrincipal
 
@@ -47,16 +49,18 @@ class AuthPayload:
     user: User
 
 
-@strawberry.type
-class SuccessPayload:
-    success: bool
-
-
 class AuthContext(BaseContext):
-    def __init__(self, http_request: Request, service: AuthService, session: Session) -> None:
+    def __init__(
+        self,
+        http_request: Request,
+        service: AuthService,
+        session: Session,
+        recovery: PasswordRecoveryService,
+    ) -> None:
         self.http_request = http_request
         self.service = service
         self.session = session
+        self.recovery = recovery
         self.clock = http_request.app.state.clock
         self.policy = ContentWritePolicy()
         self.principal: ContentPrincipal | None = None
@@ -82,10 +86,24 @@ def get_session(request: Request) -> Iterator[Session]:
         yield session
 
 
-def get_context(request: Request, session: Annotated[Session, Depends(get_session)]) -> AuthContext:
+def get_context(
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    background_tasks: BackgroundTasks,
+) -> AuthContext:
     state = request.app.state
     return AuthContext(
-        request, AuthService(session, state.identity_config, state.clock, state.dummy_hash), session
+        request,
+        AuthService(session, state.identity_config, state.clock, state.dummy_hash),
+        session,
+        PasswordRecoveryService(
+            session,
+            state.identity_config,
+            state.clock,
+            state.recovery_email,
+            state.recovery_limiter,
+            background_tasks.add_task,
+        ),
     )
 
 
@@ -159,7 +177,7 @@ class Mutation:
 router: GraphQLRouter[AuthContext, None] = GraphQLRouter(
     strawberry.Schema(
         merge_types("Query", (Query, ContentQuery)),
-        Mutation,
+        merge_types("Mutation", (Mutation, RecoveryMutation)),
     ),
     context_getter=get_context,
 )

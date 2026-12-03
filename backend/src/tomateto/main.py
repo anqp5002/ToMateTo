@@ -1,7 +1,7 @@
 """Điểm vào FastAPI của ToMateTo backend.
 
 Khởi động kiểm cấu hình Identity bắt buộc; `/health` không chạm CSDL.
-Router GraphQL cung cấp các thao tác tài khoản S9.
+Router GraphQL cung cấp các thao tác tài khoản và khôi phục mật khẩu.
 """
 
 import os
@@ -16,6 +16,8 @@ from tomateto._stubs.clock import Clock
 from tomateto._stubs.db import make_engine, session_factory
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.identity.password_policy import PasswordPolicy
+from tomateto.business.identity.recovery_rate_limit import RecoveryRateLimit
+from tomateto.integration.recovery_email import SmtpRecoveryEmail
 from tomateto.presentation.graphql.auth import router
 
 
@@ -26,6 +28,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.session_factory = session_factory(engine)
     application.state.clock = Clock()
     application.state.dummy_hash = PasswordPolicy().hash(secrets.token_urlsafe(32))
+    application.state.recovery_email = SmtpRecoveryEmail.from_env()
+    application.state.recovery_limiter = RecoveryRateLimit(
+        application.state.identity_config.otp_pepper,
+        limit=int(os.getenv("RECOVERY_SEND_LIMIT", "3")),
+        window_seconds=int(os.getenv("RECOVERY_SEND_WINDOW_SECONDS", "3600")),
+    )
     try:
         yield
     finally:
