@@ -14,14 +14,23 @@ final class GraphQLTransport {
     required http.Client client,
     required SessionStore session,
     Duration timeout = const Duration(seconds: 15),
-  }) => GraphQLTransport._(endpoint, client, session, timeout);
+    Future<void> Function(String token)? onSessionRejected,
+  }) =>
+      GraphQLTransport._(endpoint, client, session, timeout, onSessionRejected);
 
-  GraphQLTransport._(this.endpoint, this._client, this._session, this.timeout);
+  GraphQLTransport._(
+    this.endpoint,
+    this._client,
+    this._session,
+    this.timeout,
+    this._onSessionRejected,
+  );
 
   final Uri endpoint;
   final http.Client _client;
   final SessionStore _session;
   final Duration timeout;
+  final Future<void> Function(String token)? _onSessionRejected;
 
   Future<TransportResponse> query(
     String operation, {
@@ -33,13 +42,20 @@ final class GraphQLTransport {
     String operation, {
     JsonMap variables = const <String, Object?>{},
     AuthMode auth = AuthMode.required,
-  }) => _send(operation, variables, auth);
+    bool handleSessionRejection = true,
+  }) => _send(
+    operation,
+    variables,
+    auth,
+    handleSessionRejection: handleSessionRejection,
+  );
 
   Future<TransportResponse> _send(
     String operation,
     JsonMap variables,
-    AuthMode auth,
-  ) async {
+    AuthMode auth, {
+    bool handleSessionRejection = true,
+  }) async {
     final String? token;
     try {
       token = auth == AuthMode.none ? null : await _session.readToken();
@@ -74,6 +90,24 @@ final class GraphQLTransport {
       return const TransportResponse(issue: TransportIssue.network);
     }
 
+    final result = _decode(response);
+    final rejected =
+        result.status == 401 ||
+        result.errors.any((error) {
+          final extensions = error['extensions'];
+          return extensions is JsonMap &&
+              extensions['code'] == 'UNAUTHENTICATED';
+        });
+    if (handleSessionRejection &&
+        rejected &&
+        token != null &&
+        token.isNotEmpty) {
+      await _onSessionRejected?.call(token);
+    }
+    return result;
+  }
+
+  TransportResponse _decode(http.Response response) {
     final String? requestId = response.headers['x-request-id'];
     final int status = response.statusCode;
     try {

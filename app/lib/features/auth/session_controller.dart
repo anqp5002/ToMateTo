@@ -103,7 +103,10 @@ final class SessionController extends ChangeNotifier {
   }
 
   Future<bool> logout() => _run(() async {
-    final response = await _send('mutation { logout { success } }');
+    final response = await _send(
+      'mutation { logout { success } }',
+      handleSessionRejection: false,
+    );
     final payload = response.data?['logout'];
     if (!response.isSuccess) {
       final error = AppFailure.fromTransport(response, mutation: true);
@@ -123,6 +126,16 @@ final class SessionController extends ChangeNotifier {
     await _clear();
     return true;
   });
+
+  Future<void> handleSessionRejected(String token) async {
+    if (_disposed || _userId == null) return;
+    final cleared = await _run(() async {
+      if (await _store.readToken() != token) return false;
+      await _clear();
+      return true;
+    });
+    if (cleared && !_disposed) onExpired?.call();
+  }
 
   Future<void> _clear() async {
     await _store.clearSession();
@@ -151,8 +164,14 @@ final class SessionController extends ChangeNotifier {
     String query, {
     JsonMap variables = const {},
     AuthMode auth = AuthMode.required,
+    bool handleSessionRejection = true,
   }) async {
-    return await _transport?.mutate(query, variables: variables, auth: auth) ??
+    return await _transport?.mutate(
+          query,
+          variables: variables,
+          auth: auth,
+          handleSessionRejection: handleSessionRejection,
+        ) ??
         const TransportResponse(issue: TransportIssue.network);
   }
 }
