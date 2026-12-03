@@ -195,6 +195,16 @@ class _AuthScreenState extends State<AuthScreen> {
                           onPressed: busy ? null : _submit,
                           child: Text(busy ? 'Đang gửi…' : title),
                         ),
+                        if (!widget.register)
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => context.go(
+                                    '/forgot-password',
+                                    extra: _email.text.trim(),
+                                  ),
+                            child: const Text('Quên mật khẩu?'),
+                          ),
                         TextButton(
                           onPressed: busy
                               ? null

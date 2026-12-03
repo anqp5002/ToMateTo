@@ -12,6 +12,7 @@ import 'core/session/session_store.dart';
 import 'core/theme/app_theme.dart';
 import 'core/transport/graphql_transport.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/auth/recovery_screen.dart';
 import 'features/content/post_detail_screen.dart';
 import 'repositories/content_repository.dart';
 import 'features/auth/session_controller.dart';
@@ -84,6 +85,10 @@ final class _ToMateToAppState extends State<ToMateToApp> {
         register: state.uri.path == '/register',
         initialEmail: state.extra is String ? state.extra! as String : '',
         expired: state.extra == true,
+      ),
+      recoveryPage: (_, state) => RecoveryScreen(
+        transport: transport,
+        initialEmail: state.extra is String ? state.extra! as String : '',
       ),
       resourcePage: (context, state, title) {
         final id = state.pathParameters['id'];
