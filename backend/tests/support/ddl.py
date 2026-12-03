@@ -28,6 +28,7 @@ REQUIRED_TABLES: Final[tuple[str, ...]] = (
     "tags",
     "restaurants",
     "posts",
+    "post_tags",
     "likes",
     "follows",
     "collections",
