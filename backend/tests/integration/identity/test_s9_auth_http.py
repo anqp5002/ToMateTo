@@ -70,10 +70,20 @@ def test_auth_lifecycle(client: TestClient, db_connection: Connection) -> None:
     assert execute(client, "{ viewer { id } }", token=token)["data"]["viewer"]["id"] == str(
         account_id
     )
+    content_query = '{ post(id: "0") { id } }'
+    assert (
+        execute(client, content_query, token=token)["errors"][0]["extensions"]["code"]
+        == "VALIDATION_FAILED"
+    )
     assert execute(client, LOGOUT, token=token)["data"]["logout"]["success"]
     assert execute(client, LOGOUT, token=token)["data"]["logout"]["success"]
     assert (
         execute(client, "{ viewer { id } }", token=token)["errors"][0]["extensions"]["code"]
+        == "UNAUTHENTICATED"
+    )
+
+    assert (
+        execute(client, content_query, token=token)["errors"][0]["extensions"]["code"]
         == "UNAUTHENTICATED"
     )
 

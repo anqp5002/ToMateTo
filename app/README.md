@@ -29,5 +29,6 @@ Trên Android Emulator, dùng `http://10.0.2.2:8000/graphql` với bản debug. 
 email vẫn còn trong form. Khi mất mạng lúc đăng xuất, app cho phép thử lại hoặc chỉ
 kết thúc phiên trên thiết bị.
 
-Màn nội dung hiện giữ điểm nối S8. Các thao tác feed, thích và lưu cần tích hợp
-nhánh Nội dung/Social để kiểm thử đầy đủ việc quay lại ngữ cảnh.
+Khi cấu hình GraphQL, route /posts/:id tải màn chi tiết bài từ Content.
+Query feed và post dùng cùng endpoint với Identity. Các màn hồ sơ, bộ sưu tập
+và thao tác thích/lưu phụ thuộc vào PR Social #55.

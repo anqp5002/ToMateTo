@@ -7,12 +7,17 @@ from fastapi import Depends, Request
 from graphql import GraphQLError
 from sqlalchemy.orm import Session
 from strawberry.fastapi import BaseContext, GraphQLRouter
+from strawberry.tools import merge_types
 from strawberry.types import Info
 
 from tomateto._stubs.errors import DomainError
+from tomateto.business.content.contracts import ContentWritePolicy
 from tomateto.business.identity.auth_service import SESSION_SECONDS, AuthResult, AuthService
 from tomateto.business.identity.session_token_service import unauthenticated
+from tomateto.presentation.content_graphql import Query as ContentQuery
 from tomateto.presentation.graphql.context import ContextFactory, SessionVerifier, require_principal
+from tomateto.shared.exceptions import AuthorizationError
+from tomateto.shared.identity import Principal as ContentPrincipal
 
 
 @strawberry.input
@@ -52,6 +57,20 @@ class AuthContext(BaseContext):
         self.http_request = http_request
         self.service = service
         self.session = session
+        self.clock = http_request.app.state.clock
+        self.policy = ContentWritePolicy()
+        self.principal: ContentPrincipal | None = None
+
+    def verify(self) -> None:
+        try:
+            context = ContextFactory(self.clock).build(self.http_request, self)
+        except DomainError as error:
+            raise AuthorizationError(error.code) from None
+        if context.principal is not None:
+            principal = context.principal
+            self.principal = ContentPrincipal(
+                principal.user_id, str(principal.jti), principal.version
+            )
 
     @property
     def session_verifier(self) -> SessionVerifier:
@@ -138,5 +157,9 @@ class Mutation:
 
 
 router: GraphQLRouter[AuthContext, None] = GraphQLRouter(
-    strawberry.Schema(Query, Mutation), context_getter=get_context
+    strawberry.Schema(
+        merge_types("Query", (Query, ContentQuery)),
+        Mutation,
+    ),
+    context_getter=get_context,
 )

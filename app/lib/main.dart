@@ -12,6 +12,8 @@ import 'core/session/session_store.dart';
 import 'core/theme/app_theme.dart';
 import 'core/transport/graphql_transport.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/content/post_detail_screen.dart';
+import 'repositories/content_repository.dart';
 import 'features/auth/session_controller.dart';
 import 'features/smoke/smoke_controller.dart';
 import 'features/smoke/smoke_repository.dart';
@@ -51,6 +53,14 @@ final class _ToMateToAppState extends State<ToMateToApp> {
             endpoint.userInfo.isEmpty
         ? GraphQLTransport(endpoint: endpoint, client: _client, session: store)
         : null;
+    final content = transport == null
+        ? null
+        : GraphQLContentRepository(
+            transport: transport,
+            client: _client,
+            session: store,
+            baseUri: transport.endpoint.resolve('/'),
+          );
     _smoke = SmokeController(
       transport == null ? null : SmokeRepository(transport),
     );
@@ -75,17 +85,42 @@ final class _ToMateToAppState extends State<ToMateToApp> {
         initialEmail: state.extra is String ? state.extra! as String : '',
         expired: state.extra == true,
       ),
-      resourcePage: (context, state, title) => Scaffold(
-        appBar: AppBar(
-          title: Text(title),
-          leading: BackButton(onPressed: () => context.go('/')),
-        ),
-        body: ListenableBuilder(
-          listenable: _session,
-          builder: (context, _) =>
-              Center(child: _accountActions(context, target: state.uri.path)),
-        ),
-      ),
+      resourcePage: (context, state, title) {
+        final id = state.pathParameters['id'];
+        if (content != null && state.fullPath == '/posts/:id' && id != null) {
+          return Column(
+            children: [
+              Material(
+                child: SafeArea(
+                  child: ListenableBuilder(
+                    listenable: _session,
+                    builder: (context, _) =>
+                        _accountActions(context, target: state.uri.path),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: PostDetailScreen(
+                  key: ValueKey(id),
+                  id: id,
+                  gateway: content,
+                ),
+              ),
+            ],
+          );
+        }
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(title),
+            leading: BackButton(onPressed: () => context.go('/')),
+          ),
+          body: ListenableBuilder(
+            listenable: _session,
+            builder: (context, _) =>
+                Center(child: _accountActions(context, target: state.uri.path)),
+          ),
+        );
+      },
     );
     _session.onExpired = () {
       if (!mounted) return;
