@@ -1,23 +1,23 @@
-from collections.abc import Iterator
+"""GraphQL Identity operations, composed into the shared root schema.
+
+Resolvers read the common `RequestContext` (session, clock, verified principal)
+instead of owning a second schema/context. Login/register/logout run on a fresh
+`AuthService` built from `app.state`; `viewer` reuses the principal that
+`request_context` already verified, so a token is parsed once per request.
+"""
+
 from dataclasses import asdict
-from typing import Annotated
 
 import strawberry
-from fastapi import Depends, Request
 from graphql import GraphQLError
-from sqlalchemy.orm import Session
-from strawberry.fastapi import BaseContext, GraphQLRouter
-from strawberry.tools import merge_types
 from strawberry.types import Info
 
 from tomateto._stubs.errors import DomainError
-from tomateto.business.content.contracts import ContentWritePolicy
 from tomateto.business.identity.auth_service import SESSION_SECONDS, AuthResult, AuthService
 from tomateto.business.identity.session_token_service import unauthenticated
-from tomateto.presentation.content_graphql import Query as ContentQuery
-from tomateto.presentation.graphql.context import ContextFactory, SessionVerifier, require_principal
-from tomateto.shared.exceptions import AuthorizationError
-from tomateto.shared.identity import Principal as ContentPrincipal
+from tomateto.presentation.graphql.common_types import User
+from tomateto.presentation.graphql.context import RequestContext
+from tomateto.presentation.graphql.social.social_types import SuccessPayload
 
 
 @strawberry.input
@@ -34,62 +34,23 @@ class LoginInput:
 
 
 @strawberry.type
-class User:
-    id: strawberry.ID
-    display_name: str
-    avatar_url: str | None = None
-
-
-@strawberry.type
 class AuthPayload:
     access_token: str
     expires_in_seconds: int
     user: User
 
 
-@strawberry.type
-class SuccessPayload:
-    success: bool
-
-
-class AuthContext(BaseContext):
-    def __init__(self, http_request: Request, service: AuthService, session: Session) -> None:
-        self.http_request = http_request
-        self.service = service
-        self.session = session
-        self.clock = http_request.app.state.clock
-        self.policy = ContentWritePolicy()
-        self.principal: ContentPrincipal | None = None
-
-    def verify(self) -> None:
-        try:
-            context = ContextFactory(self.clock).build(self.http_request, self)
-        except DomainError as error:
-            raise AuthorizationError(error.code) from None
-        if context.principal is not None:
-            principal = context.principal
-            self.principal = ContentPrincipal(
-                principal.user_id, str(principal.jti), principal.version
-            )
-
-    @property
-    def session_verifier(self) -> SessionVerifier:
-        return self.service.identity
-
-
-def get_session(request: Request) -> Iterator[Session]:
-    with request.app.state.session_factory() as session:
-        yield session
-
-
-def get_context(request: Request, session: Annotated[Session, Depends(get_session)]) -> AuthContext:
+def _service(context: RequestContext) -> AuthService:
+    request = context.request
+    if request is None:
+        raise RuntimeError("Missing request context.")
     state = request.app.state
-    return AuthContext(
-        request, AuthService(session, state.identity_config, state.clock, state.dummy_hash), session
-    )
+    session = context.scope.session
+    return AuthService(session, state.identity_config, context.clock, state.dummy_hash)
 
 
 def graphql_error(error: DomainError, detail: str | None = None) -> GraphQLError:
+    """Lỗi auth giữ `detailCode` riêng; ErrorMapper chung giữ nguyên GraphQLError."""
     return GraphQLError(
         error.message,
         extensions={
@@ -109,16 +70,15 @@ def payload(result: AuthResult) -> AuthPayload:
 
 
 @strawberry.type
-class Query:
+class AuthQuery:
     @strawberry.field
-    def viewer(self, info: Info[AuthContext, None]) -> User | None:
+    def viewer(self, info: Info[RequestContext, None]) -> User | None:
         context = info.context
         try:
-            verified = ContextFactory(context.http_request.app.state.clock).build(
-                context.http_request, context
-            )
-            principal = require_principal(verified)
-            user = context.service.accounts.find_by_id(principal.user_id)
+            principal = context.principal
+            if principal is None:
+                raise unauthenticated()
+            user = _service(context).accounts.find_by_id(principal.user_id)
             if user is None or not user.is_active:
                 raise unauthenticated()
             return User(id=strawberry.ID(str(user.id)), display_name=user.display_name)
@@ -127,39 +87,46 @@ class Query:
 
 
 @strawberry.type
-class Mutation:
+class AuthMutation:
     @strawberry.mutation
-    def register(self, info: Info[AuthContext, None], input: RegisterInput) -> AuthPayload:
+    def register(self, info: Info[RequestContext, None], input: RegisterInput) -> AuthPayload:
         try:
             return payload(
-                info.context.service.register(input.email, input.password, input.display_name)
+                _service(info.context).register(input.email, input.password, input.display_name)
             )
         except DomainError as error:
             raise graphql_error(error) from None
 
     @strawberry.mutation
-    def login(self, info: Info[AuthContext, None], input: LoginInput) -> AuthPayload:
+    def login(self, info: Info[RequestContext, None], input: LoginInput) -> AuthPayload:
         try:
-            return payload(info.context.service.login(input.email, input.password))
+            return payload(_service(info.context).login(input.email, input.password))
         except DomainError as error:
             raise graphql_error(error, "LOGIN_FAILED") from None
 
     @strawberry.mutation
-    def logout(self, info: Info[AuthContext, None]) -> SuccessPayload:
+    def logout(self, info: Info[RequestContext, None]) -> SuccessPayload:
+        context = info.context
         try:
-            header = info.context.http_request.headers.get("Authorization", "").split()
+            request = context.request
+            if request is None:
+                raise RuntimeError("Missing request context.")
+            header = request.headers.get("Authorization", "").split()
             if len(header) != 2 or header[0].lower() != "bearer":
                 raise unauthenticated()
-            info.context.service.logout(header[1])
+            # Revocation is idempotent: a revoked/expired-but-parseable token still succeeds.
+            _service(context).logout(header[1])
             return SuccessPayload(success=True)
         except DomainError as error:
             raise graphql_error(error, "SESSION_INVALID") from None
 
 
-router: GraphQLRouter[AuthContext, None] = GraphQLRouter(
-    strawberry.Schema(
-        merge_types("Query", (Query, ContentQuery)),
-        Mutation,
-    ),
-    context_getter=get_context,
-)
+__all__ = [
+    "AuthMutation",
+    "AuthPayload",
+    "AuthQuery",
+    "LoginInput",
+    "RegisterInput",
+    "graphql_error",
+    "payload",
+]
