@@ -78,7 +78,12 @@ class RankedCursorCodec:
             if type(key[0]) is not int or type(key[2]) is not int or not isinstance(key[1], str):
                 raise ValueError("Invalid trending key")
             score = Decimal(key[1])
-            if not score.is_finite() or key[0] <= 0 or key[2] <= 0 or key[0] != run_id:
+            if (
+                not score.is_finite()
+                or key[0] <= 0
+                or key[2] <= 0
+                or (run_id is not None and key[0] != run_id)
+            ):
                 raise ValueError("Invalid score or run")
             return TrendingCursor(key[0], score, key[2])
         except (ValueError, TypeError, KeyError, UnicodeError, binascii.Error, InvalidOperation):
