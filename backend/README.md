@@ -37,13 +37,29 @@ backend/
   Khi không cấu hình AI, ứng dụng vẫn khởi động nếu các cấu hình bắt buộc khác hợp lệ. Yêu cầu
   trợ lý trả lỗi `INTEGRATION_UNAVAILABLE`; câu trả lời được lưu ở trạng thái `FALLBACK` nếu có
   dữ liệu công khai phù hợp, hoặc `FAILED` nếu không có. Có thể đọc lại qua lịch sử trợ lý.
-- Điểm nối `app.state.block_filter_for` cần được cấu hình bằng bộ lọc chặn dùng chung của nhóm.
-  Khi chưa được cấu hình, các operation S9 sử dụng bộ lọc cho người đã đăng nhập trả
-  `INTEGRATION_UNAVAILABLE`, gồm tìm kiếm, xu hướng và trợ lý. Khách chưa đăng nhập dùng danh
-  sách chặn rỗng; quyền truy cập của từng operation vẫn được kiểm tra riêng.
-- Tìm kiếm bài viết cần `app.state.search_post_cards_factory` nối tới adapter sử dụng
-  `PostSummaryBuilder` của nhóm. Nếu có bài viết trong kết quả mà adapter chưa được cấu hình,
-  tìm kiếm trả `INTEGRATION_UNAVAILABLE` thay vì trả thẻ bài thiếu dữ liệu.
+- `app.state.block_filter_for` trỏ vào `block_filter_for` của Social (đặt trong
+  `bootstrap/graphql_runtime.configure_graphql`): một truy vấn chặn mỗi request, dùng chung cho
+  tìm kiếm, xu hướng, trợ lý và Social. Khách chưa đăng nhập dùng danh sách chặn rỗng.
+- Tìm kiếm bài viết dùng `app.state.search_post_cards_factory` (adapter
+  `bootstrap/search_post_cards.py`) để dựng thẻ bài theo lô.
+
+## Một app, một endpoint `/graphql`
+
+- `tomateto/main.py` là app FastAPI duy nhất (cổng 8000): `POST /graphql`, REST media
+  `POST /media/uploads`, `GET /media/{asset_id}` (`presentation/rest/`), `GET /health`.
+  Không còn app Content riêng.
+- Schema gốc: `presentation/graphql/schema.py`. Mỗi nhóm thêm lớp Query/Mutation của mình vào
+  `QUERY_PARTS` / `MUTATION_PARTS`; type dùng chung (`Cursor`, `PageInput`, `PageInfo`, `Post`,
+  `PublicUser`, `User`, `Recipe`…) import từ `presentation/graphql/common_types.py`, không khai báo
+  lại. Hai type trùng tên làm schema không dựng được.
+- Một context: resolver nhận `RequestContext` của `bootstrap/graphql_runtime.request_context`
+  (`principal`, `scope.session`, `clock`). Token sai không trả HTTP 401 mà trả GraphQL
+  `errors[].extensions.code = UNAUTHENTICATED` (5.2-A §2.3); body không phải JSON hoặc thiếu
+  `query` trả HTTP 400 `{"error": {"code": "VALIDATION_FAILED"}}`.
+- Một `ErrorMapper` (`presentation/graphql/errors.py`) đổi `DomainError` sang `extensions.code`,
+  `fieldErrors`, `retryAfterSeconds`; lỗi lạ thành `INTERNAL_ERROR` không lộ chi tiết.
+- Một engine, một session factory cho cả GraphQL và media (`session_factory_for(app)`).
+  CORS đọc một biến `CORS_ORIGINS` (danh sách phân cách bằng dấu phẩy; để trống thì không bật).
 
 ## Đặt mã ở đâu
 
