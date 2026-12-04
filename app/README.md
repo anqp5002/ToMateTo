@@ -17,7 +17,7 @@ Nếu thử trên Android Emulator, dùng địa chỉ máy host của emulator 
 
 Flutter cần endpoint `/graphql` của backend S9 và một PostgreSQL dev đã có schema
 tài khoản/bộ sưu tập. Backend dùng `DATABASE_URL`, `JWT_SECRET`, `OTP_PEPPER`
-và danh sách origin web trong `WEB_ORIGINS`. Xem README gốc để chuẩn bị môi trường.
+và danh sách origin web trong `CORS_ORIGINS` (vd. `http://localhost:8080,http://127.0.0.1:8080`). Xem README gốc để chuẩn bị môi trường.
 
 ```powershell
 flutter run -d chrome --web-port=8080 --dart-define=GRAPHQL_URL=http://localhost:8000/graphql
