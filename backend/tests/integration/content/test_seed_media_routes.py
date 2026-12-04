@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import sessionmaker
 
-from tomateto.bootstrap.content_app import create_app
 from tomateto.dataaccess.schema import media_assets, posts
+from tomateto.main import app
 
 
 def test_all_seed_images_use_protected_routes_and_legacy_repair_is_scoped(
@@ -17,11 +17,14 @@ def test_all_seed_images_use_protected_routes_and_legacy_repair_is_scoped(
     monkeypatch.setenv("ALLOW_TEST_DATABASE_RESET", "1")
     password = uuid4().hex
     seed(engine, password=password, media_dir=tmp_path, reset=True)
-    app = create_app(sessionmaker(engine), storage_root=tmp_path)
+    monkeypatch.setenv("JWT_SECRET", "x" * 32)
+    monkeypatch.setenv("OTP_PEPPER", "test-pepper")
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
     with engine.connect() as connection:
         urls = list(connection.scalars(select(media_assets.c.url)))
     assert len(urls) == 150
     with TestClient(app) as client:
+        app.state.graphql_session_factory = sessionmaker(engine)
         for url in urls:
             response = client.get(url)
             assert response.status_code == 200

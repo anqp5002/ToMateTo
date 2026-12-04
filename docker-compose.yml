@@ -36,6 +36,8 @@ services:
       # Trong mạng compose, host CSDL là tên service "postgres", không phải localhost.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tomateto}:${POSTGRES_PASSWORD:-change_me_dev_only}@postgres:5432/${POSTGRES_DB:-tomateto}
       UPLOAD_DIR: /srv/uploads
+      MEDIA_ROOT: /srv/uploads/media
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
