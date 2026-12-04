@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 import strawberry
 from sqlalchemy.orm import Session
 
@@ -91,7 +89,7 @@ class RenameCollectionInput:
 
 def session_from_context(context: RequestContext) -> Session:
     """Lấy SQLAlchemy `Session` từ `context.scope` (cùng quy ước với `block_filter_context`)."""
-    return cast(Session, context.scope.session)  # type: ignore[attr-defined]
+    return context.scope.session
 
 
 def parse_int_id(raw: strawberry.ID, field: str) -> int:
