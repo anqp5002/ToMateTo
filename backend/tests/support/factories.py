@@ -80,3 +80,15 @@ def insert_post(
         },
     ).one()
     return int(row[0])
+
+
+def insert_block(connection: Connection, *, blocker_id: int, blocked_id: int) -> None:
+    """Chèn một quan hệ chặn `blocker_id -> blocked_id` vào T25 `user_blocks`."""
+    connection.execute(
+        text(
+            "INSERT INTO user_blocks (blocker_id, blocked_id)"
+            " VALUES (:blocker_id, :blocked_id)"
+            " ON CONFLICT DO NOTHING"
+        ),
+        {"blocker_id": blocker_id, "blocked_id": blocked_id},
+    )
