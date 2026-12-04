@@ -1,10 +1,11 @@
 """TC-BE-0207..0209/0407..0408: verify order, guest context and handoff port."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID
 
 import pytest
+from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from tests.fakes.fake_session_verifier import FakeSessionVerifier
@@ -43,6 +44,7 @@ class SessionSpy:
 @dataclass
 class Scope:
     session_verifier: SessionVerifier
+    session: Session = field(default_factory=Session)
 
 
 def request(header: str | None) -> Request:

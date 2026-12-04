@@ -13,6 +13,8 @@ from tomateto.domain.value.principal import Principal
 from tomateto.presentation.graphql.context import RequestContext, RequestScope
 from tomateto.presentation.graphql.social.social_schema import build_social_schema
 
+from .schema_privacy import assert_no_private_fields
+
 
 @dataclass
 class Scope:
@@ -30,7 +32,7 @@ def test_tc_be_n0601_and_1406_block_unblock(db_session: Session) -> None:
         {"a": author, "v": viewer},
     )
     schema = build_social_schema()
-    assert all(name not in str(schema) for name in ("email", "phone", "passwordHash"))
+    assert_no_private_fields(schema)
 
     def context() -> RequestContext:
         return RequestContext(

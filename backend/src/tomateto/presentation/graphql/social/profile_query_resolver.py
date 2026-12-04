@@ -19,7 +19,7 @@ from tomateto.presentation.graphql.social.social_types import parse_int_id
 
 
 def _service(context: RequestContext) -> ProfileQueryService:
-    return ProfileQueryService(context.scope.session, block_filter_for(context))  # type: ignore[attr-defined]
+    return ProfileQueryService(context.scope.session, block_filter_for(context))
 
 
 @strawberry.type

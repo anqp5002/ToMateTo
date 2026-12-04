@@ -35,6 +35,8 @@ from tomateto.dataaccess.social.notification_repository import NotificationRepos
 from tomateto.domain.social.notification import Notification, NotificationType
 from tomateto.domain.value.principal import Principal
 
+from .schema_privacy import assert_no_private_fields
+
 
 def _principal(user_id: int) -> Principal:
     return Principal(user_id=user_id, jti=uuid4(), version=1)
@@ -229,9 +231,7 @@ def test_social_schema_set_like_graphql_execute_sync(db_session: Session) -> Non
     post_id = insert_post(conn, user_id=author_id)
 
     schema = build_social_schema()
-    sdl = str(schema)
-    for forbidden_field in ("email", "phone", "passwordHash"):
-        assert forbidden_field not in sdl
+    assert_no_private_fields(schema)
 
     clock = FixedClock(datetime(2026, 11, 29, 12, 0, tzinfo=UTC))
     scope = _Scope(session=db_session, session_verifier=_UnusedVerifier())

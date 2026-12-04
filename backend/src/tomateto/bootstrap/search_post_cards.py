@@ -11,8 +11,6 @@ Lead gắn factory vào app: `state.search_post_cards_factory = build_search_pos
 
 from __future__ import annotations
 
-from typing import cast
-
 from sqlalchemy.orm import Session
 
 from tomateto.business.discovery.search_view import SearchPostCards
@@ -49,8 +47,7 @@ class ProjectionSearchPostCards:
 
 def build_search_post_cards(context: RequestContext) -> SearchPostCards:
     """Factory cho `app.state.search_post_cards_factory` (session của request)."""
-    session = cast(Session, context.scope.session)  # type: ignore[attr-defined]
-    return ProjectionSearchPostCards(session)
+    return ProjectionSearchPostCards(context.scope.session)
 
 
 __all__ = ["ProjectionSearchPostCards", "build_search_post_cards"]

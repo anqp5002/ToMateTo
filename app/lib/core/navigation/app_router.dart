@@ -18,6 +18,8 @@ String requireAuth({
 GoRouter buildAppRouter({
   required NavigationContext navigation,
   required WidgetBuilder home,
+  Widget Function(BuildContext, GoRouterState)? authPage,
+  Widget Function(BuildContext, GoRouterState, String)? resourcePage,
 }) {
   final Map<String, String> auth = {
     '/login': 'Đăng nhập',
@@ -32,6 +34,10 @@ GoRouter buildAppRouter({
         GoRoute(
           path: entry.key,
           builder: (context, state) {
+            if (authPage != null &&
+                (entry.key == '/login' || entry.key == '/register')) {
+              return authPage(context, state);
+            }
             if (entry.key == '/reset-password') {
               // S10 will inject a verified reset grant into a real flow.
               return PlaceholderScreen(
@@ -47,12 +53,14 @@ GoRouter buildAppRouter({
         ),
       for (final (String path, String title) in <(String, String)>[
         ('/posts/:id', 'Chi tiết bài'),
-        ('/collections/:id', 'Bộ sưu tập'),
+        ('/collections', 'Bộ sưu tập'),
+        ('/collections/:id', 'Chi tiết bộ sưu tập'),
         ('/profiles/:id', 'Hồ sơ'),
       ])
         GoRoute(
           path: path,
           builder: (context, state) =>
+              resourcePage?.call(context, state, title) ??
               PlaceholderScreen(title: title, onBack: () => context.go('/')),
         ),
     ],

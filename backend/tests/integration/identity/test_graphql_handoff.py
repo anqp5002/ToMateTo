@@ -27,6 +27,7 @@ from tomateto.presentation.graphql.context import (
 @dataclass
 class Scope:
     session_verifier: SessionVerifier
+    session: Session
 
 
 @strawberry.type
@@ -58,7 +59,7 @@ def test_guarded_mutation_real_service(
     )
     AccountRepository(db_session).save(user)
     token = SessionTokenService(identity_config, clock).issue(user)
-    scope = Scope(build_identity_service(db_session, identity_config, clock))
+    scope = Scope(build_identity_service(db_session, identity_config, clock), db_session)
     factory = ContextFactory(clock)
     schema = strawberry.Schema(query=Query, mutation=Mutation)
     guest = factory.build(Request({"type": "http", "headers": []}), scope)
