@@ -44,18 +44,16 @@ def test_graphql_http_search_trending_and_assistant_auth(
             "query": '{ search(query: "pho http s9", type: DISH) '
             "{ edges { node { dish { id name } } } } }"
         }
-        unavailable = client.post(
-            "/graphql", headers={"Authorization": f"Bearer {token}"}, json=query
-        )
-        assert unavailable.json()["errors"][0]["extensions"]["code"] == "INTEGRATION_UNAVAILABLE"
-        unavailable_trending = client.post(
+        # The real app wires Social's BlockFilter, so a signed-in search no longer fails.
+        wired = client.post("/graphql", headers={"Authorization": f"Bearer {token}"}, json=query)
+        assert "errors" not in wired.json()
+        assert wired.json()["data"]["search"]["edges"][0]["node"]["dish"]["id"] == str(dish)
+        wired_trending = client.post(
             "/graphql",
             headers={"Authorization": f"Bearer {token}"},
             json={"query": "{ trending { state } }"},
         )
-        assert unavailable_trending.json()["errors"][0]["extensions"]["code"] == (
-            "INTEGRATION_UNAVAILABLE"
-        )
+        assert "errors" not in wired_trending.json()
         guest_trending = client.post("/graphql", json={"query": "{ trending { state } }"})
         assert guest_trending.json()["data"]["trending"]["state"] == "WAITING"
 

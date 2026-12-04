@@ -6,6 +6,7 @@ from starlette.requests import Request
 from strawberry.fastapi import BaseContext
 
 from tomateto._stubs.clock import Clock
+from tomateto._stubs.errors import AuthorizationError
 from tomateto.business.identity.session_token_service import unauthenticated
 from tomateto.domain.value.principal import Principal
 
@@ -20,11 +21,19 @@ class RequestScope(Protocol):
 
 
 class RequestContext(BaseContext):
-    def __init__(self, principal: Principal | None, scope: RequestScope, clock: Clock) -> None:
+    def __init__(
+        self,
+        principal: Principal | None,
+        scope: RequestScope,
+        clock: Clock,
+        auth_error: AuthorizationError | None = None,
+    ) -> None:
         super().__init__()
         self.principal = principal
         self.scope = scope
         self.clock = clock
+        # 5.2-A §2.3: an invalid token is reported as GraphQL errors in HTTP 200.
+        self.auth_error = auth_error
 
 
 class ContextFactory:
@@ -40,6 +49,13 @@ class ContextFactory:
                 raise unauthenticated()
             principal = scope.session_verifier.verify_session(parts[1])
         return RequestContext(principal, scope, self._clock)
+
+    def build_lenient(self, request: Request, scope: RequestScope) -> RequestContext:
+        """Like `build`, but keep an invalid token as `auth_error` instead of raising."""
+        try:
+            return self.build(request, scope)
+        except AuthorizationError as error:
+            return RequestContext(None, scope, self._clock, auth_error=error)
 
 
 def require_principal(context: RequestContext) -> Principal:
