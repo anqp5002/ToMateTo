@@ -29,6 +29,7 @@ jobs:
     env:
       REQUIRE_POSTGRES: '1'
       DATABASE_URL_TEST: postgresql+psycopg://tomateto:change_me_dev_only@localhost:5432/tomateto_test
+      ALLOW_TEST_DATABASE_RESET: "1"
     defaults:
       run:
         working-directory: backend
