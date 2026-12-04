@@ -1,6 +1,5 @@
 import secrets
 from collections.abc import Iterator
-from contextlib import nullcontext
 from typing import Any
 
 import pytest
@@ -42,8 +41,13 @@ def execute(
 def client(monkeypatch: pytest.MonkeyPatch, db_session: Session) -> Iterator[TestClient]:
     monkeypatch.setenv("JWT_SECRET", secrets.token_urlsafe(32))
     monkeypatch.setenv("OTP_PEPPER", secrets.token_urlsafe(32))
+    connection = db_session.connection()
     with TestClient(app) as browser:
-        app.state.session_factory = lambda: nullcontext(db_session)
+        # Same wiring as content/platform tests: a fresh Session per request,
+        # bound to the test transaction, never the test's own session.
+        app.state.graphql_session_factory = lambda: Session(
+            bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
         yield browser
 
 

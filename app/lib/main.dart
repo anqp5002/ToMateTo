@@ -52,7 +52,12 @@ final class _ToMateToAppState extends State<ToMateToApp> {
             endpoint.hasAuthority &&
             (endpoint.scheme == 'https' || endpoint.scheme == 'http') &&
             endpoint.userInfo.isEmpty
-        ? GraphQLTransport(endpoint: endpoint, client: _client, session: store)
+        ? GraphQLTransport(
+            endpoint: endpoint,
+            client: _client,
+            session: store,
+            onSessionRejected: (token) => _session.handleSessionRejected(token),
+          )
         : null;
     final content = transport == null
         ? null

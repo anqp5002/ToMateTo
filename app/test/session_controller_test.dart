@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +74,70 @@ void main() {
       expect(await controller.endLocalSession(), isTrue);
       expect(await store.readToken(), isNull);
       expect(controller.userId, isNull);
+    },
+  );
+
+  test(
+    'server rejection clears only the session used by the request',
+    () async {
+      final store = MemorySessionStore();
+      await store.setSession(
+        SessionSnapshot(
+          '1',
+          'old-token',
+          'Minh',
+          DateTime.now().add(const Duration(days: 1)),
+        ),
+      );
+      final oldRequestSent = Completer<void>();
+      final oldResponse = Completer<http.Response>();
+      http.Response rejected() => http.Response(
+        '{"data":null,"errors":[{"extensions":{"code":"UNAUTHENTICATED"}}]}',
+        200,
+      );
+      late final SessionController controller;
+      final transport = GraphQLTransport(
+        endpoint: Uri.http('localhost', '/graphql'),
+        session: store,
+        onSessionRejected: (token) => controller.handleSessionRejected(token),
+        client: MockClient((request) async {
+          final query = (jsonDecode(request.body) as Map)['query'] as String;
+          if (query.contains('login')) {
+            return http.Response(
+              '{"data":{"login":{"accessToken":"current-token",'
+              '"expiresInSeconds":604800,"user":{"id":"1","displayName":"Minh"}}}}',
+              200,
+            );
+          }
+          if (request.headers['Authorization'] == 'Bearer old-token') {
+            oldRequestSent.complete();
+            return oldResponse.future;
+          }
+          return rejected();
+        }),
+      );
+      controller = SessionController(transport, store);
+      addTearDown(controller.dispose);
+      var expiryEvents = 0;
+      controller.onExpired = () => expiryEvents++;
+      await controller.restore();
+
+      final outstanding = transport.query('query { viewer { id } }');
+      await oldRequestSent.future;
+      expect(
+        await controller.authenticate('minh@example.test', 'example', null),
+        isTrue,
+      );
+      oldResponse.complete(rejected());
+      expect((await outstanding).isSuccess, isFalse);
+      expect(await store.readToken(), 'current-token');
+      expect(expiryEvents, 0);
+
+      final current = await transport.query('query { viewer { id } }');
+      expect(current.isSuccess, isFalse);
+      expect(await store.readToken(), isNull);
+      expect(controller.userId, isNull);
+      expect(expiryEvents, 1);
     },
   );
 }

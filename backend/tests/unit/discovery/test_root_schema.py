@@ -1,0 +1,114 @@
+"""Schema gốc S9: một bộ type, một ErrorMapper, auth_error chặn resolver."""
+
+import re
+from typing import cast
+
+from graphql import GraphQLError
+
+from tomateto._stubs.clock import Clock
+from tomateto._stubs.errors import AuthorizationError as StubAuthorizationError
+from tomateto._stubs.errors import FieldError as StubFieldError
+from tomateto._stubs.errors import ValidationError as StubValidationError
+from tomateto.domain.value.principal import Principal as DomainPrincipal
+from tomateto.presentation.graphql.context import RequestContext, RequestScope
+from tomateto.presentation.graphql.errors import ErrorMapper
+from tomateto.presentation.graphql.schema import MUTATION_PARTS, QUERY_PARTS, schema
+from tomateto.shared.exceptions import FieldError as SharedFieldError
+from tomateto.shared.exceptions import ValidationError as SharedValidationError
+
+
+class _Verifier:
+    def verify_session(self, raw_token: str) -> DomainPrincipal:
+        raise AssertionError("not used")
+
+
+class _Scope:
+    session = None
+    session_verifier = _Verifier()
+
+
+def _context(auth_error: StubAuthorizationError | None = None) -> RequestContext:
+    return RequestContext(None, cast(RequestScope, _Scope()), Clock(), auth_error=auth_error)
+
+
+def test_sdl_merges_three_groups_without_duplicate_types() -> None:
+    sdl = schema.as_str()
+    for name in ("PageInfo", "PageInput", "Post", "Recipe", "PublicUser", "Restaurant"):
+        assert len(re.findall(rf"^(?:type|input|scalar) {name}\b", sdl, re.MULTILINE)) == 1
+
+    probe = schema.execute_sync(
+        "{ __schema { queryType { fields { name } } mutationType { fields { name } } } }"
+    )
+    assert probe.data is not None
+    query = {field["name"] for field in probe.data["__schema"]["queryType"]["fields"]}
+    assert {"search", "trending", "feed", "post", "profile", "myCollections"} <= query
+    mutation = {field["name"] for field in probe.data["__schema"]["mutationType"]["fields"]}
+    assert {"askAssistant", "setLike", "createCollection", "createPost"} <= mutation
+
+
+def test_post_author_is_public_user_with_nullable_display_name() -> None:
+    sdl = schema.as_str()
+    post = sdl[sdl.index("type Post {") : sdl.index("type PostConnection")]
+    assert "author: PublicUser!" in post
+    assert "recipe: Recipe\n" in post
+    public_user = sdl[sdl.index("type PublicUser {") : sdl.index("type Recipe {")]
+    assert "displayName: String\n" in public_user
+
+
+def test_query_and_mutation_parts_are_extension_lists() -> None:
+    assert len(QUERY_PARTS) >= 6
+    assert len(MUTATION_PARTS) >= 4
+
+
+def test_auth_error_short_circuits_without_running_resolvers() -> None:
+    context = _context(StubAuthorizationError("bad", code="UNAUTHENTICATED"))
+    result = schema.execute_sync("{ trending { state } }", context_value=context)
+    assert result.data is None
+    assert result.errors is not None
+    assert result.errors[0].extensions == {"code": "UNAUTHENTICATED"}
+
+
+def test_both_error_trees_map_to_the_same_contract() -> None:
+    mapper = ErrorMapper()
+
+    stub = mapper.to_graphql_error(
+        StubValidationError("Sai dữ liệu", field_errors=(StubFieldError("query", "", "Quá ngắn"),))
+    )
+    assert stub.extensions == {
+        "code": "VALIDATION_FAILED",
+        "fieldErrors": [{"field": "query", "code": "", "message": "Quá ngắn"}],
+    }
+
+    shared = mapper.to_graphql_error(
+        SharedValidationError(
+            field_errors=[SharedFieldError("id", "INVALID_VALUE", "Invalid input")],
+            retry_after_seconds=3,
+        )
+    )
+    assert shared.extensions == {
+        "code": "VALIDATION_FAILED",
+        "fieldErrors": [{"field": "id", "code": "INVALID_VALUE", "message": "Invalid input"}],
+        "retryAfterSeconds": 3,
+    }
+
+    unknown = mapper.to_graphql_error(RuntimeError("internal database details"))
+    assert unknown.extensions == {"code": "INTERNAL_ERROR"}
+    assert "internal database details" not in unknown.message
+
+
+def test_passing_an_already_mapped_error_is_kept() -> None:
+    result = schema.execute_sync('{ post(id: "abc") { id } }', context_value=_context())
+    assert result.data == {"post": None}
+    assert result.errors is not None
+    assert result.errors[0].extensions == {
+        "code": "VALIDATION_FAILED",
+        "fieldErrors": [{"field": "id", "code": "INVALID_VALUE", "message": "Invalid input"}],
+    }
+
+
+def test_unmapped_domain_error_is_mapped_by_the_schema() -> None:
+    """Resolver của Social ném thẳng `DomainError`; schema gốc phải map sang extensions."""
+    original = StubAuthorizationError("Hết phiên", code="UNAUTHENTICATED")
+    error = GraphQLError("Hết phiên", original_error=original)
+    schema.process_errors([error], None)
+    assert error.extensions == {"code": "UNAUTHENTICATED"}

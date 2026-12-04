@@ -1,22 +1,49 @@
-"""Content-only schema component, intended for composition with the other groups."""
+"""Content GraphQL operations, now composed into the shared root schema.
+
+Resolvers read the common `RequestContext`: session from `context.scope.session`,
+viewer from `context.principal` (adapted to `shared.identity.Principal`), and
+the write policy/clock from `request.app.state` when the app provides them.
+Field names, return types and business logic stay unchanged.
+"""
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import datetime
 from enum import StrEnum
-from typing import TypeVar
+from typing import Any, TypeVar, cast
 
 import strawberry
 from pydantic import ValidationError as InputValidationError
 from sqlalchemy.orm import Session
 from strawberry.types import Info
 
-from tomateto.business.content.contracts import PostInput, TimeSource, WritePolicy, invalid
+from tomateto.business.content.contracts import (
+    ContentWritePolicy,
+    PostInput,
+    TimeSource,
+    WritePolicy,
+    invalid,
+)
 from tomateto.business.content.feed_service import FeedQueryService
 from tomateto.business.content.post_service import PostLifecycleService
 from tomateto.dataaccess.content.post_projection import PostView
-from tomateto.presentation.errors import ErrorMapper
-from tomateto.shared.exceptions import DomainError, FieldError, ValidationError
+from tomateto.presentation.graphql.common_types import (
+    PageInfo,
+    PageInput,
+    Post,
+    PostImage,
+    PriceRange,
+    PublicUser,
+    Recipe,
+    Restaurant,
+)
+from tomateto.presentation.graphql.context import RequestContext
+from tomateto.presentation.graphql.errors import ErrorMapper
+from tomateto.shared.clock import Clock
+from tomateto.shared.exceptions import (
+    AuthorizationError,
+    DomainError,
+    FieldError,
+    ValidationError,
+)
 from tomateto.shared.identity import Principal
 from tomateto.shared.pagination import PageRequest, RepositoryPage
 
@@ -30,37 +57,10 @@ def mapped(action: Callable[[], T]) -> T:
         raise ErrorMapper().to_graphql_error(error) from None
 
 
-@dataclass
-class ContentContext:
-    session: Session
-    principal: Principal | None
-    policy: WritePolicy
-    clock: TimeSource
-    identity_error: DomainError | None = None
-
-    def verify(self) -> None:
-        if self.identity_error:
-            raise self.identity_error
-
-
 @strawberry.enum
 class FeedMode(StrEnum):
     LATEST = "LATEST"
     TRENDING = "TRENDING"
-
-
-@strawberry.enum
-class PriceRange(StrEnum):
-    UNDER_50K = "UNDER_50K"
-    FROM_50K_TO_100K = "FROM_50K_TO_100K"
-    FROM_100K_TO_200K = "FROM_100K_TO_200K"
-    ABOVE_200K = "ABOVE_200K"
-
-
-@strawberry.input
-class PageInput:
-    first: int | None = None
-    after: str | None = None
 
 
 @strawberry.input
@@ -91,54 +91,38 @@ class CreateInput:
     recipe: RecipeInput | None = None
 
 
-@strawberry.type
-class PublicUser:
-    id: strawberry.ID
-    display_name: str | None
-    avatar_url: str | None
+def _session(context: RequestContext) -> Session:
+    return context.scope.session
 
 
-@strawberry.type
-class PostImage:
-    id: strawberry.ID
-    url: str
-    position: int
+def _state(context: RequestContext) -> Any:
+    request = context.request
+    return request.app.state if request is not None else None
 
 
-@strawberry.type
-class Restaurant:
-    id: strawberry.ID
-    name: str
-    address: str | None
-    latitude: float | None
-    longitude: float | None
+def _write_policy(context: RequestContext) -> WritePolicy:
+    state = _state(context)
+    return cast(WritePolicy, getattr(state, "content_write_policy", None) or ContentWritePolicy())
 
 
-@strawberry.type
-class Recipe:
-    ingredients: list[str]
-    instructions: list[str]
+def _clock(context: RequestContext) -> TimeSource:
+    state = _state(context)
+    return cast(TimeSource, getattr(state, "content_clock", None) or Clock())
 
 
-@strawberry.type
-class Post:
-    id: strawberry.ID
-    dish_name: str
-    caption: str | None
-    images: list[PostImage]
-    author: PublicUser
-    price_range: PriceRange | None
-    address: str | None
-    restaurant: Restaurant | None
-    recipe: Recipe
-    feeling: str | None
-    latitude: float | None
-    longitude: float | None
-    like_count: int
-    is_liked_by_viewer: bool | None
-    is_saved_by_viewer: bool | None
-    created_at: datetime
-    updated_at: datetime
+def _viewer(context: RequestContext) -> Principal | None:
+    """Adapter `domain.value.principal.Principal` -> `shared.identity.Principal`."""
+    viewer = context.principal
+    if viewer is None:
+        return None
+    return Principal(viewer.user_id, str(viewer.jti), viewer.version)
+
+
+def _verify(context: RequestContext) -> None:
+    """Raise the deferred token error when the root schema did not short-circuit."""
+    error = getattr(context, "auth_error", None)
+    if error is not None:
+        raise AuthorizationError(getattr(error, "code", "UNAUTHENTICATED"))
 
 
 def post_type(view: PostView) -> Post:
@@ -177,12 +161,6 @@ def post_type(view: PostView) -> Post:
         created_at=view.created_at,
         updated_at=view.updated_at,
     )
-
-
-@strawberry.type
-class PageInfo:
-    end_cursor: str | None
-    has_next_page: bool
 
 
 @strawberry.type
@@ -234,51 +212,56 @@ def input_value(value: CreateInput) -> PostInput:
 
 
 @strawberry.type
-class Query:
+class ContentQuery:
     @strawberry.field
     def feed(
-        self, info: Info[ContentContext, None], mode: FeedMode, page: PageInput | None = None
+        self, info: Info[RequestContext, None], mode: FeedMode, page: PageInput | None = None
     ) -> PostConnection:
         def execute() -> PostConnection:
-            ctx = info.context
-            ctx.verify()
+            context = info.context
+            _verify(context)
             if mode != FeedMode.LATEST:
                 raise DomainError("INTEGRATION_UNAVAILABLE")
             return connection(
-                FeedQueryService(ctx.session).latest(request_page(page), ctx.principal)
+                FeedQueryService(_session(context)).latest(request_page(page), _viewer(context))
             )
 
         return mapped(execute)
 
     @strawberry.field
-    def post(self, info: Info[ContentContext, None], id: strawberry.ID) -> Post | None:
+    def post(self, info: Info[RequestContext, None], id: strawberry.ID) -> Post | None:
         def execute() -> Post | None:
-            ctx = info.context
-            ctx.verify()
+            context = info.context
+            _verify(context)
             try:
                 post_id = int(id)
             except ValueError:
                 raise invalid("id") from None
             if not (1 <= post_id <= _MAX_BIGINT):
                 raise invalid("id")
-            return post_type(FeedQueryService(ctx.session).get_post(post_id, ctx.principal))
+            return post_type(
+                FeedQueryService(_session(context)).get_post(post_id, _viewer(context))
+            )
 
         return mapped(execute)
 
 
 @strawberry.type
-class Mutation:
+class ContentMutation:
     @strawberry.mutation
-    def create_post(self, info: Info[ContentContext, None], input: CreateInput) -> Post:
+    def create_post(self, info: Info[RequestContext, None], input: CreateInput) -> Post:
         def execute() -> Post:
-            ctx = info.context
-            ctx.verify()
-            saved = PostLifecycleService(ctx.session, ctx.policy, ctx.clock).create_post(
-                ctx.principal, input_value(input)
-            )
-            return post_type(FeedQueryService(ctx.session).get_post(saved.id, ctx.principal))
+            context = info.context
+            _verify(context)
+            viewer = _viewer(context)
+            saved = PostLifecycleService(
+                _session(context), _write_policy(context), _clock(context)
+            ).create_post(viewer, input_value(input))
+            return post_type(FeedQueryService(_session(context)).get_post(saved.id, viewer))
 
         return mapped(execute)
 
 
-schema = strawberry.Schema(query=Query, mutation=Mutation)
+#: Giữ tên `Query`/`Mutation` cũ cho test content cũ; root schema dùng hai tên dưới.
+Query = ContentQuery
+Mutation = ContentMutation

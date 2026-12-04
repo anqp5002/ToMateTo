@@ -1,12 +1,12 @@
 import secrets
 from collections.abc import Iterator
-from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from tests.integration.identity.test_s9_auth_http import LOGIN, REGISTER, execute
@@ -52,13 +52,15 @@ class TestMailbox:
 
 @pytest.fixture
 def browser(
-    monkeypatch: pytest.MonkeyPatch, db_session: Session
+    monkeypatch: pytest.MonkeyPatch, db_connection: Connection
 ) -> Iterator[tuple[TestClient, TestMailbox]]:
     monkeypatch.setenv("JWT_SECRET", secrets.token_urlsafe(32))
     monkeypatch.setenv("OTP_PEPPER", secrets.token_urlsafe(32))
     with TestClient(app) as client:
         mailbox = TestMailbox()
-        app.state.session_factory = lambda: nullcontext(db_session)
+        app.state.graphql_session_factory = lambda: Session(
+            bind=db_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
         app.state.recovery_email = mailbox
         app.state.recovery_limiter = RecoveryRateLimit("fixture", limit=3, window_seconds=3600)
         yield client, mailbox
@@ -74,7 +76,9 @@ def test_recovery_changes_password_and_invalidates_old_session(
         client, REGISTER, {"email": email, "password": password, "displayName": "Minh"}
     )
     jwt = registered["data"]["register"]["accessToken"]
-    assert execute(client, SEND, {"email": email})["data"]["requestPasswordReset"] == {
+    assert execute(client, SEND, {"email": email}, token=secrets.token_urlsafe(12))["data"][
+        "requestPasswordReset"
+    ] == {
         "accepted": True,
         "retryAfterSeconds": None,
     }
@@ -102,7 +106,7 @@ def test_recovery_changes_password_and_invalidates_old_session(
 
 
 def test_fifth_wrong_otp_is_persisted_and_disables_request(
-    browser: tuple[TestClient, TestMailbox], db_session: Session
+    browser: tuple[TestClient, TestMailbox], db_connection: Connection
 ) -> None:
     client, mailbox = browser
     email = "invalid-otp@example.test"
@@ -113,7 +117,9 @@ def test_fifth_wrong_otp_is_persisted_and_disables_request(
     for attempts in range(1, 6):
         result = execute(client, VERIFY, {"email": email, "otp": wrong})
         assert result["errors"][0]["extensions"]["fieldErrors"][0]["code"] == "OTP_INVALID"
-        request = db_session.scalars(select(PasswordReset)).one()
+        request = db_connection.execute(
+            select(PasswordReset.failed_attempts, PasswordReset.invalidated_at)
+        ).one()
         assert request.failed_attempts == attempts
     assert request.invalidated_at is not None
     assert "errors" in execute(client, VERIFY, {"email": email, "otp": code})
@@ -152,10 +158,10 @@ def test_expired_code_and_mail_failure_are_handled(
     email = "mail-failure@example.test"
     execute(client, REGISTER, {"email": email, "password": "initial-pass", "displayName": "Minh"})
     now = datetime.now(UTC)
-    app.state.clock = FixedClock(now)
+    app.state.graphql_clock = FixedClock(now)
     execute(client, SEND, {"email": email})
     code = mailbox.codes[0][1]
-    app.state.clock = FixedClock(now + timedelta(minutes=10))
+    app.state.graphql_clock = FixedClock(now + timedelta(minutes=10))
     assert "errors" in execute(client, VERIFY, {"email": email, "otp": code})
     mailbox.offline = True
     payload = execute(client, RESEND, {"email": email})["data"]["resendResetOtp"]
@@ -174,12 +180,12 @@ def test_expired_grant_and_two_identity_cleanup_jobs(
     )
     user_id = int(registration["data"]["register"]["user"]["id"])
     now = datetime.now(UTC)
-    app.state.clock = FixedClock(now)
+    app.state.graphql_clock = FixedClock(now)
     execute(client, SEND, {"email": email})
     payload = execute(client, VERIFY, {"email": email, "otp": mailbox.codes[0][1]})
     token = payload["data"]["verifyPasswordResetOtp"]["resetToken"]
     cutoff = now + timedelta(minutes=15)
-    app.state.clock = FixedClock(cutoff)
+    app.state.graphql_clock = FixedClock(cutoff)
     result = execute(
         client, RESET, {"resetToken": token, "newPassword": "newpass", "confirmPassword": "newpass"}
     )

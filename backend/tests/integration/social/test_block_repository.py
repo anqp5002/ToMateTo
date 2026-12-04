@@ -56,7 +56,7 @@ def test_viewer_khong_chan_ai_tra_rong(db_session: Session) -> None:
     assert BlockRepository(db_session).list_blocked_user_ids(viewer) == []
 
 
-def test_pk_doi_chan_trung_khong_tao_dong_thu_hai(db_session: Session) -> None:
+def test_tc_db_1403_pk_doi_chan_trung_khong_tao_dong_thu_hai(db_session: Session) -> None:
     """PK `(blocker_id, blocked_id)` giữ đúng một dòng khi chèn lặp."""
     connection = db_session.connection()
     blocker = insert_user(connection)
@@ -68,7 +68,7 @@ def test_pk_doi_chan_trung_khong_tao_dong_thu_hai(db_session: Session) -> None:
     db_session.rollback()
 
 
-def test_check_khong_tu_chan(db_session: Session) -> None:
+def test_tc_db_1403_check_khong_tu_chan(db_session: Session) -> None:
     """CHECK `ck_user_blocks_not_self` chặn tự chặn."""
     connection = db_session.connection()
     user = insert_user(connection)
