@@ -1,5 +1,8 @@
 """Tests for API error mapping, validation, BIGINT bounds, media path safety, and CORS parsing."""
 
+import os
+import subprocess
+import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,28 +14,49 @@ from fastapi.testclient import TestClient
 from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
-from tomateto.bootstrap.content_app import create_app
-from tomateto.bootstrap.run_content import _parse_cors_origins
 from tomateto.dataaccess.schema import media_assets
+from tomateto.domain.value.principal import Principal
+from tomateto.main import _parse_cors_origins, app
 from tomateto.presentation.content_graphql import CreateInput, PostImageInput, input_value
 from tomateto.shared.exceptions import ValidationError
-from tomateto.shared.identity import Principal
 
 
 class _OwnerVerifier:
     def verify_session(self, raw_token: str) -> Principal:
-        return Principal(1, "fixture-jti", 0)
+        return Principal(1, uuid4(), 0)
+
+
+def test_bad_graphql_body_and_health_without_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JWT_SECRET", "x" * 32)
+    monkeypatch.setenv("OTP_PEPPER", "test-pepper")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://localhost:5433/tomateto_test")
+    with TestClient(app) as client:
+        assert client.get("/health").json() == {"status": "ok"}
+        responses = (
+            client.post("/graphql", json={}),
+            client.post("/graphql", content=b"{bad", headers={"content-type": "application/json"}),
+        )
+        for response in responses:
+            assert response.status_code == 400
+            assert response.json()["error"]["code"] == "VALIDATION_FAILED"
+            assert response.headers["x-request-id"]
 
 
 @pytest.fixture
-def client(session: Session, tmp_path: Path) -> Iterator[TestClient]:
+def client(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
     connection = session.connection()
-    app = create_app(
-        lambda: Session(bind=connection, join_transaction_mode="create_savepoint"),
-        storage_root=tmp_path,
-        verifier_factory=lambda _: _OwnerVerifier(),
+    monkeypatch.setenv("JWT_SECRET", "x" * 32)
+    monkeypatch.setenv("OTP_PEPPER", "test-pepper")
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    monkeypatch.setattr(
+        "tomateto.bootstrap.graphql_runtime.build_identity_service", lambda *args: _OwnerVerifier()
     )
     with TestClient(app) as value:
+        app.state.graphql_session_factory = lambda: Session(
+            bind=connection, join_transaction_mode="create_savepoint"
+        )
         yield value
 
 
@@ -124,3 +148,28 @@ def test_parse_cors_origins_strips_whitespace_and_skips_empty() -> None:
         "https://app.example.com",
     ]
     assert _parse_cors_origins("  ,  ") == []
+
+
+def test_unified_app_cors_preflight_and_request_id() -> None:
+    script = """
+from fastapi.testclient import TestClient
+from tomateto.main import app
+with TestClient(app) as client:
+    response = client.options('/media/uploads', headers={
+        'Origin': 'https://app.example.test',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+    })
+    assert response.status_code == 200
+    assert response.headers['access-control-allow-origin'] == 'https://app.example.test'
+    assert response.headers['x-request-id']
+    response = client.get('/health', headers={'Origin': 'https://app.example.test'})
+    assert response.headers['access-control-expose-headers'] == 'X-Request-Id'
+"""
+    env = dict(
+        os.environ,
+        CORS_ORIGINS="https://app.example.test",
+        JWT_SECRET="x" * 32,
+        OTP_PEPPER="fixture",
+    )
+    subprocess.run([sys.executable, "-c", script], env=env, check=True)  # noqa: S603

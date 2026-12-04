@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,19 +13,19 @@ from PIL import Image
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from tomateto.bootstrap.content_app import create_app
+from tomateto._stubs.errors import AuthorizationError as IdentityAuthorizationError
 from tomateto.dataaccess.content.media_upload_repo import MediaUploadRepository
 from tomateto.dataaccess.schema import media_assets, posts, user_blocks, users
+from tomateto.domain.value.principal import Principal
 from tomateto.integration.media_storage import LocalMediaStorage
-from tomateto.shared.exceptions import AuthorizationError
-from tomateto.shared.identity import Principal
+from tomateto.main import app
 
 
 class Verifier:
     def verify_session(self, raw_token: str) -> Principal:
         if raw_token not in {"test-a", "test-b"}:
-            raise AuthorizationError("UNAUTHENTICATED")
-        return Principal(1 if raw_token == "test-a" else 2, "fixture-jti", 0)  # noqa: S105
+            raise IdentityAuthorizationError("Invalid session", code="UNAUTHENTICATED")
+        return Principal(1 if raw_token == "test-a" else 2, uuid4(), 0)  # noqa: S105
 
 
 class FrozenClock:
@@ -34,15 +34,21 @@ class FrozenClock:
 
 
 @pytest.fixture
-def client(session: Session, tmp_path: Path) -> Iterator[TestClient]:
+def client(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
     connection = session.connection()
-    app = create_app(
-        lambda: Session(bind=connection, join_transaction_mode="create_savepoint"),
-        storage_root=tmp_path,
-        verifier_factory=lambda _: Verifier(),
-        clock=FrozenClock(),
+    monkeypatch.setenv("JWT_SECRET", "x" * 32)
+    monkeypatch.setenv("OTP_PEPPER", "test-pepper")
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    monkeypatch.setattr(
+        "tomateto.bootstrap.graphql_runtime.build_identity_service", lambda *args: Verifier()
     )
     with TestClient(app) as value:
+        app.state.graphql_session_factory = lambda: Session(
+            bind=connection, join_transaction_mode="create_savepoint"
+        )
+        app.state.content_clock = FrozenClock()
         yield value
 
 
@@ -180,15 +186,18 @@ def test_create_rejects_guest_and_empty_dish(client: TestClient) -> None:
     assert create(client, " ")["errors"]
 
 
-def test_default_verifier_rejects_tokens(session: Session, tmp_path: Path) -> None:
+def test_default_verifier_rejects_tokens(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     connection = session.connection()
-    with TestClient(
-        create_app(
-            lambda: Session(bind=connection, join_transaction_mode="create_savepoint"),
-            storage_root=tmp_path,
+    monkeypatch.setenv("JWT_SECRET", "x" * 32)
+    monkeypatch.setenv("OTP_PEPPER", "test-pepper")
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    with TestClient(app) as client:
+        app.state.graphql_session_factory = lambda: Session(
+            bind=connection, join_transaction_mode="create_savepoint"
         )
-    ) as app:
-        response = app.post(
+        response = client.post(
             "/graphql",
             headers={"Authorization": "Bearer test-a"},
             json={"query": "{feed(mode:LATEST){edges{node{id}}}}"},
