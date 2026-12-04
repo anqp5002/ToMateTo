@@ -4,7 +4,7 @@ import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from threading import Lock
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from tomateto._stubs.clock import Clock
 from tomateto._stubs.db import make_engine, session_factory
 from tomateto._stubs.errors import AuthorizationError, IntegrationError
 from tomateto.bootstrap.identity_scope import build_identity_service
+from tomateto.bootstrap.search_post_cards import build_search_post_cards
 from tomateto.business.assistant.assistant_service import AssistantService
 from tomateto.business.assistant.config import AssistantConfig
 from tomateto.business.discovery.search_service import DiscoverySearchService
@@ -25,6 +26,9 @@ from tomateto.integration.ai_adapter import AiAdapter
 from tomateto.presentation.graphql.context import ContextFactory, RequestContext, SessionVerifier
 from tomateto.presentation.graphql.discovery.search import SearchDependencies
 from tomateto.presentation.graphql.discovery.trending import TrendingDependencies
+from tomateto.presentation.graphql.social.block_filter_context import block_filter_for
+from tomateto.shared import exceptions as shared_errors
+from tomateto.shared.identity import Principal as ContentPrincipal
 
 
 @dataclass
@@ -61,8 +65,9 @@ def _excluded(context: RequestContext) -> frozenset[int]:
     return scope.excluded_ids
 
 
-def request_context(request: Request) -> Iterator[RequestContext]:
-    state = request.app.state
+def session_factory_for(application: object) -> Callable[[], Session]:
+    """Return the app-wide session factory, creating the single engine lazily."""
+    state = cast(Any, application).state
     factory = getattr(state, "graphql_session_factory", None)
     if factory is None:
         with state.graphql_factory_lock:
@@ -75,15 +80,43 @@ def request_context(request: Request) -> Iterator[RequestContext]:
                 state.graphql_engine = engine
                 factory = session_factory(engine)
                 state.graphql_session_factory = factory
-    session = cast(Callable[[], Session], factory)()
+    return cast(Callable[[], Session], factory)
+
+
+def content_principal(request: Request, session: Session) -> ContentPrincipal | None:
+    """Verify the bearer token for REST media routes using the shared error tree."""
+    state = request.app.state
+    try:
+        verifier = build_identity_service(
+            session, state.identity_config, cast(Clock, state.graphql_clock)
+        )
+        principal = (
+            ContextFactory(cast(Clock, state.graphql_clock))
+            .build(request, GraphQLScope(session, verifier))
+            .principal
+        )
+    except AuthorizationError as error:
+        raise shared_errors.AuthorizationError(error.code) from None
+    finally:
+        # End the verifier read transaction before service-owned writes.
+        session.rollback()
+    if principal is None:
+        return None
+    return ContentPrincipal(principal.user_id, str(principal.jti), principal.version)
+
+
+def request_context(request: Request) -> Iterator[RequestContext]:
+    state = request.app.state
+    session = session_factory_for(request.app)()
     try:
         clock = cast(Clock, state.graphql_clock)
         verifier = build_identity_service(session, state.identity_config, clock)
         scope = GraphQLScope(session, verifier)
         try:
-            context = ContextFactory(clock).build(request, scope)
-        except AuthorizationError as error:
-            raise HTTPException(status_code=401, detail=error.message) from None
+            context = ContextFactory(clock).build_lenient(request, scope)
+        finally:
+            # End the verifier read transaction before service-owned writes.
+            session.rollback()
         yield context
     finally:
         session.close()
@@ -139,3 +172,5 @@ def configure_graphql(request_app: object) -> None:
         )
 
     state.search_service_factory = search_factory
+    state.block_filter_for = block_filter_for
+    state.search_post_cards_factory = build_search_post_cards

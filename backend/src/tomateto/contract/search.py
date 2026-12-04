@@ -1,11 +1,25 @@
-"""GraphQL search result types from DOC 5.2-A."""
+"""GraphQL search result types from DOC 5.2-A.
 
-from datetime import datetime
+Type dùng chung (Post, PublicUser, Recipe, PageInfo…) được import từ
+`presentation/graphql/common_types.py`; module này chỉ giữ các type riêng của
+tìm kiếm để tầng business tiếp tục import `Post` từ đây.
+"""
+
 from enum import Enum
 
 import strawberry
 
-from tomateto.contract.discovery_common import Cursor, Dish, PageInfo, Recipe
+from tomateto.contract.discovery_common import Dish
+from tomateto.presentation.graphql.common_types import (
+    Cursor,
+    PageInfo,
+    Post,
+    PostImage,
+    PriceRange,
+    PublicUser,
+    Recipe,
+    Restaurant,
+)
 
 
 @strawberry.enum
@@ -13,58 +27,6 @@ class SearchType(Enum):
     DISH = "DISH"
     RESTAURANT = "RESTAURANT"
     POST = "POST"
-
-
-@strawberry.enum
-class PriceRange(Enum):
-    UNDER_50K = "UNDER_50K"
-    FROM_50K_TO_100K = "FROM_50K_TO_100K"
-    FROM_100K_TO_200K = "FROM_100K_TO_200K"
-    ABOVE_200K = "ABOVE_200K"
-
-
-@strawberry.type
-class Restaurant:
-    id: strawberry.ID
-    name: str
-    address: str | None
-    latitude: float | None
-    longitude: float | None
-
-
-@strawberry.type
-class User:
-    id: strawberry.ID
-    display_name: str
-    avatar_url: str | None
-
-
-@strawberry.type
-class PostImage:
-    id: strawberry.ID
-    url: str
-    position: int
-
-
-@strawberry.type
-class Post:
-    id: strawberry.ID
-    dish_name: str
-    caption: str | None
-    images: list[PostImage]
-    author: User
-    price_range: PriceRange | None
-    address: str | None
-    restaurant: Restaurant | None
-    recipe: Recipe | None
-    feeling: str | None
-    latitude: float | None
-    longitude: float | None
-    like_count: int
-    is_liked_by_viewer: bool | None
-    is_saved_by_viewer: bool | None
-    created_at: datetime
-    updated_at: datetime
 
 
 @strawberry.type
@@ -85,3 +47,25 @@ class SearchEdge:
 class SearchConnection:
     edges: list[SearchEdge]
     page_info: PageInfo
+
+
+__all__ = [
+    "Cursor",
+    "Dish",
+    "PageInfo",
+    "Post",
+    "PostImage",
+    "PriceRange",
+    "PublicUser",
+    "Recipe",
+    "Restaurant",
+    "SearchConnection",
+    "SearchEdge",
+    "SearchResult",
+    "SearchType",
+    "User",
+]
+
+#: Bí danh cũ cho adapter của Discovery đang dựng `Post.author`; type GraphQL thật
+#: vẫn là `PublicUser` (TRA_LOI_T1), `User` không còn xuất hiện trong SDL.
+User = PublicUser

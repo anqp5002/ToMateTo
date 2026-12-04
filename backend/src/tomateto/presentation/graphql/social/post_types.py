@@ -1,20 +1,23 @@
-"""Các kiểu GraphQL chia sẻ cho hồ sơ và bài tóm tắt."""
+"""Các kiểu GraphQL chia sẻ cho hồ sơ và bài tóm tắt.
+
+Type dùng chung (PageInfo, PageInput) import từ `common_types.py` theo
+TRA_LOI_T1 để schema gốc không có hai định nghĩa trùng tên.
+"""
 
 from datetime import datetime
 
 import strawberry
 
+from tomateto.presentation.graphql.common_types import PageInfo, PageInput
 
-@strawberry.type
-class PageInfo:
-    end_cursor: str | None
-    has_next_page: bool
-
-
-@strawberry.input
-class PageInput:
-    first: int = 10
-    after: str | None = None
+__all__ = [
+    "PageInfo",
+    "PageInput",
+    "PostSummary",
+    "PostSummaryConnection",
+    "PostSummaryEdge",
+    "Profile",
+]
 
 
 @strawberry.type
