@@ -6,8 +6,8 @@ resolvers in a thread pool and maps both error trees through the shared
 `ErrorMapper` (DOC 5.2-A §6).
 
 A bad token normally fails the whole request (5.2-A §2.3). Operations that do
-not need a session (`register`, `login`, `logout`) are exempt: a stale header
-must not block them, and logout stays idempotent for an already-revoked token.
+not need a session (registration, login, logout, and recovery) are exempt: a
+stale header must not block them, and logout remains idempotent.
 """
 
 from collections.abc import Iterable
@@ -29,6 +29,7 @@ from tomateto.presentation.graphql.auth import AuthMutation, AuthQuery
 from tomateto.presentation.graphql.discovery.search import SearchQuery
 from tomateto.presentation.graphql.discovery.trending import TrendingQuery
 from tomateto.presentation.graphql.errors import ErrorMapper
+from tomateto.presentation.graphql.recovery import RecoveryMutation
 from tomateto.presentation.graphql.social.collection_mutation_resolver import CollectionMutation
 from tomateto.presentation.graphql.social.collection_query_resolver import CollectionQuery
 from tomateto.presentation.graphql.social.like_mutation_resolver import LikeMutation
@@ -52,10 +53,24 @@ MUTATION_PARTS: list[type] = [
     CollectionMutation,
     ContentMutation,
     AuthMutation,
+    RecoveryMutation,
 ]
 
 #: Thao tác không cần phiên: token cũ/hỏng trong header không được chặn chúng.
-AUTH_TOLERANT_FIELDS: frozenset[str] = frozenset({"register", "login", "logout"})
+AUTH_TOLERANT_FIELDS: frozenset[str] = frozenset(
+    {
+        "register",
+        "registrationUsernameAvailable",
+        "verifyRegistration",
+        "login",
+        "refreshSession",
+        "logout",
+        "requestPasswordReset",
+        "resendResetOtp",
+        "verifyPasswordResetOtp",
+        "resetPassword",
+    }
+)
 
 Query = merge_types("Query", tuple(QUERY_PARTS))
 Mutation = merge_types("Mutation", tuple(MUTATION_PARTS))

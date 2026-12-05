@@ -12,6 +12,9 @@ from tomateto.business.identity.config import IdentityConfig
 from tomateto.domain.identity.user import User
 from tomateto.domain.value.principal import SessionClaims, SessionToken
 
+ACCESS_SECONDS = 15 * 60
+LEGACY_SECONDS = 7 * 24 * 60 * 60
+
 
 def unauthenticated() -> AuthorizationError:
     return AuthorizationError("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.", code=UNAUTHENTICATED)
@@ -22,10 +25,12 @@ class SessionTokenService:
         self._config = config
         self._clock = clock
 
-    def issue(self, user: User) -> SessionToken:
+    def issue(self, user: User, *, session_id: UUID | None = None) -> SessionToken:
         issued_at = self._clock.now().astimezone(UTC).replace(microsecond=0)
-        expires_at = issued_at + timedelta(days=7)
-        jti = uuid4()
+        expires_at = issued_at + timedelta(
+            seconds=ACCESS_SECONDS if session_id is not None else LEGACY_SECONDS
+        )
+        jti = session_id or uuid4()
         raw = jwt.encode(
             {
                 "sub": str(user.id),
@@ -70,7 +75,7 @@ class SessionTokenService:
             if type(ver) is not int or ver < 0 or type(iat) is not int or type(exp) is not int:
                 raise ValueError("Invalid numeric claim")
             now = int(self._clock.now().timestamp())
-            if iat > now or exp <= now or exp - iat != 7 * 24 * 60 * 60:
+            if iat > now or exp <= now or exp - iat not in {LEGACY_SECONDS, ACCESS_SECONDS}:
                 raise ValueError("Invalid lifetime")
             return SessionClaims(
                 int(sub),

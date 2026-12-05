@@ -1,6 +1,7 @@
 import secrets
 from collections.abc import Iterator
-from typing import Any
+from hashlib import sha256
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,17 +15,26 @@ from tomateto.domain.social.collection import Collection
 from tomateto.main import app
 
 REGISTER = (
-    "mutation($input: RegisterInput!) { register(input: $input)"
-    " { accessToken expiresInSeconds user { id displayName } } }"
+    "mutation($input: RegisterInput!) { register(input: $input)" " { accepted registrationToken } }"
 )
-LOGIN = "mutation($input: LoginInput!) { login(input: $input) { accessToken } }"
+VERIFY_REGISTRATION = (
+    "mutation($input: VerifyRegistrationInput!) { verifyRegistration(input: $input)"
+    " { accessToken expiresInSeconds refreshToken refreshExpiresInSeconds"
+    " user { id displayName } } }"
+)
+LOGIN = "mutation($input: LoginInput!) { login(input: $input) { accessToken refreshToken } }"
+REFRESH = (
+    "mutation($input: String!) { refreshSession(refreshToken: $input)"
+    " { accessToken refreshToken } }"
+)
 LOGOUT = "mutation { logout { success } }"
+USERNAME_AVAILABLE = "query($input: String!) { registrationUsernameAvailable(username: $input) }"
 
 
 def execute(
     client: TestClient,
     query: str,
-    input: dict[str, str] | None = None,
+    input: dict[str, str] | str | None = None,
     token: str | None = None,
 ) -> dict[str, Any]:
     response = client.post(
@@ -35,6 +45,37 @@ def execute(
     assert response.status_code == 200
     body: dict[str, Any] = response.json()
     return body
+
+
+class RegistrationMailbox:
+    def __init__(self) -> None:
+        self.registration_codes: dict[str, str] = {}
+
+    def send_registration_code(self, email: str, code: str) -> None:
+        self.registration_codes[email] = code
+
+
+def verify_registration(client: TestClient, email: str, ticket: str) -> dict[str, Any]:
+    code = app.state.recovery_email.registration_codes[email]
+    return execute(
+        client, VERIFY_REGISTRATION, {"email": email, "otp": code, "registrationToken": ticket}
+    )
+
+
+def registration_input(email: str, password: str) -> dict[str, str]:
+    return {
+        "email": email,
+        "username": "user_" + sha256(email.lower().encode()).hexdigest()[:12],
+        "password": password,
+        "confirmPassword": password,
+        "displayName": "Minh",
+    }
+
+
+def register_account(client: TestClient, email: str, password: str) -> dict[str, Any]:
+    start = execute(client, REGISTER, registration_input(email, password))["data"]["register"]
+    result = verify_registration(client, email, start["registrationToken"])
+    return cast(dict[str, Any], result["data"]["verifyRegistration"])
 
 
 @pytest.fixture
@@ -48,29 +89,49 @@ def client(monkeypatch: pytest.MonkeyPatch, db_session: Session) -> Iterator[Tes
         app.state.graphql_session_factory = lambda: Session(
             bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
         )
+        app.state.recovery_email = RegistrationMailbox()
         yield browser
 
 
 def test_auth_lifecycle(client: TestClient, db_connection: Connection) -> None:
     email = "User@example.test"
-    password = secrets.token_urlsafe(12)
+    password = "MiNh42"  # noqa: S105 - six-character fixture for the minimum boundary
     credentials = {"email": email, "password": password}
-    registration = {**credentials, "displayName": "Minh"}
-    result = execute(client, REGISTER, registration)["data"]["register"]
+    registration = {**registration_input(email, password), "username": "Minh_2026"}
+    start = execute(client, REGISTER, registration)["data"]["register"]
+    assert start["accepted"] and set(start) == {"accepted", "registrationToken"}
+    assert (
+        db_connection.scalar(select(User.id).where(User.email_normalized == email.lower())) is None
+    )
+    assert "errors" in execute(client, LOGIN, credentials)
+    result = verify_registration(client, email, start["registrationToken"])["data"][
+        "verifyRegistration"
+    ]
     account_id = int(result["user"]["id"])
-    assert result["expiresInSeconds"] == 604800
+    assert result["user"]["displayName"] == "Minh"
+    assert db_connection.execute(
+        select(User.username, User.username_normalized).where(User.id == account_id)
+    ).one() == ("Minh_2026", "minh_2026")
+    assert result["expiresInSeconds"] == 900
+    assert result["refreshExpiresInSeconds"] == 1209600
     assert db_connection.execute(
         select(Collection.id).where(Collection.user_id == account_id, Collection.is_default)
     ).scalar_one()
-    duplicate = execute(client, REGISTER, {**registration, "email": email.lower()})
-    assert duplicate["errors"][0]["extensions"]["code"] == "ALREADY_EXISTS"
+    duplicate = execute(
+        client, REGISTER, {**registration, "email": email.lower(), "username": "Free_Username"}
+    )
+    assert duplicate["data"]["register"]["accepted"]
+    assert set(duplicate["data"]["register"]) == set(start)
+    assert verify_registration(client, email, start["registrationToken"])["errors"]
     invalid = execute(client, REGISTER, {**registration, "password": ""})
     assert invalid["errors"][0]["extensions"]["fieldErrors"][0]["field"] == "password"
     unknown = execute(client, LOGIN, {**credentials, "email": "missing@example.test"})
     wrong = execute(client, LOGIN, {**credentials, "password": secrets.token_urlsafe(12)})
     assert unknown["errors"][0]["message"] == wrong["errors"][0]["message"]
     assert wrong["errors"][0]["extensions"]["detailCode"] == "LOGIN_FAILED"
-    token = execute(client, LOGIN, credentials)["data"]["login"]["accessToken"]
+    token = execute(client, LOGIN, {**credentials, "email": "MiNh_2026"})["data"]["login"][
+        "accessToken"
+    ]
     assert execute(client, "{ viewer { id } }", token=token)["data"]["viewer"]["id"] == str(
         account_id
     )
@@ -100,11 +161,12 @@ def test_collection_failure_rolls_back_account(
 
     monkeypatch.setattr(CollectionRepository, "create_default", fail)
     email = "rollback@example.test"
-    result = execute(
+    start = execute(
         client,
         REGISTER,
-        {"email": email, "password": secrets.token_urlsafe(12), "displayName": "Minh"},
-    )
+        registration_input(email, "Aa" + secrets.token_urlsafe(12)),
+    )["data"]["register"]
+    result = verify_registration(client, email, start["registrationToken"])
     assert result.get("errors")
     assert (
         db_connection.execute(
@@ -112,3 +174,135 @@ def test_collection_failure_rolls_back_account(
         ).scalar_one_or_none()
         is None
     )
+
+
+def test_refresh_rotation_revokes_the_family_on_reuse(client: TestClient) -> None:
+    auth = register_account(client, "rotation@example.test", "Aa" + secrets.token_urlsafe(16))
+    refresh = auth["refreshToken"]
+    rotated = execute(client, REFRESH, refresh)["data"]["refreshSession"]
+    assert rotated["refreshToken"] != refresh
+    assert execute(client, "{ viewer { id } }", token=rotated["accessToken"])["data"]["viewer"]
+    assert execute(client, REFRESH, refresh)["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
+    assert execute(client, REFRESH, rotated["refreshToken"])["errors"]
+    assert execute(client, "{ viewer { id } }", token=rotated["accessToken"])["errors"]
+
+
+def test_login_throttles_unknown_and_known_accounts_without_disclosing_them(
+    client: TestClient,
+) -> None:
+    register_account(client, "known@example.test", "Aa" + secrets.token_urlsafe(16))
+    for email in ("known@example.test", "unknown@example.test"):
+        for _ in range(5):
+            result = execute(client, LOGIN, {"email": email, "password": secrets.token_urlsafe(16)})
+            assert result["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
+        result = execute(client, LOGIN, {"email": email, "password": secrets.token_urlsafe(16)})
+        error = result["errors"][0]["extensions"]
+        assert error["code"] == "RATE_LIMITED"
+        assert 0 < error["retryAfterSeconds"] <= 300
+
+
+def test_registration_blocks_common_password_and_locks_otp_after_five_misses(
+    client: TestClient, db_connection: Connection
+) -> None:
+    email = "pending@example.test"
+    rejected = execute(client, REGISTER, registration_input(email, "PasswordPassword"))
+    assert rejected["errors"][0]["extensions"]["fieldErrors"][0]["code"] == "PASSWORD_BLOCKED"
+    accepted = execute(
+        client,
+        REGISTER,
+        registration_input(email, "Aa" + secrets.token_urlsafe(16)),
+    )["data"]["register"]
+    code = app.state.recovery_email.registration_codes[email]
+    wrong = "000000" if code != "000000" else "000001"
+    for _ in range(5):
+        result = execute(
+            client,
+            VERIFY_REGISTRATION,
+            {
+                "email": email,
+                "otp": wrong,
+                "registrationToken": accepted["registrationToken"],
+            },
+        )
+        assert result["errors"][0]["extensions"]["fieldErrors"][0]["code"] == "OTP_INVALID"
+    assert verify_registration(client, email, accepted["registrationToken"])["errors"]
+    assert db_connection.scalar(select(User.id).where(User.email_normalized == email)) is None
+
+
+def test_registration_rejects_invalid_username_and_mismatched_confirmation(
+    client: TestClient,
+) -> None:
+    email = "validate-form@example.test"
+    fields = registration_input(email, "Aa" + secrets.token_urlsafe(16))
+    for changes, field, code in (
+        ({"username": "Minh Nguyen"}, "username", "USERNAME_INVALID"),
+        ({"confirmPassword": secrets.token_urlsafe(16)}, "confirmPassword", "PASSWORD_MISMATCH"),
+        ({"email": "missing-at-sign"}, "email", "EMAIL_INVALID"),
+    ):
+        response = execute(client, REGISTER, {**fields, **changes})
+        error = response["errors"][0]["extensions"]["fieldErrors"][0]
+        assert (error["field"], error["code"]) == (field, code)
+    assert not app.state.recovery_email.registration_codes
+
+
+def test_registration_checks_password_length_and_case(client: TestClient) -> None:
+    email = "invalid-password@example.test"
+    for password, expected in (
+        ("MiNh4", "PASSWORD_INVALID"),
+        ("minh42", "PASSWORD_CASE_REQUIRED"),
+        ("MINH42", "PASSWORD_CASE_REQUIRED"),
+    ):
+        response = execute(client, REGISTER, registration_input(email, password))
+        error = response["errors"][0]["extensions"]["fieldErrors"][0]
+        assert (error["field"], error["code"]) == ("password", expected)
+    assert not app.state.recovery_email.registration_codes
+
+
+def test_taken_username_is_reported_before_sending_otp(client: TestClient) -> None:
+    first = "one@example.test"
+    second = "two@example.test"
+    password = "Aa" + secrets.token_urlsafe(16)
+    register_account(client, first, password)
+    fields = {
+        **registration_input(second, password),
+        "username": registration_input(first, password)["username"].upper(),
+    }
+    result = execute(client, REGISTER, fields)
+    error = result["errors"][0]["extensions"]["fieldErrors"][0]
+    assert (error["field"], error["code"]) == ("username", "USERNAME_EXISTS")
+    assert second not in app.state.recovery_email.registration_codes
+    accepted = execute(client, REGISTER, {**fields, "username": "Different_Name"})
+    assert accepted["data"]["register"]["accepted"]
+    assert second in app.state.recovery_email.registration_codes
+
+
+def test_live_username_check_only_returns_availability_and_sends_no_otp(
+    client: TestClient,
+) -> None:
+    email = "availability@example.test"
+    password = "Aa" + secrets.token_urlsafe(16)
+    register_account(client, email, password)
+    username = registration_input(email, password)["username"]
+    sent = dict(app.state.recovery_email.registration_codes)
+    taken = execute(client, USERNAME_AVAILABLE, username.upper(), token=secrets.token_urlsafe(16))
+    assert taken == {"data": {"registrationUsernameAvailable": False}}
+    free = execute(client, USERNAME_AVAILABLE, "   Another_Name   ")
+    assert free == {"data": {"registrationUsernameAvailable": True}}
+    invalid = execute(client, USERNAME_AVAILABLE, "name@invalid")
+    assert invalid["errors"][0]["extensions"]["fieldErrors"][0]["code"] == "USERNAME_INVALID"
+    assert app.state.recovery_email.registration_codes == sent
+
+
+def test_username_taken_while_waiting_for_otp_is_reported_at_verification(
+    client: TestClient,
+) -> None:
+    first = "one@example.test"
+    second = "two@example.test"
+    password = "Aa" + secrets.token_urlsafe(16)
+    username = registration_input(first, password)["username"]
+    fields = {**registration_input(second, password), "username": username.upper()}
+    pending = execute(client, REGISTER, fields)["data"]["register"]
+    register_account(client, first, password)
+    result = verify_registration(client, second, pending["registrationToken"])
+    error = result["errors"][0]["extensions"]["fieldErrors"][0]
+    assert (error["field"], error["code"]) == ("username", "USERNAME_EXISTS")

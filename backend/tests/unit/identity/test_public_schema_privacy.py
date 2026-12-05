@@ -29,13 +29,20 @@ def test_no_output_type_exposes_email_phone_or_password_hash() -> None:
             assert not leaked, f"output type {type_name} lộ {sorted(leaked)}"
 
 
-def test_email_only_lives_in_auth_inputs() -> None:
+def test_email_only_lives_in_auth_and_recovery_inputs() -> None:
     carriers = {
         type_name
         for type_name, graphql_type in _types().items()
         if isinstance(graphql_type, GraphQLInputObjectType) and "email" in graphql_type.fields
     }
-    assert carriers == {"RegisterInput", "LoginInput"}
+    assert carriers == {
+        "RegisterInput",
+        "VerifyRegistrationInput",
+        "LoginInput",
+        "RequestPasswordResetInput",
+        "ResendResetOtpInput",
+        "VerifyPasswordResetOtpInput",
+    }
 
 
 def test_auth_fields_and_shared_types_exist_once() -> None:

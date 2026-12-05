@@ -92,3 +92,58 @@ ruff format --check .
 mypy .
 pytest -q
 ```
+
+## Khôi phục mật khẩu
+
+Chạy backend với PostgreSQL đã áp dụng migration. Để nhận OTP trên tài khoản thử,
+đặt các biến `EMAIL_SMTP_*` và `EMAIL_FROM` theo `.env.example` vào môi trường
+tiến trình API. SMTP dùng STARTTLS. Trên Flutter, mở **Đăng nhập → Quên mật khẩu?**,
+gửi mã rồi nhập OTP trên cùng màn. Xác minh thành công sẽ mở màn đặt mật khẩu mới.
+
+Hai tác vụ `purgeExpiredResetRequests` và `purgeExpiredRevocations` chạy qua
+`python -m tomateto.worker`. Đặt
+`JOB_INTERVALS_SECONDS={"purgeExpiredResetRequests":86400,"purgeExpiredRevocations":86400}`
+để chạy hằng ngày. Có thể chạy test luồng gửi OTP bằng hộp thư giả trong
+`pytest -q tests/integration/identity/test_s10_recovery_http.py`.
+
+Giá trị O10 dự thảo là 3 lượt gửi trong 1 giờ theo email và IP, cấu hình qua
+`RECOVERY_SEND_LIMIT` và `RECOVERY_SEND_WINDOW_SECONDS`. Bộ đếm áp dụng trên một
+tiến trình API. Cần chốt giá trị O10 và dùng kho giới hạn chung trước khi triển khai
+nhiều tiến trình hoặc nhiều máy chủ.
+
+## Đăng ký qua OTP và phiên làm mới
+
+Áp dụng migration đến `841850a1fb21` trước khi chạy backend. Cập nhật Flutter và GraphQL
+cùng phiên bản vì `register` trở thành bước gửi OTP:
+
+- `register(input)` trả `accepted` và mã yêu cầu ngẫu nhiên `registrationToken`
+  với cả email mới và email đã có tài khoản. Dữ liệu đăng ký chờ và bản băm OTP
+  tồn tại tối đa 10 phút. `verifyRegistration(input)` nhận email, OTP và mã
+  yêu cầu. Tài khoản và bộ Đã lưu được tạo khi xác minh thành công.
+- Form đăng ký gửi tên đăng nhập, tên hiển thị, email, mật khẩu và xác nhận
+  mật khẩu. Tên đăng nhập gồm 3–30 ký tự chữ A–Z, số hoặc dấu gạch dưới.
+  Tên đăng nhập không phân biệt hoa thường khi kiểm tra trùng và đăng nhập.
+  `registrationUsernameAvailable(username)` kiểm tra riêng tên đăng nhập khi nhập,
+  tối đa 60 lượt mỗi phút theo IP. Form kiểm tra lại khi gửi đăng ký và xác minh OTP.
+- `login` nhận email hoặc tên đăng nhập đã có. `login` và `verifyRegistration`
+  cấp access token 15 phút và refresh token
+  có thời hạn tuyệt đối 14 ngày. `refreshSession(refreshToken)` đổi token một lần.
+  Dùng lại token đã đổi sẽ thu hồi cả phiên tương ứng. `logout(refreshToken)`
+  thu hồi phiên của thiết bị. Đặt lại mật khẩu thu hồi toàn bộ refresh token và
+  tăng phiên bản JWT của tài khoản. Người dùng hiện có giữ nguyên tài khoản và
+  mật khẩu, JWT cũ còn hạn vẫn được xác minh tới khi đổi mật khẩu hoặc đăng xuất.
+- Đăng ký và đặt lại yêu cầu mật khẩu từ 6 ký tự, có ít nhất một chữ hoa
+  và một chữ thường, tối đa 72 byte UTF-8 cho bcrypt. Khi đặt lại, mật khẩu mới
+  phải khác mật khẩu hiện tại. Danh sách tích hợp chỉ chặn một số mật khẩu phổ
+  biến. Đặt `PASSWORD_BLOCKLIST_FILE`
+  tới tệp SHA-256 hex từ kho dữ liệu tin cậy để kiểm thêm mật khẩu đã rò rỉ.
+  Giá trị được băm từ bytes UTF-8 nguyên văn của mật khẩu. Quy trình này không
+  gọi API bên ngoài.
+- Giới hạn backend áp dụng cửa sổ 5 phút cho đăng nhập (5 lượt theo email, 30
+  theo IP) và cửa sổ 1 giờ cho bắt đầu đăng ký (3 lượt theo email, 30 theo IP).
+  Các bộ đếm nằm trong một tiến trình. Triển khai nhiều tiến trình cần kho đếm
+  dùng chung hoặc giới hạn bổ sung ở tầng triển khai.
+
+Bản phát hành mobile yêu cầu URL HTTPS. Web local có thể dùng HTTP qua loopback.
+Flutter giữ token Web trong RAM và dùng kho bảo mật nền tảng cho mobile. Cấu
+hình HTTPS tại nơi triển khai API và dùng SMTP hiện có để nhận OTP đăng ký.

@@ -6,6 +6,14 @@ abstract interface class SessionStore {
   Future<String?> readToken();
 }
 
+final class CallbackSessionStore implements SessionStore {
+  const CallbackSessionStore(this._readToken);
+  final Future<String?> Function() _readToken;
+
+  @override
+  Future<String?> readToken() => _readToken();
+}
+
 final class MemorySessionStore implements AccountSessionStore {
   String? _token;
   SessionSnapshot? _session;
@@ -13,7 +21,7 @@ final class MemorySessionStore implements AccountSessionStore {
   @override
   Future<SessionSnapshot?> readSession() async {
     final session = _session;
-    if (session != null && session.expiresAt.isAfter(DateTime.now())) {
+    if (session != null && session.sessionExpiresAt.isAfter(DateTime.now())) {
       return session;
     }
     if (session != null) await clearSession();
@@ -36,8 +44,10 @@ final class MemorySessionStore implements AccountSessionStore {
 
   @override
   Future<String?> readToken() async {
-    await readSession();
-    return _token;
+    final session = await readSession();
+    return session != null && !session.expiresAt.isAfter(DateTime.now())
+        ? null
+        : _token;
   }
 }
 
@@ -46,12 +56,17 @@ final class SessionSnapshot {
     this.userId,
     this.token,
     this.displayName,
-    this.expiresAt,
-  );
+    this.expiresAt, {
+    this.refreshToken,
+    this.refreshExpiresAt,
+  });
   final String userId;
   final String token;
   final String displayName;
   final DateTime expiresAt;
+  final String? refreshToken;
+  final DateTime? refreshExpiresAt;
+  DateTime get sessionExpiresAt => refreshExpiresAt ?? expiresAt;
 }
 
 abstract interface class AccountSessionStore implements SessionStore {
@@ -60,8 +75,8 @@ abstract interface class AccountSessionStore implements SessionStore {
   Future<void> clearSession();
 }
 
-final class AndroidSessionStore implements AccountSessionStore {
-  const AndroidSessionStore(this._storage);
+final class SecureAccountSessionStore implements AccountSessionStore {
+  const SecureAccountSessionStore(this._storage);
 
   final FlutterSecureStorage _storage;
   static const _key = 'tomateto.session';
@@ -77,12 +92,22 @@ final class AndroidSessionStore implements AccountSessionStore {
         decoded['name'] is String &&
         decoded['expiresAt'] is String) {
       final expiresAt = DateTime.tryParse(decoded['expiresAt']! as String);
-      if (expiresAt != null && expiresAt.isAfter(DateTime.now())) {
+      final refreshToken = decoded['refreshToken'];
+      final refreshExpiry = decoded['refreshExpiresAt'];
+      final refreshExpiresAt = refreshToken is String && refreshExpiry is String
+          ? DateTime.tryParse(refreshExpiry)
+          : null;
+      if (expiresAt != null &&
+          (refreshExpiresAt ?? expiresAt).isAfter(DateTime.now())) {
         return SessionSnapshot(
           decoded['id']! as String,
           decoded['token']! as String,
           decoded['name']! as String,
           expiresAt,
+          refreshToken: refreshExpiresAt == null
+              ? null
+              : refreshToken as String,
+          refreshExpiresAt: refreshExpiresAt,
         );
       }
     }
@@ -91,7 +116,12 @@ final class AndroidSessionStore implements AccountSessionStore {
   }
 
   @override
-  Future<String?> readToken() async => (await readSession())?.token;
+  Future<String?> readToken() async {
+    final session = await readSession();
+    return session != null && session.expiresAt.isAfter(DateTime.now())
+        ? session.token
+        : null;
+  }
 
   @override
   Future<void> setSession(SessionSnapshot session) => _storage.write(
@@ -101,6 +131,8 @@ final class AndroidSessionStore implements AccountSessionStore {
       'token': session.token,
       'name': session.displayName,
       'expiresAt': session.expiresAt.toIso8601String(),
+      'refreshToken': session.refreshToken,
+      'refreshExpiresAt': session.refreshExpiresAt?.toIso8601String(),
     }),
   );
 

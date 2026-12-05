@@ -7,7 +7,7 @@ import '../../core/session/session_store.dart';
 import '../../core/transport/graphql_transport.dart';
 import '../../core/transport/transport_response.dart';
 
-final class SessionController extends ChangeNotifier {
+final class SessionController extends ChangeNotifier implements SessionStore {
   SessionController(this._transport, this._store);
 
   final GraphQLTransport? _transport;
@@ -20,7 +20,12 @@ final class SessionController extends ChangeNotifier {
   AppFailure? failure;
   Timer? _expiry;
   bool _disposed = false;
+  String? _registrationToken;
+  Future<String?>? _refreshing;
   VoidCallback? onExpired;
+
+  static const _authFields =
+      'accessToken expiresInSeconds refreshToken refreshExpiresInSeconds user { id displayName }';
 
   @override
   void notifyListeners() {
@@ -37,9 +42,12 @@ final class SessionController extends ChangeNotifier {
   void _watchExpiry(SessionSnapshot session) {
     if (_disposed) return;
     _expiry?.cancel();
-    _expiry = Timer(session.expiresAt.difference(DateTime.now()), () async {
-      if (await endLocalSession()) onExpired?.call();
-    });
+    _expiry = Timer(
+      session.sessionExpiresAt.difference(DateTime.now()),
+      () async {
+        if (await endLocalSession()) onExpired?.call();
+      },
+    );
   }
 
   Future<void> restore() async {
@@ -55,16 +63,42 @@ final class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> authenticate(String email, String password, String? name) async {
+  Future<bool?> registrationUsernameAvailable(String username) async {
+    final response = await _transport?.query(
+      r'query RegistrationUsername($username: String!) {'
+      r' registrationUsernameAvailable(username: $username) }',
+      variables: {'username': username},
+      auth: AuthMode.none,
+    );
+    if (response == null || !response.isSuccess) return null;
+    final available = response.data?['registrationUsernameAvailable'];
+    return available is bool ? available : null;
+  }
+
+  Future<bool> authenticate(
+    String email,
+    String password,
+    String? name, {
+    String? username,
+    String? confirmation,
+  }) async {
     if (busy) return false;
     final operation = name == null ? 'login' : 'register';
     final inputType = name == null ? 'LoginInput' : 'RegisterInput';
     return _run(() async {
       final response = await _send(
         'mutation Auth(\$input: $inputType!) { $operation(input: \$input) '
-        '{ accessToken expiresInSeconds user { id displayName } } }',
+        '{ ${name == null ? _authFields : 'accepted registrationToken'} } }',
         variables: {
-          'input': {'email': email, 'password': password, 'displayName': ?name},
+          'input': {
+            'email': email,
+            'password': password,
+            if (name != null) ...{
+              'displayName': name,
+              'username': username,
+              'confirmPassword': confirmation,
+            },
+          },
         },
         auth: AuthMode.none,
       );
@@ -73,38 +107,150 @@ final class SessionController extends ChangeNotifier {
         return false;
       }
       final data = response.data?[operation];
-      final user = data is JsonMap ? data['user'] : null;
-      final token = data is JsonMap ? data['accessToken'] : null;
-      final ttl = data is JsonMap ? data['expiresInSeconds'] : null;
-      final id = user is JsonMap ? user['id'] : null;
-      final label = user is JsonMap ? user['displayName'] : null;
-      if (token is! String ||
-          token.isEmpty ||
-          ttl is! int ||
-          ttl <= 0 ||
-          id is! String ||
-          id.isEmpty ||
-          label is! String) {
+      if (name != null && data is JsonMap && data['accepted'] == true) {
+        final ticket = data['registrationToken'];
+        if (ticket is String && ticket.isNotEmpty) {
+          _registrationToken = ticket;
+          return true;
+        }
+      }
+      final session = name == null ? _decodeSession(data) : null;
+      if (session == null) {
         failure = AppFailure(FailureKind.internalError);
         return false;
       }
-      final session = SessionSnapshot(
-        id,
-        token,
-        label,
-        DateTime.now().toUtc().add(Duration(seconds: ttl)),
-      );
-      await _store.setSession(session);
-      _watchExpiry(session);
-      _userId = session.userId;
-      displayName = label;
+      await _saveSession(session);
       return true;
     });
   }
 
-  Future<bool> logout() => _run(() async {
+  Future<bool> verifyRegistration(String email, String otp) => _run(() async {
     final response = await _send(
-      'mutation { logout { success } }',
+      'mutation(\$input: VerifyRegistrationInput!) {'
+      ' verifyRegistration(input: \$input) { $_authFields } }',
+      variables: {
+        'input': {
+          'email': email,
+          'otp': otp,
+          'registrationToken': _registrationToken,
+        },
+      },
+      auth: AuthMode.none,
+    );
+    if (!response.isSuccess) {
+      failure = AppFailure.fromTransport(response, mutation: true);
+      return false;
+    }
+    final session = _decodeSession(response.data?['verifyRegistration']);
+    if (session == null) {
+      failure = AppFailure(FailureKind.internalError);
+      return false;
+    }
+    _registrationToken = null;
+    await _saveSession(session);
+    return true;
+  });
+
+  SessionSnapshot? _decodeSession(Object? data) {
+    final user = data is JsonMap ? data['user'] : null;
+    final token = data is JsonMap ? data['accessToken'] : null;
+    final ttl = data is JsonMap ? data['expiresInSeconds'] : null;
+    final refresh = data is JsonMap ? data['refreshToken'] : null;
+    final refreshTtl = data is JsonMap ? data['refreshExpiresInSeconds'] : null;
+    final id = user is JsonMap ? user['id'] : null;
+    final label = user is JsonMap ? user['displayName'] : null;
+    if (token is! String ||
+        token.isEmpty ||
+        ttl is! int ||
+        ttl <= 0 ||
+        id is! String ||
+        id.isEmpty ||
+        label is! String) {
+      return null;
+    }
+    final now = DateTime.now().toUtc();
+    final hasRefresh =
+        refresh is String &&
+        refresh.isNotEmpty &&
+        refreshTtl is int &&
+        refreshTtl > 0;
+    return SessionSnapshot(
+      id,
+      token,
+      label,
+      now.add(Duration(seconds: ttl)),
+      refreshToken: hasRefresh ? refresh : null,
+      refreshExpiresAt: hasRefresh
+          ? now.add(Duration(seconds: refreshTtl))
+          : null,
+    );
+  }
+
+  Future<void> _saveSession(SessionSnapshot session) async {
+    await _store.setSession(session);
+    _watchExpiry(session);
+    _userId = session.userId;
+    displayName = session.displayName;
+  }
+
+  @override
+  Future<String?> readToken() async {
+    final session = await _store.readSession();
+    if (session == null) return _store.readToken();
+    if (session.refreshToken == null ||
+        busy ||
+        session.expiresAt.isAfter(
+          DateTime.now().add(const Duration(seconds: 15)),
+        )) {
+      return session.expiresAt.isAfter(DateTime.now()) ? session.token : null;
+    }
+    final pending = _refreshing;
+    if (pending != null) return pending;
+    final refresh = _refresh(session);
+    _refreshing = refresh;
+    try {
+      return await refresh;
+    } finally {
+      _refreshing = null;
+    }
+  }
+
+  Future<String?> _refresh(SessionSnapshot previous) async {
+    final response = await _send(
+      'mutation(\$token: String!) { refreshSession(refreshToken: \$token) { $_authFields } }',
+      variables: {'token': previous.refreshToken},
+      auth: AuthMode.none,
+    );
+    final next = _decodeSession(response.data?['refreshSession']);
+    if (_disposed ||
+        (await _store.readSession())?.refreshToken != previous.refreshToken) {
+      return null;
+    }
+    if (response.isSuccess &&
+        next != null &&
+        next.userId == previous.userId &&
+        next.refreshToken != null) {
+      await _saveSession(next);
+      return next.token;
+    }
+    if (!response.isSuccess &&
+        AppFailure.fromTransport(response, mutation: true).kind ==
+            FailureKind.unauthenticated) {
+      await _clear();
+      notifyListeners();
+      if (!_disposed) onExpired?.call();
+      return null;
+    }
+    return previous.expiresAt.isAfter(DateTime.now()) ? previous.token : null;
+  }
+
+  Future<bool> logout() => _run(() async {
+    await _refreshing;
+    final refresh = (await _store.readSession())?.refreshToken;
+    final response = await _send(
+      refresh == null ? 'mutation { logout { success } }' : 'mutation(\$token: String!) { logout(refreshToken: \$token) { success } }',
+      variables: refresh == null ? const {} : {'token': refresh},
+      auth: refresh == null ? AuthMode.required : AuthMode.none,
       handleSessionRejection: false,
     );
     final payload = response.data?['logout'];
@@ -123,6 +269,7 @@ final class SessionController extends ChangeNotifier {
   });
 
   Future<bool> endLocalSession() => _run(() async {
+    await _refreshing;
     await _clear();
     return true;
   });
@@ -130,7 +277,7 @@ final class SessionController extends ChangeNotifier {
   Future<void> handleSessionRejected(String token) async {
     if (_disposed || _userId == null) return;
     final cleared = await _run(() async {
-      if (await _store.readToken() != token) return false;
+      if ((await _store.readSession())?.token != token) return false;
       await _clear();
       return true;
     });

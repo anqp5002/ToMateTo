@@ -45,7 +45,8 @@ REQUIRED_TABLES: Final[tuple[str, ...]] = (
 )
 
 #: Thứ tự xóa ngược thứ tự tạo để không vướng khóa ngoại.
-DROP_ORDER: Final[tuple[str, ...]] = tuple(reversed(REQUIRED_TABLES))
+IDENTITY_EXTENSION_TABLES: Final = ("pending_registrations", "refresh_sessions")
+DROP_ORDER: Final[tuple[str, ...]] = IDENTITY_EXTENSION_TABLES + tuple(reversed(REQUIRED_TABLES))
 
 _TABLE_STATEMENT = re.compile(r"^CREATE TABLE (\w+)")
 _INDEX_STATEMENT = re.compile(r"^CREATE (?:UNIQUE )?INDEX \w+ ON (\w+)")
@@ -168,6 +169,9 @@ def apply_ddl(bind: Engine | Connection) -> list[str]:
     # Tên bảng lấy từ hằng nội bộ, không từ input người dùng.
     statements = [f"DROP TABLE IF EXISTS {table} CASCADE;" for table in DROP_ORDER]  # noqa: S608
     statements.extend(ddl_statements())
+    migrations = REPO_ROOT / "db" / "migrations" / "versions"
+    for name in ("0002_identity_sessions.sql", "0003_registration_username.sql"):
+        statements.extend(split_statements((migrations / name).read_text(encoding="utf-8")))
     if isinstance(bind, Engine):
         with bind.begin() as connection:
             _execute(connection, statements)

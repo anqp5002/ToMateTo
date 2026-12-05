@@ -19,6 +19,7 @@ GoRouter buildAppRouter({
   required NavigationContext navigation,
   required WidgetBuilder home,
   Widget Function(BuildContext, GoRouterState)? authPage,
+  Widget Function(BuildContext, GoRouterState)? recoveryPage,
   Widget Function(BuildContext, GoRouterState, String)? resourcePage,
 }) {
   final Map<String, String> auth = {
@@ -33,10 +34,16 @@ GoRouter buildAppRouter({
       for (final MapEntry<String, String> entry in auth.entries)
         GoRoute(
           path: entry.key,
+          redirect: recoveryPage != null && entry.key == '/reset-password'
+              ? (_, _) => '/forgot-password'
+              : null,
           builder: (context, state) {
             if (authPage != null &&
                 (entry.key == '/login' || entry.key == '/register')) {
               return authPage(context, state);
+            }
+            if (recoveryPage != null && entry.key == '/forgot-password') {
+              return recoveryPage(context, state);
             }
             if (entry.key == '/reset-password') {
               // S10 will inject a verified reset grant into a real flow.
