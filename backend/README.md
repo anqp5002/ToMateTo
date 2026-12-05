@@ -84,6 +84,21 @@ backend/
 - Test cần PostgreSQL thì đặt trong `tests/integration/`; test không chạm CSDL đặt trong `tests/unit/`.
 - `REQUIRE_POSTGRES=1`: thiếu PostgreSQL thì test **lỗi** thay vì bỏ qua (CI bật sẵn).
 
+## Chạy bằng Docker Compose (từ gốc repo)
+
+- `docker compose up -d --build` dựng PostgreSQL và backend. Backend **tự chạy migration**
+  (`alembic -c db/alembic.ini upgrade head`) trước khi bật uvicorn, nên máy mới có CSDL rỗng
+  vẫn chạy được ngay, không cần chạy alembic tay. Migration lỗi thì backend không khởi động.
+- Image backend chứa `backend/` và `db/` (file migration); xem `backend/Dockerfile`.
+
+## Đọc bài cho Social
+
+- Social (thích, lưu, hồ sơ, bộ sưu tập) đọc bài qua `business/post/post_gateway.py`
+  (`SocialPostRepository`), adapter bọc `PostRepository.find_viewable` và `PostProjection` của
+  Content. `excluded_user_ids` bắt buộc ở mọi hàm; bài ẩn hoặc bị chặn trả `None` → `NOT_FOUND`.
+- `PostSummaryBuilder` dựng thẻ bài từ một lần `PostProjection.read` cho cả trang (ảnh đầu,
+  `displayName` theo allowlist, số thích, đã thích/đã lưu). `commentCount` luôn 0 ở S9.
+
 ## Chạy kiểm (từ thư mục `backend/`)
 
 ```text
