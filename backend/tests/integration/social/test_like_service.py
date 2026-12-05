@@ -19,9 +19,9 @@ from tests.support.query_counter import count_queries
 from tomateto._stubs.clock import FixedClock
 from tomateto._stubs.errors import NOT_FOUND, UNAUTHENTICATED, AuthorizationError, NotFoundError
 from tomateto._stubs.pagination import PageRequest
-from tomateto._stubs.post_repository import StubPostRepository
 from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
+from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummaryBuilder
 from tomateto.business.social.block_filter import BlockFilter
 from tomateto.business.social.social_interaction_service import (
@@ -49,7 +49,7 @@ def _build_service(
         session=session,
         transaction=TransactionManager(session),
         policy=WriteAuthorizationPolicy(),
-        posts=StubPostRepository(session),
+        posts=SocialPostRepository(session),
         likes=LikeRepository(session),
         notifications=notifications or NotificationRepository(session),
         collections=CollectionRepository(session),
@@ -168,6 +168,10 @@ def test_tc_be_1303_20_posts_like_query_count_bounded(
 ) -> None:
     """TC-BE-1303 (NFR-11): 20 bài viết -> tổng truy vấn bảng `likes` ≤ 2 (không N+1)."""
     author_id = insert_user(db_connection, display_name="Đầu bếp 20 món")
+    db_session.execute(
+        text("UPDATE users SET public_profile_fields = '{displayName}' WHERE id = :id"),
+        {"id": author_id},
+    )
     viewer_id = insert_user(db_connection)
     other_id = insert_user(db_connection)
     post_ids = [
@@ -182,18 +186,19 @@ def test_tc_be_1303_20_posts_like_query_count_bounded(
             likes.set_state(other_id, pid, True)
     db_session.flush()
 
-    post_repo = StubPostRepository(db_session)
+    post_repo = SocialPostRepository(db_session)
     page = post_repo.list_by_author(
         author_id,
         PageRequest(first=20),
         viewer_id,
         excluded_user_ids=frozenset(),
     )
-    assert len(page.items) == 20
+    assert len(page.post_ids) == 20
+    views = post_repo.read(page.post_ids, viewer_id, excluded_user_ids=frozenset())
 
     builder = PostSummaryBuilder(db_session)
     with count_queries(db_connection) as query_log:
-        summaries = builder.build(viewer_id, page.items)
+        summaries = builder.build(viewer_id, list(views.values()))
 
     like_queries = query_log.matching("likes")
     print(f"[TC-BE-1303] total_queries={query_log.count}, like_queries={len(like_queries)}")

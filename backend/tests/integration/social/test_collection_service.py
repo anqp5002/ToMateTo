@@ -26,9 +26,9 @@ from tomateto._stubs.errors import (
     ValidationError,
 )
 from tomateto._stubs.pagination import PageRequest
-from tomateto._stubs.post_repository import StubPostRepository
 from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
+from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummaryBuilder
 from tomateto.business.social.block_filter import BlockFilter
 from tomateto.business.social.collection_service import CollectionService
@@ -52,7 +52,7 @@ def _build_services(
 ) -> tuple[SocialInteractionService, CollectionService]:
     tx = TransactionManager(session)
     policy = WriteAuthorizationPolicy()
-    posts = StubPostRepository(session)
+    posts = SocialPostRepository(session)
     collections = CollectionRepository(session)
     block_filter = BlockFilter(BlockRepository(session))
     interaction = SocialInteractionService(

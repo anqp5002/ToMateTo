@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from tomateto._stubs.errors import NotFoundError
 from tomateto._stubs.pagination import PageRequest
-from tomateto._stubs.post_repository import StubPostRepository
+from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummary, PostSummaryBuilder
 from tomateto.business.social.block_filter import BlockFilter
 from tomateto.dataaccess.social.block_repository import BlockRepository
@@ -40,7 +40,7 @@ class ProfileQueryService:
     def __init__(self, session: Session, block_filter: BlockFilter | None = None) -> None:
         self._session = session
         self._blocks = block_filter or BlockFilter(BlockRepository(session))
-        self._posts = StubPostRepository(session)
+        self._posts = SocialPostRepository(session)
         self._builder = PostSummaryBuilder(session)
         self._follows = FollowRepository(session)
 
@@ -79,9 +79,10 @@ class ProfileQueryService:
     ) -> PostSummaryPage:
         self._user(user_id, viewer)
         viewer_id = viewer.user_id if viewer else None
-        rows = self._posts.list_by_author(
-            user_id, page, viewer_id, excluded_user_ids=self._blocks.for_viewer(viewer_id)
-        )
+        excluded = self._blocks.for_viewer(viewer_id)
+        rows = self._posts.list_by_author(user_id, page, viewer_id, excluded_user_ids=excluded)
+        views = self._posts.read(rows.post_ids, viewer_id, excluded_user_ids=excluded)
+        ordered = [views[post_id] for post_id in rows.post_ids if post_id in views]
         return PostSummaryPage(
-            self._builder.build(viewer_id, rows.items), rows.end_cursor, rows.has_next_page
+            self._builder.build(viewer_id, ordered), rows.end_cursor, rows.has_next_page
         )
