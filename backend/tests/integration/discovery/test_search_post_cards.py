@@ -1,12 +1,9 @@
 """Adapter Discovery → Post card: lọc hiện/ẩn/chặn và số truy vấn cố định."""
 
-from collections.abc import Iterator
 from uuid import uuid4
 
-import pytest
 from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session
-from tests.support.ddl import read_ddl_block, split_statements
 from tests.support.factories import insert_block, insert_post, insert_user
 from tests.support.query_counter import count_queries
 
@@ -22,25 +19,6 @@ from tomateto.dataaccess.discovery.search_details import SearchDetailsRepository
 from tomateto.dataaccess.discovery.search_repository import SearchRepository
 from tomateto.domain.value.principal import Principal
 from tomateto.presentation.graphql.context import RequestContext
-
-_MEDIA_TABLES = ("media_assets", "post_images")
-
-
-@pytest.fixture
-def media_tables(db_connection: Connection) -> Iterator[None]:
-    """Dựng T05 `media_assets` + T09 `post_images` từ DOC 6.4-B trong transaction test.
-
-    `tests/support/ddl.py::REQUIRED_TABLES` chưa có hai bảng này; DDL nằm trong
-    transaction của test nên teardown tự rollback, không đụng dữ liệu khác.
-    """
-    statements = [
-        statement
-        for statement in split_statements(read_ddl_block())
-        if any(statement.startswith(f"CREATE TABLE {name} ") for name in _MEDIA_TABLES)
-    ]
-    for statement in statements:
-        db_connection.execute(text(statement))
-    yield
 
 
 def _insert_asset(connection: Connection, *, owner_id: int, suffix: str = "") -> str:
@@ -103,9 +81,7 @@ def _context(session: Session) -> RequestContext:
     return RequestContext(None, _Scope(session), Clock())
 
 
-def test_cards_include_public_fields_and_drop_hidden_or_blocked(
-    db_session: Session, media_tables: None
-) -> None:
+def test_cards_include_public_fields_and_drop_hidden_or_blocked(db_session: Session) -> None:
     connection = db_session.connection()
     author = insert_user(connection, display_name="Tác giả công khai")
     hidden_author = insert_user(connection, display_name="Tác giả ẩn")
@@ -140,7 +116,7 @@ def test_cards_include_public_fields_and_drop_hidden_or_blocked(
 
 
 def test_author_allowlist_hides_display_name_and_excluded_ids_are_dropped(
-    db_session: Session, media_tables: None
+    db_session: Session,
 ) -> None:
     connection = db_session.connection()
     secretive = insert_user(connection, display_name="Không công khai")
@@ -158,7 +134,7 @@ def test_author_allowlist_hides_display_name_and_excluded_ids_are_dropped(
     assert cards[post_a].is_liked_by_viewer is None
 
 
-def test_avatar_url_follows_the_allowlist(db_session: Session, media_tables: None) -> None:
+def test_avatar_url_follows_the_allowlist(db_session: Session) -> None:
     connection = db_session.connection()
     shown = insert_user(connection, display_name="Có ảnh")
     hidden = insert_user(connection, display_name="Ẩn ảnh")
@@ -187,7 +163,7 @@ def test_avatar_url_follows_the_allowlist(db_session: Session, media_tables: Non
     assert cards[hidden_post].author.avatar_url is None
 
 
-def test_search_view_refills_with_the_adapter(db_session: Session, media_tables: None) -> None:
+def test_search_view_refills_with_the_adapter(db_session: Session) -> None:
     """`SearchViewService` không còn `INTEGRATION_UNAVAILABLE` khi đã có adapter."""
     connection = db_session.connection()
     author = insert_user(connection, display_name="Tác giả tìm kiếm")
@@ -206,7 +182,7 @@ def test_search_view_refills_with_the_adapter(db_session: Session, media_tables:
     assert result.posts[post].caption == "Bánh canh cua"
 
 
-def test_query_count_is_constant_for_a_page(db_session: Session, media_tables: None) -> None:
+def test_query_count_is_constant_for_a_page(db_session: Session) -> None:
     connection = db_session.connection()
     author = insert_user(connection)
     post_ids = [insert_post(connection, user_id=author) for _ in range(5)]
@@ -225,7 +201,7 @@ def test_query_count_is_constant_for_a_page(db_session: Session, media_tables: N
     assert len(whole_page.matching("from post_images")) == 1
 
 
-def test_factory_uses_request_session(db_session: Session, media_tables: None) -> None:
+def test_factory_uses_request_session(db_session: Session) -> None:
     connection = db_session.connection()
     author = insert_user(connection)
     post = insert_post(connection, user_id=author)

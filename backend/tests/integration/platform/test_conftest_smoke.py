@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session
 
@@ -18,8 +20,20 @@ def test_ddl_trich_du_bang_va_khong_sua_ddl() -> None:
     assert len(creates) == len(REQUIRED_TABLES)
     table_names = {item.split()[2].strip() for item in creates}
     assert table_names == set(REQUIRED_TABLES)
-    # Không kéo theo bảng ngoài phạm vi hay câu lệnh ALTER trỏ media_assets.
-    assert not any("media_assets" in item for item in statements)
+    # Không kéo theo bảng ngoài phạm vi: mọi ALTER TABLE và REFERENCES chỉ trỏ
+    # vào bảng trong REQUIRED_TABLES (trước S9 assert này chặn riêng media_assets).
+    touched: set[str] = set()
+    for item in statements:
+        touched.update(re.findall(r"REFERENCES\s+(\w+)", item))
+        touched.update(re.findall(r"ALTER TABLE\s+(?:ONLY\s+)?(\w+)", item))
+    assert touched <= set(REQUIRED_TABLES)
+    # FK users.avatar_media_id → media_assets phải có mặt trong DDL trích ra.
+    assert any(
+        item.startswith("ALTER TABLE users")
+        and "fk_users_avatar_media_id" in item
+        and re.search(r"REFERENCES\s+media_assets\b", item)
+        for item in statements
+    )
     assert not any(item.startswith(("COMMENT ON", "BEGIN", "COMMIT")) for item in statements)
 
 
