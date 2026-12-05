@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session
 
-from tests.support.ddl import REQUIRED_TABLES, ddl_statements
+from tests.support.ddl import IDENTITY_EXTENSION_TABLES, REQUIRED_TABLES, ddl_statements
 from tests.support.factories import insert_post, insert_user
 
 ROLLBACK_PROBE_EMAIL = "rollback-probe@example.invalid"
@@ -31,7 +31,7 @@ def test_schema_co_du_bang(db_connection: Connection) -> None:
         )
     ).scalars()
 
-    assert set(REQUIRED_TABLES) <= set(rows)
+    assert set(REQUIRED_TABLES + IDENTITY_EXTENSION_TABLES) <= set(rows)
 
 
 def test_01_ghi_du_lieu_trong_test(db_session: Session) -> None:

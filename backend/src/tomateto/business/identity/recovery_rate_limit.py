@@ -7,24 +7,37 @@ from collections import deque
 from threading import Lock
 from time import monotonic
 
+from tomateto._stubs.errors import RATE_LIMITED, BusinessRuleError
+
+
+class IdentityRateLimitError(BusinessRuleError):
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__("Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.", code=RATE_LIMITED)
+        self.retry_after_seconds = retry_after_seconds
+
 
 class RecoveryRateLimit:
-    def __init__(self, secret: str, limit: int = 3, window_seconds: int = 3600) -> None:
+    def __init__(
+        self, secret: str, limit: int = 3, window_seconds: int = 3600, ip_limit: int | None = None
+    ) -> None:
         if limit < 1 or window_seconds < 1:
             raise ValueError("Recovery send limit and window must be positive.")
         self._secret = secret.encode()
         self._limit = limit
+        self._ip_limit = limit if ip_limit is None else ip_limit
+        if self._ip_limit < 1:
+            raise ValueError("IP limit must be positive.")
         self._window = window_seconds
         self._entries: dict[bytes, deque[float]] = {}
         self._lock = Lock()
         self._cleanup_at = 0.0
         self._capacity = 20_000
 
-    def reserve(self, email: str, address: str) -> int | None:
-        keys = [
-            hmac.digest(self._secret, value.encode(), hashlib.sha256)
-            for value in (f"email:{email}", f"ip:{address}")
-        ]
+    def reserve(self, email: str | None, address: str) -> int | None:
+        limits = [(f"ip:{address}", self._ip_limit)]
+        if email is not None:
+            limits.append((f"email:{email}", self._limit))
+        keys = [hmac.digest(self._secret, value.encode(), hashlib.sha256) for value, _ in limits]
         with self._lock:
             now = monotonic()
             threshold = now - self._window
@@ -42,8 +55,8 @@ class RecoveryRateLimit:
             delay = max(
                 (
                     bucket[0] + self._window - now
-                    for bucket in buckets
-                    if len(bucket) >= self._limit
+                    for bucket, (_, limit) in zip(buckets, limits, strict=True)
+                    if len(bucket) >= limit
                 ),
                 default=0.0,
             )

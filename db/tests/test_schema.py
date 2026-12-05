@@ -7,6 +7,8 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, create_engine, inspect, text
+
+from db.scripts.verify_schema import verify_schema
 from tomateto.dataaccess.content.models import (
     Dish,
     MediaAsset,
@@ -17,15 +19,13 @@ from tomateto.dataaccess.content.models import (
 )
 from tomateto.dataaccess.schema import metadata
 
-from db.scripts.verify_schema import verify_schema
-
 
 def test_schema_contract(engine: Engine) -> None:
     assert verify_schema(engine) == {
-        "tables": 25,
-        "columns": 161,
-        "constraints": 116,
-        "indexes": 70,
+        "tables": 27,
+        "columns": 178,
+        "constraints": 119,
+        "indexes": 76,
     }
     for cls in (Post, PostImage, MediaAsset, Dish, Restaurant, MediaCleanupJob):
         assert cls.__table__.metadata is metadata
@@ -65,7 +65,7 @@ def test_upgrade_downgrade_upgrade_uses_separate_database(
         config = Config(str(root / "alembic.ini"))
         config.set_main_option("script_location", str(root / "migrations"))
         command.upgrade(config, "head")
-        assert verify_schema(temporary)["tables"] == 25
+        assert verify_schema(temporary)["tables"] == 27
         command.downgrade(config, "base")
         assert inspect(temporary).get_table_names() == ["alembic_version"]
         with temporary.connect() as connection:
@@ -82,7 +82,7 @@ def test_upgrade_downgrade_upgrade_uses_separate_database(
                 == 0
             )
         command.upgrade(config, "head")
-        assert verify_schema(temporary)["indexes"] == 70
+        assert verify_schema(temporary)["indexes"] == 76
     finally:
         temporary.dispose()
         with admin.connect() as connection:

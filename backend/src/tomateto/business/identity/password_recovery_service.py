@@ -11,10 +11,8 @@ from sqlalchemy.orm import Session
 
 from tomateto._stubs.clock import Clock
 from tomateto._stubs.errors import (
-    RATE_LIMITED,
     UNAUTHENTICATED,
     AuthorizationError,
-    BusinessRuleError,
     FieldError,
     IntegrationError,
     ValidationError,
@@ -22,10 +20,11 @@ from tomateto._stubs.errors import (
 from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.identity.otp_service import OtpService
-from tomateto.business.identity.password_policy import PasswordPolicy
-from tomateto.business.identity.recovery_rate_limit import RecoveryRateLimit
+from tomateto.business.identity.password_policy import PasswordBlocklist, PasswordPolicy
+from tomateto.business.identity.recovery_rate_limit import IdentityRateLimitError, RecoveryRateLimit
 from tomateto.dataaccess.identity.account_repository import AccountRepository
 from tomateto.dataaccess.identity.password_reset_repository import PasswordResetRepository
+from tomateto.dataaccess.identity.refresh_repository import RefreshRepository
 from tomateto.domain.identity.password_reset import PasswordReset
 from tomateto.integration.recovery_email import RecoveryEmail
 
@@ -52,12 +51,6 @@ def _invalid_grant() -> AuthorizationError:
     )
 
 
-class RecoveryRateLimitError(BusinessRuleError):
-    def __init__(self, retry_after_seconds: int) -> None:
-        super().__init__("Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.", code=RATE_LIMITED)
-        self.retry_after_seconds = retry_after_seconds
-
-
 class PasswordRecoveryService:
     def __init__(
         self,
@@ -67,15 +60,18 @@ class PasswordRecoveryService:
         email: RecoveryEmail,
         limiter: RecoveryRateLimit,
         schedule: Callable[[Callable[[], None]], None],
+        blocklist: PasswordBlocklist,
     ) -> None:
         self.accounts = AccountRepository(session)
         self.requests = PasswordResetRepository(session)
+        self.refreshes = RefreshRepository(session)
         self.transaction = TransactionManager(session)
         self.clock = clock
         self.otp = OtpService(config)
         self.email = email
         self.limiter = limiter
         self.schedule = schedule
+        self.blocklist = blocklist
 
     def _deliver(self, task: Callable[[], None]) -> None:
         def send_safely() -> None:
@@ -90,7 +86,7 @@ class PasswordRecoveryService:
         email = _normalized_email(raw_email)
         wait = self.limiter.reserve(email, address)
         if wait is not None:
-            raise RecoveryRateLimitError(wait)
+            raise IdentityRateLimitError(wait)
         code = self.otp.generate()
         otp_hash = self.otp.hash(code)
 
@@ -151,14 +147,13 @@ class PasswordRecoveryService:
                 message, field_errors=(FieldError("confirmPassword", "PASSWORD_MISMATCH", message),)
             )
         policy = PasswordPolicy()
-        policy.validate(password)
+        self.blocklist.validate(password, "newPassword")
         if re.fullmatch(r"[A-Za-z0-9_-]{43}", token) is None:
             raise _invalid_grant()
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         candidate = self.requests.find_by_grant_hash(token_hash)
         if candidate is None:
             raise _invalid_grant()
-        password_hash = policy.hash(password)
 
         def persist() -> str:
             user = self.accounts.find_by_id(candidate.user_id, for_update=True)
@@ -166,8 +161,17 @@ class PasswordRecoveryService:
                 raise _invalid_grant()
             if not self.requests.consume(candidate.id, token_hash, self.clock.now()):
                 raise _invalid_grant()
-            self.accounts.update_password(user.id, password_hash)
+            if policy.verify(password, user.password_hash):
+                # Rolling back leaves the grant available for a different password.
+                message = "Mật khẩu mới phải khác mật khẩu gần nhất."
+                raise ValidationError(
+                    message,
+                    field_errors=(FieldError("newPassword", "PASSWORD_REUSED", message),),
+                )
+            self.accounts.update_password(user.id, policy.hash(password))
             self.accounts.bump_token_version(user.id)
+            self.refreshes.revoke_all(user.id, self.clock.now())
+            self.requests.remove(candidate.id)
             return user.email
 
         recipient = self.transaction.run(persist)

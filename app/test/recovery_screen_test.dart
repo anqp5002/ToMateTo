@@ -33,81 +33,155 @@ void main() {
     await tester.tap(find.text('Quên mật khẩu?'));
     await tester.pumpAndSettle();
     expect(find.text('Khôi phục mật khẩu'), findsOneWidget);
+    expect(find.text(recoveryEmailInstructions), findsOneWidget);
     expect(find.text('minh@example.test'), findsOneWidget);
     expect(find.text('Đặt mật khẩu mới'), findsNothing);
   }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
-  testWidgets('OTP stays on MH-03, MH-05 only opens after verification', (
-    tester,
-  ) async {
-    var verifies = 0;
-    final api = transport((request) async {
-      final body = jsonDecode(request.body) as Map<String, Object?>;
-      final query = body['query'] as String;
-      final fields = (body['variables'] as Map)['input'] as Map;
-      expect(request.headers['Authorization'], isNull);
-      if (query.contains('requestPasswordReset')) {
-        expect(fields['email'], 'minh@example.test');
-        return response({
-          'data': {
-            'requestPasswordReset': {'accepted': true},
-          },
-        });
-      }
-      if (query.contains('verifyPasswordResetOtp')) {
-        verifies++;
-        if (verifies == 1) {
+  testWidgets(
+    'MH-05 rejects passwords with missing cases or reuse before accepting a new password',
+    (tester) async {
+      var verifies = 0;
+      var resets = 0;
+      final api = transport((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        final query = body['query'] as String;
+        final fields = (body['variables'] as Map)['input'] as Map;
+        expect(request.headers['Authorization'], isNull);
+        if (query.contains('requestPasswordReset')) {
+          expect(fields['email'], 'minh@example.test');
+          return response({
+            'data': {
+              'requestPasswordReset': {'accepted': true},
+            },
+          });
+        }
+        if (query.contains('verifyPasswordResetOtp')) {
+          verifies++;
+          if (verifies == 1) {
+            return response({
+              'errors': [
+                {
+                  'extensions': {
+                    'code': 'VALIDATION_FAILED',
+                    'fieldErrors': [
+                      {'field': 'otp', 'code': 'OTP_INVALID'},
+                    ],
+                  },
+                },
+              ],
+            });
+          }
+          expect(fields['otp'], '123456');
+          return response({
+            'data': {
+              'verifyPasswordResetOtp': {
+                'resetToken': 'fixture',
+                'expiresInSeconds': 900,
+              },
+            },
+          });
+        }
+        expect(fields['resetToken'], 'fixture');
+        expect(fields['newPassword'], fields['confirmPassword']);
+        resets++;
+        if (fields['newPassword'] == 'Old-password-long') {
           return response({
             'errors': [
               {
                 'extensions': {
                   'code': 'VALIDATION_FAILED',
                   'fieldErrors': [
-                    {'field': 'otp', 'code': 'OTP_INVALID'},
+                    {'field': 'newPassword', 'code': 'PASSWORD_REUSED'},
                   ],
                 },
               },
             ],
           });
         }
-        expect(fields['otp'], '123456');
         return response({
           'data': {
-            'verifyPasswordResetOtp': {
-              'resetToken': 'fixture',
-              'expiresInSeconds': 900,
-            },
+            'resetPassword': {'success': true},
           },
         });
-      }
-      expect(fields['resetToken'], 'fixture');
-      expect(fields['newPassword'], fields['confirmPassword']);
-      return response({
-        'data': {
-          'resetPassword': {'success': true},
-        },
       });
-    });
-    await tester.pumpWidget(MaterialApp(home: RecoveryScreen(transport: api)));
-    await tester.enterText(find.byType(TextField), 'minh@example.test');
-    await tester.tap(find.text('Gửi mã OTP'));
-    await tester.pumpAndSettle();
-    expect(find.text('Khôi phục mật khẩu'), findsOneWidget);
-    expect(find.text('minh@example.test'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '000000');
-    await tester.tap(find.text('Xác minh mã'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mã không hợp lệ hoặc đã hết hạn.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '123456');
-    await tester.tap(find.text('Xác minh mã'));
-    await tester.pumpAndSettle();
-    expect(find.text('Đặt mật khẩu mới'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(0), 'new-password');
-    await tester.enterText(find.byType(TextField).at(1), 'new-password');
-    await tester.tap(find.text('Đặt lại mật khẩu'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mật khẩu đã được đặt lại.'), findsOneWidget);
-  });
+      await tester.pumpWidget(
+        MaterialApp(home: RecoveryScreen(transport: api)),
+      );
+      final emailField = find.byKey(const ValueKey('recovery_email'));
+      final otpField = find.byKey(const ValueKey('recovery_otp'));
+      expect(find.text(recoveryEmailInstructions), findsOneWidget);
+      expect(otpField, findsNothing);
+      await tester.enterText(emailField, 'minh@example.test');
+      await tester.tap(find.text('Gửi mã OTP'));
+      await tester.pumpAndSettle();
+      expect(find.text('Khôi phục mật khẩu'), findsOneWidget);
+      expect(find.text('minh@example.test'), findsOneWidget);
+      expect(tester.widget<TextField>(emailField).readOnly, isTrue);
+      expect(find.text(recoveryEmailInstructions), findsOneWidget);
+      expect(find.text('Đặt mật khẩu mới'), findsNothing);
+      await tester.enterText(otpField, '000000');
+      await tester.tap(find.text('Xác minh mã'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mã không hợp lệ hoặc đã hết hạn.'), findsOneWidget);
+      expect(otpField, findsOneWidget);
+      await tester.enterText(otpField, '123456');
+      await tester.tap(find.text('Xác minh mã'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đặt mật khẩu mới'), findsOneWidget);
+      expect(find.text('Khôi phục mật khẩu'), findsOneWidget);
+      expect(otpField, findsNothing);
+      const correctFormat =
+          'Đúng định dạng. App sẽ kiểm tra trùng khi bạn lưu.';
+      await tester.enterText(find.byType(TextField).at(0), 'Aa123');
+      await tester.pumpAndSettle();
+      expect(find.text('Mật khẩu cần ít nhất 6 ký tự.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(0), 'MatKhauMoi012345');
+      await tester.enterText(find.byType(TextField).at(1), 'MatKhauKhac012345');
+      await tester.pumpAndSettle();
+      expect(find.text(correctFormat), findsOneWidget);
+      expect(find.text('Mật khẩu xác nhận chưa trùng khớp.'), findsOneWidget);
+      await tester.tap(find.text('Đặt lại mật khẩu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mật khẩu xác nhận chưa trùng khớp.'), findsOneWidget);
+      expect(resets, 0);
+      for (final incomplete in ['lowercaseonly123', 'UPPERCASEONLY123']) {
+        await tester.enterText(find.byType(TextField).at(0), incomplete);
+        await tester.enterText(find.byType(TextField).at(1), incomplete);
+        await tester.tap(find.text('Đặt lại mật khẩu'));
+        await tester.pumpAndSettle();
+        expect(find.text(passwordCaseRequired), findsOneWidget);
+        expect(resets, 0);
+      }
+      await tester.enterText(find.byType(TextField).at(0), 'Old-password-long');
+      await tester.enterText(find.byType(TextField).at(1), 'Old-password-long');
+      await tester.pumpAndSettle();
+      expect(find.text('Hai mật khẩu khớp nhau.'), findsOneWidget);
+      await tester.tap(find.text('Đặt lại mật khẩu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đặt mật khẩu mới'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byType(TextField).first)
+            .decoration
+            ?.errorText,
+        'Mật khẩu mới phải khác mật khẩu gần nhất.',
+      );
+      expect(find.text(correctFormat), findsNothing);
+      await tester.enterText(find.byType(TextField).at(1), 'Other-password');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Mật khẩu mới phải khác mật khẩu gần nhất.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField).at(0), 'Đổimật');
+      await tester.enterText(find.byType(TextField).at(1), 'Đổimật');
+      await tester.tap(find.text('Đặt lại mật khẩu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mật khẩu đã được đặt lại.'), findsOneWidget);
+      expect(resets, 2);
+    },
+  );
 
   testWidgets('changing email ignores an earlier OTP request response', (
     tester,

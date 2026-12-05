@@ -8,6 +8,29 @@ import 'transport_response.dart';
 
 enum AuthMode { required, optional, none }
 
+bool isLoopbackGraphQLHost(String host) =>
+    const {'localhost', '127.0.0.1', '::1'}.contains(host);
+
+Uri? configuredGraphQLEndpoint(
+  String value, {
+  required bool allowLoopbackHttp,
+  required bool allowAndroidEmulatorHttp,
+}) {
+  final endpoint = Uri.tryParse(value);
+  if (endpoint == null ||
+      endpoint.host.isEmpty ||
+      endpoint.userInfo.isNotEmpty) {
+    return null;
+  }
+  if (endpoint.scheme == 'https') return endpoint;
+  if (endpoint.scheme == 'http' &&
+      (allowLoopbackHttp && isLoopbackGraphQLHost(endpoint.host) ||
+          allowAndroidEmulatorHttp && endpoint.host == '10.0.2.2')) {
+    return endpoint;
+  }
+  return null;
+}
+
 final class GraphQLTransport {
   factory GraphQLTransport({
     required Uri endpoint,

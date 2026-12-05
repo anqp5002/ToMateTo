@@ -1,9 +1,16 @@
-"""Explicit metadata frozen from DOC 6.4-B v1.2 (25 tables, 161 columns)."""
+"""Catalog metadata for the original schema and Identity sessions migration."""
+
+from typing import cast
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql as pg
 
+from tomateto.domain.identity.refresh_session import RefreshSession
+from tomateto.domain.identity.registration import PendingRegistration
+
 metadata = sa.MetaData()
+cast(sa.Table, PendingRegistration.__table__).to_metadata(metadata)
+cast(sa.Table, RefreshSession.__table__).to_metadata(metadata)
 
 users = sa.Table(
     "users",

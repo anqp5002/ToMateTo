@@ -37,6 +37,7 @@ def test_email_only_lives_in_auth_and_recovery_inputs() -> None:
     }
     assert carriers == {
         "RegisterInput",
+        "VerifyRegistrationInput",
         "LoginInput",
         "RequestPasswordResetInput",
         "ResendResetOtpInput",

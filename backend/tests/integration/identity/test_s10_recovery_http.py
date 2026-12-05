@@ -9,7 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from tests.integration.identity.test_s9_auth_http import LOGIN, REGISTER, execute
+from tests.integration.identity.test_s9_auth_http import (
+    LOGIN,
+    REFRESH,
+    RegistrationMailbox,
+    execute,
+    register_account,
+)
 from tomateto._stubs.clock import FixedClock
 from tomateto._stubs.errors import IntegrationError
 from tomateto.bootstrap.worker_scope import IdentityMaintenance
@@ -33,10 +39,11 @@ VERIFY = (
 RESET = "mutation($input: ResetPasswordInput!) { resetPassword(input: $input) { success } }"
 
 
-class TestMailbox:
+class TestMailbox(RegistrationMailbox):
     __test__ = False
 
     def __init__(self) -> None:
+        super().__init__()
         self.codes: list[tuple[str, str]] = []
         self.changed: list[str] = []
         self.offline = False
@@ -71,11 +78,10 @@ def test_recovery_changes_password_and_invalidates_old_session(
 ) -> None:
     client, mailbox = browser
     email = "recovery@example.test"
-    password = secrets.token_urlsafe(12)
-    registered = execute(
-        client, REGISTER, {"email": email, "password": password, "displayName": "Minh"}
-    )
-    jwt = registered["data"]["register"]["accessToken"]
+    password = "Aa" + secrets.token_urlsafe(12)
+    registered = register_account(client, email, password)
+    jwt = registered["accessToken"]
+    second = execute(client, LOGIN, {"email": email, "password": password})["data"]["login"]
     assert execute(client, SEND, {"email": email}, token=secrets.token_urlsafe(12))["data"][
         "requestPasswordReset"
     ] == {
@@ -87,7 +93,7 @@ def test_recovery_changes_password_and_invalidates_old_session(
         "verifyPasswordResetOtp"
     ]
     assert grant["expiresInSeconds"] == 900
-    new_password = secrets.token_urlsafe(12)
+    new_password = "Đổimật"  # noqa: S105 - six-character Unicode fixture
     change = {
         "resetToken": grant["resetToken"],
         "newPassword": new_password,
@@ -95,12 +101,35 @@ def test_recovery_changes_password_and_invalidates_old_session(
     }
     mismatched = execute(client, RESET, {**change, "confirmPassword": password})
     assert mismatched["errors"][0]["extensions"]["fieldErrors"][0]["code"] == "PASSWORD_MISMATCH"
+    for incomplete, expected in (
+        ("Aa123", "PASSWORD_INVALID"),
+        ("lowercaseonly123", "PASSWORD_CASE_REQUIRED"),
+        ("UPPERCASEONLY123", "PASSWORD_CASE_REQUIRED"),
+    ):
+        rejected = execute(
+            client, RESET, {**change, "newPassword": incomplete, "confirmPassword": incomplete}
+        )
+        error = rejected["errors"][0]["extensions"]
+        assert error["code"] == "VALIDATION_FAILED"
+        assert error["fieldErrors"][0]["field"] == "newPassword"
+        assert error["fieldErrors"][0]["code"] == expected
+    reused = execute(
+        client, RESET, {**change, "newPassword": password, "confirmPassword": password}
+    )
+    error = reused["errors"][0]["extensions"]
+    assert error["code"] == "VALIDATION_FAILED"
+    assert error["fieldErrors"][0]["field"] == "newPassword"
+    assert error["fieldErrors"][0]["code"] == "PASSWORD_REUSED"
+    assert not mailbox.changed
+    assert execute(client, "{ viewer { id } }", token=jwt)["data"]["viewer"]
     assert execute(client, RESET, change)["data"]["resetPassword"]["success"]
     assert mailbox.changed == [email]
     assert execute(client, RESET, change)["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
     assert execute(client, "{ viewer { id } }", token=jwt)["errors"][0]["extensions"]["code"] == (
         "UNAUTHENTICATED"
     )
+    for session in (registered, second):
+        assert execute(client, REFRESH, session["refreshToken"])["errors"]
     assert "errors" in execute(client, LOGIN, {"email": email, "password": password})
     assert execute(client, LOGIN, {"email": email, "password": new_password})["data"]["login"]
 
@@ -110,7 +139,7 @@ def test_fifth_wrong_otp_is_persisted_and_disables_request(
 ) -> None:
     client, mailbox = browser
     email = "invalid-otp@example.test"
-    execute(client, REGISTER, {"email": email, "password": "initial-pass", "displayName": "Minh"})
+    register_account(client, email, "Initial-pass-long")
     execute(client, SEND, {"email": email})
     code = mailbox.codes[0][1]
     wrong = "000000" if code != "000000" else "000001"
@@ -130,7 +159,7 @@ def test_resend_revokes_grant_and_applies_same_quota_to_unknown_email(
 ) -> None:
     client, mailbox = browser
     email = "resend@example.test"
-    execute(client, REGISTER, {"email": email, "password": "initial-pass", "displayName": "Minh"})
+    register_account(client, email, "Initial-pass-long")
     known = execute(client, SEND, {"email": email})["data"]["requestPasswordReset"]
     unknown = execute(client, SEND, {"email": "unknown@example.test"})["data"][
         "requestPasswordReset"
@@ -142,7 +171,13 @@ def test_resend_revokes_grant_and_applies_same_quota_to_unknown_email(
     ]["resetToken"]
     assert execute(client, RESEND, {"email": email})["data"]["resendResetOtp"]["accepted"]
     result = execute(
-        client, RESET, {"resetToken": grant, "newPassword": "newpass", "confirmPassword": "newpass"}
+        client,
+        RESET,
+        {
+            "resetToken": grant,
+            "newPassword": "Newpass-long-value",
+            "confirmPassword": "Newpass-long-value",
+        },
     )
     assert result["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
     denied = execute(client, RESEND, {"email": "another-unknown@example.test"})
@@ -156,7 +191,7 @@ def test_expired_code_and_mail_failure_are_handled(
 ) -> None:
     client, mailbox = browser
     email = "mail-failure@example.test"
-    execute(client, REGISTER, {"email": email, "password": "initial-pass", "displayName": "Minh"})
+    register_account(client, email, "Initial-pass-long")
     now = datetime.now(UTC)
     app.state.graphql_clock = FixedClock(now)
     execute(client, SEND, {"email": email})
@@ -175,10 +210,8 @@ def test_expired_grant_and_two_identity_cleanup_jobs(
 ) -> None:
     client, mailbox = browser
     email = "cleanup@example.test"
-    registration = execute(
-        client, REGISTER, {"email": email, "password": "initial-pass", "displayName": "Minh"}
-    )
-    user_id = int(registration["data"]["register"]["user"]["id"])
+    registration = register_account(client, email, "Initial-pass-long")
+    user_id = int(registration["user"]["id"])
     now = datetime.now(UTC)
     app.state.graphql_clock = FixedClock(now)
     execute(client, SEND, {"email": email})
@@ -187,7 +220,13 @@ def test_expired_grant_and_two_identity_cleanup_jobs(
     cutoff = now + timedelta(minutes=15)
     app.state.graphql_clock = FixedClock(cutoff)
     result = execute(
-        client, RESET, {"resetToken": token, "newPassword": "newpass", "confirmPassword": "newpass"}
+        client,
+        RESET,
+        {
+            "resetToken": token,
+            "newPassword": "Newpass-long-value",
+            "confirmPassword": "Newpass-long-value",
+        },
     )
     assert result["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
 

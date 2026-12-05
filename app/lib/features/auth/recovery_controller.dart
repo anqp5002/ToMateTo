@@ -9,6 +9,15 @@ import '../../core/transport/transport_response.dart';
 
 enum RecoveryStage { email, otp, newPassword, done }
 
+const newPasswordMinLength = 6;
+const newPasswordHint =
+    'Dùng ít nhất $newPasswordMinLength ký tự, có chữ hoa và chữ thường.';
+
+const passwordCaseRequired =
+    'Mật khẩu phải có ít nhất một chữ hoa và một chữ thường.';
+final _uppercaseLetter = RegExp(r'\p{Lu}', unicode: true);
+final _lowercaseLetter = RegExp(r'\p{Ll}', unicode: true);
+
 final class RecoveryController extends ChangeNotifier {
   RecoveryController(this._transport);
 
@@ -16,6 +25,8 @@ final class RecoveryController extends ChangeNotifier {
   RecoveryStage stage = RecoveryStage.email;
   String email = '';
   String? message;
+  String? passwordError;
+  String? confirmationError;
   bool busy = false;
   String? _token;
   DateTime? _expiresAt;
@@ -38,6 +49,8 @@ final class RecoveryController extends ChangeNotifier {
     _ticker?.cancel();
     stage = RecoveryStage.email;
     message = notice;
+    passwordError = null;
+    confirmationError = null;
     busy = false;
     notifyListeners();
   }
@@ -121,6 +134,16 @@ final class RecoveryController extends ChangeNotifier {
     );
   }
 
+  void clearPasswordErrors({required bool passwordChanged}) {
+    if ((!passwordChanged || passwordError == null) &&
+        confirmationError == null) {
+      return;
+    }
+    if (passwordChanged) passwordError = null;
+    confirmationError = null;
+    notifyListeners();
+  }
+
   Future<void> _send(
     String operation,
     String inputType,
@@ -131,6 +154,8 @@ final class RecoveryController extends ChangeNotifier {
     final generation = _generation;
     busy = true;
     message = null;
+    passwordError = null;
+    confirmationError = null;
     notifyListeners();
     final response =
         await _transport?.mutate(
@@ -155,6 +180,24 @@ final class RecoveryController extends ChangeNotifier {
         return;
       }
       _waitFor(failure.retryAfterSeconds);
+      final passwordCode =
+          failure.fieldErrors['newPassword'] ?? failure.fieldErrors['password'];
+      passwordError = switch (passwordCode) {
+        'PASSWORD_REUSED' => 'Mật khẩu mới phải khác mật khẩu gần nhất.',
+        'PASSWORD_CASE_REQUIRED' => passwordCaseRequired,
+        'PASSWORD_INVALID' =>
+          'Mật khẩu cần ít nhất $newPasswordMinLength ký tự và tối đa 72 byte.',
+        'PASSWORD_BLOCKED' =>
+          'Mật khẩu quá phổ biến hoặc từng bị lộ. Hãy chọn mật khẩu khác.',
+        _ => null,
+      };
+      if (failure.fieldErrors['confirmPassword'] == 'PASSWORD_MISMATCH') {
+        confirmationError = 'Mật khẩu xác nhận chưa trùng khớp.';
+      }
+      if (passwordError != null || confirmationError != null) {
+        notifyListeners();
+        return;
+      }
       message = switch (failure.kind) {
         FailureKind.rateLimited =>
           'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.',
@@ -192,5 +235,13 @@ final class RecoveryController extends ChangeNotifier {
   }
 }
 
-bool validRecoveryPassword(String value) =>
-    value.runes.length >= 6 && utf8.encode(value).length <= 72;
+String? newPasswordFormatError(String value) {
+  if (value.runes.length < newPasswordMinLength) {
+    return 'Mật khẩu cần ít nhất $newPasswordMinLength ký tự.';
+  }
+  if (utf8.encode(value).length > 72) return 'Mật khẩu vượt quá 72 byte.';
+  if (!_uppercaseLetter.hasMatch(value) || !_lowercaseLetter.hasMatch(value)) {
+    return passwordCaseRequired;
+  }
+  return null;
+}

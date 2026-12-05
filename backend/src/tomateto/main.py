@@ -23,7 +23,7 @@ from strawberry.fastapi import GraphQLRouter
 from tomateto.bootstrap.graphql_runtime import configure_graphql, request_context
 from tomateto.business.content.contracts import ContentWritePolicy
 from tomateto.business.identity.config import IdentityConfig
-from tomateto.business.identity.password_policy import PasswordPolicy
+from tomateto.business.identity.password_policy import PasswordBlocklist, PasswordPolicy
 from tomateto.business.identity.recovery_rate_limit import RecoveryRateLimit
 from tomateto.integration.media_storage import LocalMediaStorage
 from tomateto.integration.recovery_email import SmtpRecoveryEmail
@@ -47,6 +47,18 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     # Identity: constant-time login for unknown emails (AuthService needs a dummy hash).
     application.state.dummy_hash = PasswordPolicy().hash(secrets.token_urlsafe(32))
     application.state.recovery_email = SmtpRecoveryEmail.from_env()
+    application.state.password_blocklist = PasswordBlocklist.from_file(
+        os.getenv("PASSWORD_BLOCKLIST_FILE")
+    )
+    application.state.login_limiter = RecoveryRateLimit(
+        application.state.identity_config.otp_pepper, limit=5, window_seconds=300, ip_limit=30
+    )
+    application.state.registration_limiter = RecoveryRateLimit(
+        application.state.identity_config.otp_pepper, limit=3, window_seconds=3600, ip_limit=30
+    )
+    application.state.registration_username_limiter = RecoveryRateLimit(
+        application.state.identity_config.otp_pepper, limit=60, window_seconds=60
+    )
     application.state.recovery_limiter = RecoveryRateLimit(
         application.state.identity_config.otp_pepper,
         limit=int(os.getenv("RECOVERY_SEND_LIMIT", "3")),

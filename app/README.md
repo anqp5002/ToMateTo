@@ -25,10 +25,14 @@ flutter run -d chrome --web-port=8080 --dart-define=GRAPHQL_URL=http://localhost
 
 Trên Android Emulator, dùng `http://10.0.2.2:8000/graphql` với bản debug. Lấy liên kết
 **Đăng nhập** ở đầu trang, chuyển qua **Tạo tài khoản**, nhập thông tin và gửi.
-Đăng ký thành công mở phiên ngay. Thử đăng xuất, đăng nhập sai mật khẩu và kiểm tra
+Sau khi gửi đăng ký, nhập OTP từ email để mở phiên. Thử đăng xuất, đăng nhập sai mật khẩu và kiểm tra
 email vẫn còn trong form. Khi mất mạng lúc đăng xuất, app cho phép thử lại hoặc chỉ
 kết thúc phiên trên thiết bị.
 
 Khi cấu hình GraphQL, route /posts/:id tải màn chi tiết bài từ Content.
 Query feed và post dùng cùng endpoint với Identity. Các màn hồ sơ, bộ sưu tập
 và thao tác thích/lưu phụ thuộc vào PR Social #55.
+
+Phiên mới có access token 15 phút và refresh token tối đa 14 ngày. Flutter tự
+làm mới phiên khi API cần token. Web giữ phiên trong bộ nhớ, còn mobile dùng
+kho bảo mật của nền tảng. Bản mobile phát hành chỉ dùng HTTPS.

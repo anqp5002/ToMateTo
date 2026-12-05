@@ -5,6 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/transport/graphql_transport.dart';
 import 'recovery_controller.dart';
 
+const recoveryEmailInstructions =
+    'Nếu địa chỉ email hợp lệ, bạn sẽ nhận được một mã OTP qua email, '
+    'vui lòng nhập mã đó bên dưới.';
+
 class RecoveryScreen extends StatefulWidget {
   const RecoveryScreen({
     super.key,
@@ -27,6 +31,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
   final _confirmation = TextEditingController();
   RecoveryStage _lastStage = RecoveryStage.email;
   String? _validation;
+  bool _passwordSubmitted = false;
 
   @override
   void initState() {
@@ -39,6 +44,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
     final stage = _controller.stage;
     if (stage != _lastStage) {
       _validation = null;
+      _passwordSubmitted = false;
       if (stage != RecoveryStage.otp) _otp.clear();
       if (stage != RecoveryStage.newPassword) {
         _password.clear();
@@ -46,6 +52,19 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
       }
       _lastStage = stage;
     }
+    setState(() {});
+  }
+
+  String? _confirmationFormatError() {
+    if (_confirmation.text.isEmpty) return 'Nhập lại mật khẩu mới.';
+    if (_confirmation.text != _password.text) {
+      return 'Mật khẩu xác nhận chưa trùng khớp.';
+    }
+    return null;
+  }
+
+  void _onPasswordEdited({required bool passwordChanged}) {
+    _controller.clearPasswordErrors(passwordChanged: passwordChanged);
     setState(() {});
   }
 
@@ -63,15 +82,19 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
     final stage = _controller.stage;
     final password = _password.text;
     final email = _email.text.trim();
+    if (stage == RecoveryStage.newPassword) {
+      setState(() => _passwordSubmitted = true);
+      if (newPasswordFormatError(password) == null &&
+          _confirmationFormatError() == null) {
+        _controller.resetPassword(password, _confirmation.text);
+      }
+      return;
+    }
     final validation = switch (stage) {
       RecoveryStage.email
           when !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email) =>
         'Email không hợp lệ.',
       RecoveryStage.otp when _otp.text.length != 6 => 'Nhập đủ 6 chữ số.',
-      RecoveryStage.newPassword when !validRecoveryPassword(password) =>
-        'Dùng ít nhất 6 ký tự và tối đa 72 byte.',
-      RecoveryStage.newPassword when password != _confirmation.text =>
-        'Mật khẩu xác nhận chưa trùng khớp.',
       _ => null,
     };
     setState(() => _validation = validation);
@@ -82,7 +105,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
       case RecoveryStage.otp:
         _controller.verifyOtp(_otp.text);
       case RecoveryStage.newPassword:
-        _controller.resetPassword(password, _confirmation.text);
+        break;
       case RecoveryStage.done:
         _login();
     }
@@ -104,15 +127,25 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
     final stage = _controller.stage;
     final busy = _controller.busy;
     final wait = _controller.retrySeconds;
-    final disabled = busy || stage == RecoveryStage.email && wait > 0;
+    final enteringEmail = stage == RecoveryStage.email;
+    final enteringOtp = stage == RecoveryStage.otp;
+    final disabled = busy || enteringEmail && wait > 0;
+    final hasPassword = _password.text.isNotEmpty;
+    final hasConfirmation = _confirmation.text.isNotEmpty;
+    final passwordError =
+        _controller.passwordError ??
+        (hasPassword || _passwordSubmitted
+            ? newPasswordFormatError(_password.text)
+            : null);
+    final confirmationError =
+        _controller.confirmationError ??
+        (hasConfirmation || _passwordSubmitted
+            ? _confirmationFormatError()
+            : null);
     final message = _validation ?? _controller.message;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          stage == RecoveryStage.newPassword
-              ? 'Đặt mật khẩu mới'
-              : 'Khôi phục mật khẩu',
-        ),
+        title: const Text('Khôi phục mật khẩu'),
         leading: BackButton(onPressed: _returnFromStage),
       ),
       body: Center(
@@ -122,22 +155,25 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
             shrinkWrap: true,
             padding: const EdgeInsets.all(16),
             children: [
-              if (stage == RecoveryStage.email)
+              if (enteringEmail || enteringOtp) ...[
+                const Text(recoveryEmailInstructions),
+                const SizedBox(height: 12),
                 TextField(
+                  key: const ValueKey('recovery_email'),
                   controller: _email,
-                  enabled: !busy,
+                  readOnly: enteringOtp || busy,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
                   decoration: const InputDecoration(labelText: 'Email'),
-                  onSubmitted: disabled ? null : (_) => _submit(),
+                  onSubmitted: enteringEmail && !disabled
+                      ? (_) => _submit()
+                      : null,
                 ),
-              if (stage == RecoveryStage.otp) ...[
-                const Text(
-                  'Nếu email có tài khoản, bạn sẽ nhận được mã xác minh.',
-                ),
-                Text(_controller.email),
+              ],
+              if (enteringOtp) ...[
                 const SizedBox(height: 12),
                 TextField(
+                  key: const ValueKey('recovery_otp'),
                   controller: _otp,
                   enabled: !busy,
                   keyboardType: TextInputType.number,
@@ -149,20 +185,44 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                 ),
               ],
               if (stage == RecoveryStage.newPassword) ...[
+                Text(
+                  'Đặt mật khẩu mới',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '$newPasswordHint '
+                  'Mật khẩu mới phải khác mật khẩu gần nhất.',
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: _password,
                   enabled: !busy,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Mật khẩu mới'),
+                  decoration: InputDecoration(
+                    labelText: 'Mật khẩu mới',
+                    errorText: passwordError,
+                    errorMaxLines: 2,
+                    helperText: hasPassword && passwordError == null
+                        ? 'Đúng định dạng. App sẽ kiểm tra trùng khi bạn lưu.'
+                        : null,
+                    helperMaxLines: 2,
+                  ),
+                  onChanged: (_) => _onPasswordEdited(passwordChanged: true),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _confirmation,
                   enabled: !busy,
                   obscureText: true,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Xác nhận mật khẩu',
+                    errorText: confirmationError,
+                    helperText: hasConfirmation && confirmationError == null
+                        ? 'Hai mật khẩu khớp nhau.'
+                        : null,
                   ),
+                  onChanged: (_) => _onPasswordEdited(passwordChanged: false),
                   onSubmitted: busy ? null : (_) => _submit(),
                 ),
               ],

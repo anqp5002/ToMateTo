@@ -42,35 +42,39 @@ final class _ToMateToAppState extends State<ToMateToApp> {
   void initState() {
     super.initState();
     const String config = String.fromEnvironment('GRAPHQL_URL');
-    final Uri? endpoint = Uri.tryParse(config);
+    final endpoint = configuredGraphQLEndpoint(
+      config,
+      allowLoopbackHttp:
+          kDebugMode || (kIsWeb && isLoopbackGraphQLHost(Uri.base.host)),
+      allowAndroidEmulatorHttp:
+          kDebugMode && defaultTargetPlatform == TargetPlatform.android,
+    );
     final AccountSessionStore store =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-        ? const AndroidSessionStore(FlutterSecureStorage())
+        !kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS)
+        ? const SecureAccountSessionStore(FlutterSecureStorage())
         : MemorySessionStore();
-    final GraphQLTransport? transport =
-        endpoint != null &&
-            endpoint.hasAuthority &&
-            (endpoint.scheme == 'https' || endpoint.scheme == 'http') &&
-            endpoint.userInfo.isEmpty
+    final GraphQLTransport? transport = endpoint != null
         ? GraphQLTransport(
             endpoint: endpoint,
             client: _client,
-            session: store,
+            session: CallbackSessionStore(() => _session.readToken()),
             onSessionRejected: (token) => _session.handleSessionRejected(token),
           )
         : null;
+    _session = SessionController(transport, store);
     final content = transport == null
         ? null
         : GraphQLContentRepository(
             transport: transport,
             client: _client,
-            session: store,
+            session: _session,
             baseUri: transport.endpoint.resolve('/'),
           );
     _smoke = SmokeController(
       transport == null ? null : SmokeRepository(transport),
     );
-    _session = SessionController(transport, store);
     unawaited(_session.restore());
     _router = buildAppRouter(
       navigation: _navigation,

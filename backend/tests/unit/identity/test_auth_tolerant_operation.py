@@ -36,7 +36,10 @@ def _context_with_bad_token() -> RequestContext:
 def test_tolerant_set_is_exactly_the_public_identity_operations() -> None:
     assert AUTH_TOLERANT_FIELDS == {
         "register",
+        "registrationUsernameAvailable",
+        "verifyRegistration",
         "login",
+        "refreshSession",
         "logout",
         "requestPasswordReset",
         "resendResetOtp",

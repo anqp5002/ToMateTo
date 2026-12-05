@@ -60,7 +60,10 @@ MUTATION_PARTS: list[type] = [
 AUTH_TOLERANT_FIELDS: frozenset[str] = frozenset(
     {
         "register",
+        "registrationUsernameAvailable",
+        "verifyRegistration",
         "login",
+        "refreshSession",
         "logout",
         "requestPasswordReset",
         "resendResetOtp",

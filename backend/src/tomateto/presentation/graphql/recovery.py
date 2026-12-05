@@ -2,14 +2,12 @@
 
 import strawberry
 from fastapi import Request
-from graphql import GraphQLError
 from strawberry.types import Info
 
 from tomateto._stubs.errors import DomainError
 from tomateto.business.identity.password_recovery_service import (
     GRANT_SECONDS,
     PasswordRecoveryService,
-    RecoveryRateLimitError,
 )
 from tomateto.presentation.graphql.auth import graphql_error
 from tomateto.presentation.graphql.context import RequestContext
@@ -28,6 +26,7 @@ def _service(context: RequestContext) -> PasswordRecoveryService:
         state.recovery_email,
         state.recovery_limiter,
         tasks.add_task,
+        state.password_blocklist,
     )
 
 
@@ -66,23 +65,12 @@ class ResetGrant:
     expires_in_seconds: int
 
 
-def _error(error: DomainError) -> GraphQLError:
-    if isinstance(error, RecoveryRateLimitError):
-        mapped = graphql_error(error, "REQUEST_LIMIT")
-        mapped.extensions = {
-            **(mapped.extensions or {}),
-            "retryAfterSeconds": error.retry_after_seconds,
-        }
-        return mapped
-    return graphql_error(error)
-
-
 def _request(context: RequestContext, email: str) -> AcceptedPayload:
     client = context.request.client if context.request is not None else None
     try:
         _service(context).request_reset(email, client.host if client else "unknown")
     except DomainError as error:
-        raise _error(error) from None
+        raise graphql_error(error) from None
     return AcceptedPayload(accepted=True)
 
 
@@ -107,7 +95,7 @@ class RecoveryMutation:
         try:
             token = _service(info.context).verify_otp(input.email, input.otp)
         except DomainError as error:
-            raise _error(error) from None
+            raise graphql_error(error) from None
         return ResetGrant(reset_token=token, expires_in_seconds=GRANT_SECONDS)
 
     @strawberry.mutation
@@ -119,5 +107,5 @@ class RecoveryMutation:
                 input.reset_token, input.new_password, input.confirm_password
             )
         except DomainError as error:
-            raise _error(error) from None
+            raise graphql_error(error) from None
         return SuccessPayload(success=True)
