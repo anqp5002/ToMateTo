@@ -5,9 +5,9 @@ from __future__ import annotations
 import strawberry
 from strawberry.types import Info
 
-from tomateto._stubs.post_repository import StubPostRepository
 from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
+from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummaryBuilder
 from tomateto.business.social.collection_service import CollectionService
 from tomateto.dataaccess.social.collection_repository import CollectionRepository
@@ -34,7 +34,7 @@ def build_collection_service(context: RequestContext) -> CollectionService:
         transaction=TransactionManager(session),
         policy=WriteAuthorizationPolicy(),
         collections=CollectionRepository(session),
-        posts=StubPostRepository(session),
+        posts=SocialPostRepository(session),
         post_summary_builder=PostSummaryBuilder(session),
         block_filter=block_filter_for(context),
     )

@@ -24,9 +24,9 @@ from tomateto._stubs.errors import (
     ValidationError,
 )
 from tomateto._stubs.pagination import CursorCodec, PageRequest
-from tomateto._stubs.post_repository import StubPostRepository
 from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
+from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummary, PostSummaryBuilder
 from tomateto.business.social.block_filter import BlockFilter
 from tomateto.dataaccess.social.collection_repository import CollectionPage, CollectionRepository
@@ -67,7 +67,7 @@ class CollectionService:
         transaction: TransactionManager,
         policy: WriteAuthorizationPolicy,
         collections: CollectionRepository,
-        posts: StubPostRepository,
+        posts: SocialPostRepository,
         post_summary_builder: PostSummaryBuilder,
         block_filter: BlockFilter,
     ) -> None:
@@ -159,19 +159,19 @@ class CollectionService:
             blocked_user_ids=tuple(excluded),
         )
         post_ids = [item.post_id for item in raw_page.items]
-        rows_by_id = self._posts.find_viewable_by_ids(
+        views_by_id = self._posts.read(
             post_ids,
             actor.user_id,
             excluded_user_ids=excluded,
         )
         ordered = [
-            (item, rows_by_id[item.post_id])
+            (item, views_by_id[item.post_id])
             for item in raw_page.items
-            if item.post_id in rows_by_id
+            if item.post_id in views_by_id
         ]
         summaries = self._post_summary_builder.build(
             actor.user_id,
-            [post_row for _, post_row in ordered],
+            [view for _, view in ordered],
         )
         entries = [
             CollectionItemEntry(

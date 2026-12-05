@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session
 
 from tomateto._stubs.clock import Clock
 from tomateto._stubs.errors import UNAUTHENTICATED, AuthorizationError, NotFoundError
-from tomateto._stubs.post_repository import StubPostRepository
 from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
+from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.social.block_filter import BlockFilter
 from tomateto.dataaccess.social.collection_repository import CollectionRepository
 from tomateto.dataaccess.social.like_repository import LikeRepository
@@ -56,7 +56,7 @@ class SocialInteractionService:
         session: Session,
         transaction: TransactionManager,
         policy: WriteAuthorizationPolicy,
-        posts: StubPostRepository,
+        posts: SocialPostRepository,
         likes: LikeRepository,
         notifications: NotificationRepository,
         collections: CollectionRepository,
@@ -97,10 +97,10 @@ class SocialInteractionService:
 
         def _apply() -> None:
             changed = self._likes.set_state(principal.user_id, post.id, liked)
-            if changed and liked and principal.user_id != post.author_id:
+            if changed and liked and principal.user_id != post.user_id:
                 self._notifications.save(
                     Notification(
-                        user_id=post.author_id,
+                        user_id=post.user_id,
                         actor_id=principal.user_id,
                         post_id=post.id,
                         type=NotificationType.LIKE,

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Image backend ToMateTo (SPEC S8 r2 mục 5): Python 3.12, multi-stage.
-# Build context là GỐC repo (xem docker-compose.yml) nhưng image chỉ chứa `backend/`.
+# Build context là GỐC repo; runtime chứa backend và các file migration trong db/.
 # Không copy `.env` vào image: cấu hình đi qua biến môi trường của compose.
 
 # ---------- builder ----------
@@ -32,8 +32,8 @@ ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 COPY --from=builder /opt/venv /opt/venv
 
 WORKDIR /srv
-# Chỉ `backend/` — bản r2 không có `db/`, không chạy migration (chưa có Alembic).
 COPY backend ./backend
+COPY db ./db
 
 RUN mkdir -p "$UPLOAD_DIR" \
     && useradd --create-home --uid 10001 appuser \
@@ -42,4 +42,4 @@ USER appuser
 
 EXPOSE 8000
 
-CMD ["uvicorn", "tomateto.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "alembic -c db/alembic.ini upgrade head && exec uvicorn tomateto.main:app --host 0.0.0.0 --port 8000"]

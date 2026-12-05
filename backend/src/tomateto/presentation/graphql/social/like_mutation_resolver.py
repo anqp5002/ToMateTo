@@ -5,9 +5,9 @@ from __future__ import annotations
 import strawberry
 from strawberry.types import Info
 
-from tomateto._stubs.post_repository import StubPostRepository
 from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
+from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.social.social_interaction_service import SocialInteractionService
 from tomateto.dataaccess.social.collection_repository import CollectionRepository
 from tomateto.dataaccess.social.like_repository import LikeRepository
@@ -28,7 +28,7 @@ def build_interaction_service(context: RequestContext) -> SocialInteractionServi
         session=session,
         transaction=TransactionManager(session),
         policy=WriteAuthorizationPolicy(),
-        posts=StubPostRepository(session),
+        posts=SocialPostRepository(session),
         likes=LikeRepository(session),
         notifications=NotificationRepository(session),
         collections=CollectionRepository(session),
