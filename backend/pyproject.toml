@@ -82,4 +82,5 @@ exclude = ["db/migrations/versions/"]
 [tool.pytest.ini_options]
 testpaths = ["tests", "../db/tests"]
 pythonpath = ["src", ".."]
-addopts = "-ra"
+addopts = ["-ra", "-m", "not nfr"]
+markers = ["nfr: NFR HTTP latency and upload benchmarks"]

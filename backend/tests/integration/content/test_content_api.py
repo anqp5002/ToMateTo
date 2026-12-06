@@ -1,7 +1,7 @@
 """HTTP/GraphQL integration against PostgreSQL, with a verifier injected only in tests."""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -14,11 +14,16 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from tomateto._stubs.errors import AuthorizationError as IdentityAuthorizationError
+from tomateto.business.content.contracts import ContentWritePolicy
+from tomateto.business.content.media_service import MediaService
 from tomateto.dataaccess.content.media_upload_repo import MediaUploadRepository
 from tomateto.dataaccess.schema import media_assets, posts, user_blocks, users
+from tomateto.domain.content.records import MediaAssetRecord
 from tomateto.domain.value.principal import Principal
 from tomateto.integration.media_storage import LocalMediaStorage
 from tomateto.main import app
+from tomateto.shared.exceptions import DomainError
+from tomateto.shared.identity import Principal as MediaPrincipal
 
 
 class Verifier:
@@ -362,3 +367,75 @@ def test_upload_jpeg_webp_and_exif_orientation(client: TestClient) -> None:
         assert res.status_code == 201
         body = res.json()
         assert (body["width"], body["height"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("purpose", "expired", "expected"),
+    [("AVATAR", False, "IMAGE_PURPOSE"), ("POST", True, "IMAGE_EXPIRED")],
+)
+def test_upload_rejection_uses_source_detail_code(
+    client: TestClient, session: Session, purpose: str, expired: bool, expected: str
+) -> None:
+    uploaded = client.post(
+        "/media/uploads",
+        headers={"Authorization": "Bearer test-a"},
+        data={"purpose": purpose},
+        files={"file": ("a.png", png())},
+    ).json()
+    if expired:
+        session.execute(
+            update(media_assets)
+            .where(media_assets.c.id == UUID(uploaded["uploadId"]))
+            .values(
+                created_at=FrozenClock().now() - timedelta(days=2),
+                expires_at=FrozenClock().now() - timedelta(hours=1),
+            )
+        )
+    rejected: Any = create(client, images=[{"uploadId": uploaded["uploadId"], "position": 0}])
+    error = rejected["errors"][0]
+    assert error["extensions"]["code"] == "VALIDATION_FAILED"
+    assert error["extensions"]["fieldErrors"][0]["code"] == expected
+    assert error["extensions"]["fieldErrors"][0]["message"]
+
+
+def test_configured_upload_guard_returns_429(client: TestClient) -> None:
+    def guard(owner: int) -> None:
+        assert owner == 1
+        raise DomainError("RATE_LIMITED")
+
+    app.state.upload_guard = guard
+    try:
+        response = client.post(
+            "/media/uploads",
+            headers={"Authorization": "Bearer test-a"},
+            data={"purpose": "POST"},
+            files={"file": ("a.png", png())},
+        )
+    finally:
+        app.state.upload_guard = None
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "RATE_LIMITED"
+
+
+def test_failed_compensation_logs_asset_and_preserves_original_error(
+    session: Session, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Storage:
+        def store(self, key: str, content: bytes) -> None:
+            pass
+
+        def remove(self, key: str) -> None:
+            raise OSError("fixture provider secret")
+
+    def fail(self: MediaUploadRepository, upload: MediaAssetRecord) -> MediaAssetRecord:
+        raise RuntimeError("fixture metadata failure")
+
+    monkeypatch.setattr(MediaUploadRepository, "create", fail)
+    service = MediaService(session, Storage(), ContentWritePolicy(), FrozenClock())
+    with pytest.raises(RuntimeError, match="fixture metadata failure"):
+        service.upload(MediaPrincipal(1, "fixture", 0), "POST", png())
+    assert any(
+        record.message == "media_upload_compensation_failed" and getattr(record, "media_id", None)
+        for record in caplog.records
+    )
+    assert "fixture provider secret" not in caplog.text

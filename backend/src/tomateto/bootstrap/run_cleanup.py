@@ -1,5 +1,6 @@
 """Single-shot J1-compatible command; schedule externally, never spawn a worker per API process."""
 
+import json
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,7 +20,8 @@ def main() -> None:
         worker = MediaCleanupWorker(
             engine, LocalMediaStorage(Path(os.environ.get("MEDIA_ROOT", "uploads/media"))), settings
         )
-        worker.run(datetime.now(UTC))
+        completed = worker.run(datetime.now(UTC))
+        print(json.dumps({"job": "cleanupOrphanMedia", "completed": completed}))
     finally:
         engine.dispose()
 

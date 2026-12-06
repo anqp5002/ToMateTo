@@ -1,12 +1,15 @@
+import os
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
+from db.scripts.reconcile_media import inventory
 from db.testing import _alembic_config, asset_record
 from sqlalchemy import Engine, create_engine, func, select, text
 from sqlalchemy.orm import Session
@@ -201,3 +204,22 @@ def test_sweep_rechecks_after_attaching_transaction_commits(worker_engine: Engin
         attaching.rollback()
         attaching.close()
         pool.shutdown(wait=True)
+
+
+def test_reconciliation_reports_old_unregistered_files_without_deleting(
+    worker_engine: Engine, tmp_path: Path
+) -> None:
+    for name in ("known.jpg", "unregistered.jpg", "recent.jpg"):
+        (tmp_path / name).write_bytes(b"fixture")
+    old = time.time() - 7200
+    for name in ("known.jpg", "unregistered.jpg"):
+        os.utime(tmp_path / name, (old, old))
+    asset = asset_record()
+    with worker_engine.begin() as connection:
+        connection.execute(
+            media_assets.insert().values(**{**asdict(asset), "storage_key": "known.jpg"})
+        )
+    assert inventory(worker_engine, tmp_path) == ["unregistered.jpg"]
+    assert len(list(tmp_path.iterdir())) == 3
+    with worker_engine.connect() as connection:
+        assert connection.scalar(select(func.count()).select_from(media_assets)) == 1

@@ -1,3 +1,5 @@
+import hashlib
+import json
 import uuid
 from pathlib import Path
 
@@ -41,6 +43,13 @@ def test_schema_contract(engine: Engine) -> None:
             text("SELECT indexdef FROM pg_indexes WHERE indexname='uq_collections_one_default'")
         ).scalar_one()
         assert "UNIQUE" in predicate and "is_default = true" in predicate
+
+
+def test_frozen_sql_fingerprint_matches_manifest() -> None:
+    db_dir = Path(__file__).resolve().parents[1]
+    manifest = json.loads((db_dir / "source_manifest.json").read_text(encoding="utf-8"))
+    frozen = (db_dir / "migrations/versions/0001_initial_schema.sql").read_bytes()
+    assert hashlib.sha256(frozen).hexdigest() == manifest["frozen_sql_sha256"]
 
 
 def test_model_catalog_drift(engine: Engine) -> None:

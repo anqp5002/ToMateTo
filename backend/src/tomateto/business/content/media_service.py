@@ -1,5 +1,6 @@
 """Upload I/O precedes the short transaction which registers a PENDING asset."""
 
+import logging
 from datetime import timedelta
 from uuid import uuid4
 
@@ -12,6 +13,8 @@ from tomateto.integration.media_storage import process_image
 from tomateto.shared.exceptions import IntegrationError
 from tomateto.shared.identity import Principal
 from tomateto.shared.transaction import TransactionManager
+
+logger = logging.getLogger(__name__)
 
 
 class MediaService:
@@ -54,5 +57,8 @@ class MediaService:
                 lambda: MediaUploadRepository(self.session).create(asset)
             )
         except Exception:
-            self.storage.remove(key)
+            try:
+                self.storage.remove(key)
+            except Exception:
+                logger.error("media_upload_compensation_failed", extra={"media_id": str(asset_id)})
             raise

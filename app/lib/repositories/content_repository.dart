@@ -34,6 +34,74 @@ final class ContentPage {
   final bool hasNext;
 }
 
+JsonMap _object(Object? raw) {
+  if (raw is! JsonMap) throw const FormatException('Invalid object response');
+  return raw;
+}
+
+PostData _post(Object? raw) {
+  final value = _object(raw);
+  final author = _object(value['author']);
+  final images = value['images'];
+  if (value['id'] is! String ||
+      value['dishName'] is! String ||
+      author['id'] is! String ||
+      images is! List<Object?> ||
+      value['likeCount'] is! int) {
+    throw const FormatException('Invalid post response');
+  }
+  for (final key in ['caption', 'address', 'priceRange', 'feeling']) {
+    if (value[key] != null && value[key] is! String) {
+      throw const FormatException('Invalid text');
+    }
+  }
+  for (final key in ['displayName', 'avatarUrl']) {
+    if (author[key] != null && author[key] is! String) {
+      throw const FormatException('Invalid author');
+    }
+  }
+  for (final rawImage in images) {
+    final image = _object(rawImage);
+    if (image['id'] is! String ||
+        image['url'] is! String ||
+        image['position'] is! int) {
+      throw const FormatException('Invalid image response');
+    }
+  }
+  final restaurant = value['restaurant'];
+  if (restaurant != null && _object(restaurant)['name'] is! String) {
+    throw const FormatException('Invalid restaurant');
+  }
+  final recipe = value['recipe'];
+  if (recipe != null) {
+    final data = _object(recipe);
+    for (final key in ['ingredients', 'instructions']) {
+      final items = data[key];
+      if (items != null &&
+          (items is! List<Object?> || items.any((item) => item is! String))) {
+        throw const FormatException('Invalid recipe');
+      }
+    }
+  }
+  return PostData(value);
+}
+
+ContentPage _page(Object? raw) {
+  final value = _object(raw);
+  final info = _object(value['pageInfo']);
+  final edges = value['edges'];
+  if (edges is! List<Object?> ||
+      info['hasNextPage'] is! bool ||
+      (info['endCursor'] != null && info['endCursor'] is! String)) {
+    throw const FormatException('Invalid page response');
+  }
+  return ContentPage(
+    edges.map((edge) => _post(_object(edge)['node'])).toList(),
+    info['endCursor'] as String?,
+    info['hasNextPage']! as bool,
+  );
+}
+
 abstract interface class ContentGateway {
   Future<ContentPage> feed({String? after, String mode = 'LATEST'});
   Future<PostData> post(String id);
@@ -109,16 +177,7 @@ final class GraphQLContentRepository implements ContentGateway {
         },
       ),
     );
-    final connection = data['feed']! as JsonMap;
-    final page = connection['pageInfo']! as JsonMap;
-    return ContentPage(
-      (connection['edges']! as List<Object?>)
-          .cast<JsonMap>()
-          .map((e) => PostData(e['node']! as JsonMap))
-          .toList(),
-      page['endCursor'] as String?,
-      page['hasNextPage']! as bool,
-    );
+    return _page(data['feed']);
   }
 
   @override
@@ -130,10 +189,10 @@ final class GraphQLContentRepository implements ContentGateway {
       ),
     );
     final rawPost = data['post'];
-    if (rawPost is! JsonMap) {
+    if (rawPost == null) {
       throw ContentFailure(AppFailure(FailureKind.notFound));
     }
-    return PostData(rawPost);
+    return _post(rawPost);
   }
 
   @override
@@ -145,7 +204,7 @@ final class GraphQLContentRepository implements ContentGateway {
       ),
       mutation: true,
     );
-    return PostData(data['createPost']! as JsonMap);
+    return _post(data['createPost']);
   }
 
   @override
@@ -157,7 +216,7 @@ final class GraphQLContentRepository implements ContentGateway {
       ),
       mutation: true,
     );
-    return PostData(data['updatePost']! as JsonMap);
+    return _post(data['updatePost']);
   }
 
   @override
@@ -169,7 +228,7 @@ final class GraphQLContentRepository implements ContentGateway {
       ),
       mutation: true,
     );
-    if ((data['deletePost']! as JsonMap)['success'] != true) {
+    if (_object(data['deletePost'])['success'] != true) {
       throw const FormatException('Unconfirmed deletion');
     }
   }
@@ -185,16 +244,7 @@ final class GraphQLContentRepository implements ContentGateway {
         },
       ),
     );
-    final result = data['myPosts']! as JsonMap;
-    final page = result['pageInfo']! as JsonMap;
-    return ContentPage(
-      (result['edges']! as List<Object?>)
-          .cast<JsonMap>()
-          .map((e) => PostData(e['node']! as JsonMap))
-          .toList(),
-      page['endCursor'] as String?,
-      page['hasNextPage']! as bool,
-    );
+    return _page(data['myPosts']);
   }
 
   @override
@@ -232,8 +282,10 @@ final class GraphQLContentRepository implements ContentGateway {
         }
       }
       if (response.statusCode == 201) {
-        if (data != null) return data;
-        throw ContentFailure(AppFailure(FailureKind.serviceUnavailable));
+        if (data == null || data['uploadId'] is! String) {
+          throw const FormatException('Invalid upload response');
+        }
+        return data;
       }
       final error = data?['error'];
       throw ContentFailure(

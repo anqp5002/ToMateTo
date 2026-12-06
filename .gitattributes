@@ -1,0 +1,2 @@
+# Keep frozen migration SQL fingerprints identical across platforms.
+db/migrations/versions/*.sql text eol=lf

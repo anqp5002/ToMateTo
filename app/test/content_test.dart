@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -77,6 +78,120 @@ final class FakeGateway implements ContentGateway {
 }
 
 void main() {
+  test(
+    'malformed successful write response becomes unknown and never retries',
+    () async {
+      var sent = 0;
+      final session = MemorySessionStore()..setToken('test-fixture');
+      final client = MockClient((request) async {
+        sent++;
+        return http.Response('{"data":{"createPost":{}}}', 200);
+      });
+      addTearDown(client.close);
+      final url = Uri.parse('http://localhost/graphql');
+      final gateway = GraphQLContentRepository(
+        transport: GraphQLTransport(
+          endpoint: url,
+          client: client,
+          session: session,
+        ),
+        client: client,
+        session: session,
+        baseUri: url,
+      );
+      final editor = PostEditorController(gateway);
+      addTearDown(editor.dispose);
+      await editor.submit({'dishName': 'Phở'});
+      expect(editor.outcomeUnknown, isTrue);
+      await editor.submit({'dishName': 'Phở'});
+      expect(sent, 1);
+    },
+  );
+
+  test('malformed read response preserves existing feed instead of throwing TypeError', () async {
+    var sent = 0;
+    final session = MemorySessionStore();
+    final client = MockClient((request) async {
+      sent++;
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'feed': {
+              'edges': sent == 1
+                  ? [
+                      {'node': fixture('1').json},
+                    ]
+                  : null,
+              'pageInfo': {'endCursor': 'next', 'hasNextPage': true},
+            },
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    addTearDown(client.close);
+    final url = Uri.parse('http://localhost/graphql');
+    final gateway = GraphQLContentRepository(
+      transport: GraphQLTransport(
+        endpoint: url,
+        client: client,
+        session: session,
+      ),
+      client: client,
+      session: session,
+      baseUri: url,
+    );
+    final feed = FeedController(gateway);
+    addTearDown(feed.dispose);
+    await feed.refresh();
+    await feed.loadMore();
+    expect(feed.failed, isTrue);
+    expect(feed.posts.single.id, '1');
+  });
+
+  test('GraphQLContentRepository rejects malformed upload, deletePost, and post responses with FormatException', () async {
+    final session = MemorySessionStore()..setToken('tok');
+    final endpoint = Uri.parse('http://localhost/graphql');
+    var step = 0;
+    final client = MockClient((request) async {
+      step++;
+      return switch (step) {
+        1 => http.Response('{"ok":true}', 201),
+        2 => http.Response('{"data":{"deletePost":"bad"}}', 200),
+        3 => http.Response('{"data":{"post":null}}', 200),
+        _ => http.Response('{"data":{"post":{"id":"1"}}}', 200),
+      };
+    });
+    addTearDown(client.close);
+    final repo = GraphQLContentRepository(
+      transport: GraphQLTransport(
+        endpoint: endpoint,
+        client: client,
+        session: session,
+      ),
+      client: client,
+      session: session,
+      baseUri: Uri.parse('http://localhost'),
+    );
+    await expectLater(
+      repo.upload(Uint8List.fromList([1, 2]), 'a.jpg'),
+      throwsFormatException,
+    );
+    await expectLater(repo.delete('1'), throwsFormatException);
+    await expectLater(
+      repo.post('missing'),
+      throwsA(
+        isA<ContentFailure>().having(
+          (e) => e.failure.kind,
+          'kind',
+          FailureKind.notFound,
+        ),
+      ),
+    );
+    await expectLater(repo.post('malformed'), throwsFormatException);
+  });
+
   test('feed deduplicates pages and retains data on load-more error', () async {
     final gateway = FakeGateway();
     final controller = FeedController(gateway);
