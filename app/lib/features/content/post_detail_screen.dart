@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
+import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_chip.dart';
 import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
+import 'edit_post_screen.dart';
 import 'image_carousel.dart';
 
 const priceLabels = <String, String>{
@@ -15,10 +17,16 @@ const priceLabels = <String, String>{
 };
 
 class PostDetailScreen extends StatefulWidget {
-  const PostDetailScreen({super.key, required this.id, required this.gateway});
+  const PostDetailScreen({
+    super.key,
+    required this.id,
+    required this.gateway,
+    this.viewerId,
+  });
 
   final String id;
   final ContentGateway gateway;
+  final String? viewerId;
 
   @override
   State<PostDetailScreen> createState() => _PostDetailScreenState();
@@ -27,6 +35,60 @@ class PostDetailScreen extends StatefulWidget {
 class _PostDetailScreenState extends State<PostDetailScreen> {
   late Future<PostData> pending = widget.gateway.post(widget.id);
   bool? _recipeExpanded;
+  bool _busy = false;
+
+  Future<void> _editPost(PostData post) async {
+    final updated = await Navigator.of(context).push<PostData>(
+      MaterialPageRoute(
+        builder: (_) => EditPostScreen(post: post, gateway: widget.gateway),
+      ),
+    );
+    if (updated != null && mounted) {
+      setState(() {
+        _recipeExpanded = null;
+        pending = widget.gateway.post(widget.id);
+      });
+    }
+  }
+
+  Future<void> _deletePost(PostData post) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xác nhận xóa'),
+        content: const Text(
+          'Bài viết sẽ bị xóa vĩnh viễn và không thể khôi phục.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Hủy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppTokens.error),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.gateway.delete(post.id);
+      if (mounted) Navigator.of(context).pop(true);
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không thể xóa bài viết. Vui lòng thử lại.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   List<String> _nonEmptyStrings(Object? raw) {
     if (raw is! List<Object?>) {
@@ -82,6 +144,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         final locationLabel = restaurantName.isNotEmpty
             ? restaurantName
             : post.address.trim();
+        final isOwner =
+            widget.viewerId != null && widget.viewerId == post.author['id'];
 
         return SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: AppTokens.space24),
@@ -291,6 +355,23 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         ),
                     ],
                   ),
+                ),
+              ],
+              if (isOwner) ...[
+                const SizedBox(height: AppTokens.space16),
+                Wrap(
+                  spacing: AppTokens.space8,
+                  runSpacing: AppTokens.space8,
+                  children: [
+                    SecondaryButton(
+                      label: 'Sửa bài',
+                      onPressed: _busy ? null : () => _editPost(post),
+                    ),
+                    SecondaryButton(
+                      label: 'Xóa bài',
+                      onPressed: _busy ? null : () => _deletePost(post),
+                    ),
+                  ],
                 ),
               ],
             ],

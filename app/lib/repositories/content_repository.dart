@@ -38,6 +38,9 @@ abstract interface class ContentGateway {
   Future<ContentPage> feed({String? after, String mode = 'LATEST'});
   Future<PostData> post(String id);
   Future<PostData> create(JsonMap input);
+  Future<PostData> update(String id, JsonMap input);
+  Future<void> delete(String id);
+  Future<ContentPage> myPosts({String? after});
   Future<JsonMap> upload(Uint8List bytes, String name);
   Uri imageUri(String path);
 }
@@ -143,6 +146,55 @@ final class GraphQLContentRepository implements ContentGateway {
       mutation: true,
     );
     return PostData(data['createPost']! as JsonMap);
+  }
+
+  @override
+  Future<PostData> update(String id, JsonMap input) async {
+    final data = await _response(
+      transport.mutate(
+        'mutation(\$id:ID!,\$input:UpdatePostInput!){updatePost(id:\$id,input:\$input){$postSelection}}',
+        variables: {'id': id, 'input': input},
+      ),
+      mutation: true,
+    );
+    return PostData(data['updatePost']! as JsonMap);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    final data = await _response(
+      transport.mutate(
+        'mutation(\$id:ID!){deletePost(id:\$id){success}}',
+        variables: {'id': id},
+      ),
+      mutation: true,
+    );
+    if ((data['deletePost']! as JsonMap)['success'] != true) {
+      throw const FormatException('Unconfirmed deletion');
+    }
+  }
+
+  @override
+  Future<ContentPage> myPosts({String? after}) async {
+    final data = await _response(
+      transport.query(
+        'query(\$page:PageInput){myPosts(page:\$page){edges{node{$postSelection}}pageInfo{endCursor hasNextPage}}}',
+        auth: AuthMode.required,
+        variables: {
+          'page': {'first': 10, 'after': ?after},
+        },
+      ),
+    );
+    final result = data['myPosts']! as JsonMap;
+    final page = result['pageInfo']! as JsonMap;
+    return ContentPage(
+      (result['edges']! as List<Object?>)
+          .cast<JsonMap>()
+          .map((e) => PostData(e['node']! as JsonMap))
+          .toList(),
+      page['endCursor'] as String?,
+      page['hasNextPage']! as bool,
+    );
   }
 
   @override

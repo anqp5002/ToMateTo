@@ -7,11 +7,11 @@ import '../../core/session/session_store.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
 import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_chip.dart';
 import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
 import '../feed/feed_controller.dart';
 import 'compose_screen.dart';
+import 'content_tokens.dart';
 import 'post_card.dart';
 import 'post_detail_screen.dart';
 
@@ -73,12 +73,17 @@ class _ContentHomeState extends State<ContentHome> {
       post: post,
       index: index,
       resolveImageUri: widget.gateway.imageUri,
-      onOpen: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              PostDetailScreen(id: post.id, gateway: widget.gateway),
-        ),
-      ),
+      onOpen: () async {
+        final changed = await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(
+            builder: (_) =>
+                PostDetailScreen(id: post.id, gateway: widget.gateway),
+          ),
+        );
+        if (changed == true && mounted) {
+          await controller.refresh();
+        }
+      },
     );
   }
 
@@ -114,7 +119,16 @@ class _ContentHomeState extends State<ContentHome> {
                           runSpacing: AppTokens.space8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            const AppChip('Mới nhất'),
+                            _FeedModeChip(
+                              label: 'Mới nhất',
+                              selected: controller.mode == 'LATEST',
+                              onTap: () => controller.setMode('LATEST'),
+                            ),
+                            _FeedModeChip(
+                              label: 'Đang nổi',
+                              selected: controller.mode == 'TRENDING',
+                              onTap: () => controller.setMode('TRENDING'),
+                            ),
                             PrimaryButton(label: 'Tạo bài', onPressed: compose),
                           ],
                         ),
@@ -183,6 +197,41 @@ class _ContentHomeState extends State<ContentHome> {
           ),
         );
       },
+    ),
+  );
+}
+
+class _FeedModeChip extends StatelessWidget {
+  const _FeedModeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: selected ? AppTokens.brand : ContentTokens.chipBackground,
+    borderRadius: BorderRadius.circular(AppTokens.chipRadius),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 32),
+        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: AppTokens.chipSize,
+            fontWeight: FontWeight.w600,
+            color: selected ? AppTokens.surface : AppTokens.ink,
+          ),
+        ),
+      ),
     ),
   );
 }

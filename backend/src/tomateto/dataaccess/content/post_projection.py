@@ -4,8 +4,11 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
+
+from tomateto.dataaccess.schema import posts
+from tomateto.domain.content.paging import PostCursor
 
 
 @dataclass(frozen=True)
@@ -175,3 +178,13 @@ class PostProjection:
                 text("SELECT nextval(pg_get_serial_sequence(:table, 'id'))"), {"table": table}
             ).scalar_one()
         )
+
+    def owned_ids(self, owner: int, first: int, after: PostCursor | None) -> list[PostCursor]:
+        statement = select(posts.c.id, posts.c.created_at).where(posts.c.user_id == owner)
+        if after:
+            statement = statement.where(text("(created_at, id) < (:at, :id)"))
+        rows = self.session.execute(
+            statement.order_by(posts.c.created_at.desc(), posts.c.id.desc()).limit(first + 1),
+            {"at": after.created_at, "id": after.id} if after else {},
+        ).mappings()
+        return [PostCursor(row["created_at"], int(row["id"])) for row in rows]

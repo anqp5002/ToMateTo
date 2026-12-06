@@ -9,18 +9,70 @@ final class UploadDraft {
   final Uint8List bytes;
   final String name;
   String? uploadId;
+  String? imageId, url;
   bool busy = false;
   AppFailure? failure;
-  bool get failed => failure != null;
+  String? errorCode;
+  bool get failed => failure != null || errorCode != null;
+
+  String get failureMessage => switch (errorCode) {
+    'IMAGE_EXPIRED' => 'Ảnh đã hết hạn chờ đăng. Hãy tải lại ảnh này.',
+    'IMAGE_PURPOSE' => 'Ảnh chưa đúng mục đích bài viết. Hãy tải lại ảnh này.',
+    _ => 'Chưa tải được ảnh. Hãy thử tải lại ảnh này.',
+  };
 }
 
 class PostEditorController extends ChangeNotifier {
-  PostEditorController(this.gateway);
+  PostEditorController(this.gateway, {PostData? post}) {
+    if (post != null) startEdit(post);
+  }
   final ContentGateway gateway;
+  PostData? editing;
+  JsonMap initialFields = {};
   final List<UploadDraft> images = [];
   bool busy = false, outcomeUnknown = false;
   AppFailure? failure;
   bool _disposed = false;
+
+  bool get canSubmit =>
+      !busy &&
+      !outcomeUnknown &&
+      images.every(
+        (image) =>
+            !image.busy &&
+            !image.failed &&
+            ((image.uploadId == null) != (image.imageId == null)),
+      );
+
+  void startCreate([JsonMap? draft]) {
+    editing = null;
+    images.clear();
+    initialFields = {...?draft};
+    outcomeUnknown = false;
+    emit();
+  }
+
+  void startEdit(PostData post) {
+    editing = post;
+    initialFields = {...post.json};
+    images.clear();
+    for (final image in post.images) {
+      images.add(
+        UploadDraft(Uint8List(0), '')
+          ..imageId = image['id']! as String
+          ..url = image['url']! as String,
+      );
+    }
+    outcomeUnknown = false;
+    emit();
+  }
+
+  void move(int from, int to) {
+    if (busy || outcomeUnknown || to < 0 || to >= images.length) return;
+    final image = images.removeAt(from);
+    images.insert(to, image);
+    emit();
+  }
 
   void emit() {
     if (!_disposed) notifyListeners();
@@ -34,9 +86,17 @@ class PostEditorController extends ChangeNotifier {
   }
 
   Future<void> upload(UploadDraft image) async {
-    if (image.busy || busy || outcomeUnknown) return;
+    if (image.imageId != null ||
+        !images.contains(image) ||
+        image.busy ||
+        busy ||
+        outcomeUnknown) {
+      return;
+    }
     image.busy = true;
     image.failure = null;
+    image.uploadId = null;
+    image.errorCode = null;
     emit();
     try {
       final result = await gateway.upload(image.bytes, image.name);
@@ -59,26 +119,69 @@ class PostEditorController extends ChangeNotifier {
   }
 
   Future<PostData?> submit(JsonMap fields) async {
-    if (busy || outcomeUnknown) return null;
-    if (images.any((i) => i.busy || i.failed || i.uploadId == null)) {
-      failure = AppFailure(FailureKind.validation);
-      emit();
+    if (!canSubmit) {
+      if (!busy && !outcomeUnknown) {
+        failure = AppFailure(FailureKind.validation);
+        emit();
+      }
       return null;
     }
     busy = true;
     failure = null;
     emit();
     try {
-      return await gateway.create({
+      final input = <String, Object?>{
         ...fields,
         'images': [
           for (var i = 0; i < images.length; i++)
-            {'uploadId': images[i].uploadId, 'position': i},
+            {
+              if (images[i].imageId != null)
+                'imageId': images[i].imageId
+              else
+                'uploadId': images[i].uploadId,
+              'position': i,
+            },
         ],
-      });
+      };
+      final restaurant = editing?.json['restaurant'];
+      final restaurantName = input['restaurantName'];
+      if (restaurant is JsonMap &&
+          restaurant['id'] is String &&
+          restaurant['name'] is String &&
+          restaurantName is String &&
+          restaurantName.trim() == (restaurant['name']! as String).trim() &&
+          (input['restaurantId'] == null ||
+              input['restaurantId'] == restaurant['id'])) {
+        input['restaurantId'] = restaurant['id'];
+        input.remove('restaurantName');
+      }
+      return editing == null
+          ? await gateway.create(input)
+          : await gateway.update(editing!.id, input);
     } on ContentFailure catch (error) {
       failure = error.failure;
       outcomeUnknown = failure!.kind == FailureKind.outcomeUnknown;
+      if (failure!.kind == FailureKind.validation) {
+        for (final entry in failure!.fieldErrors.entries) {
+          final match = RegExp(
+            r'^(?:input\.)?images(?:\.(\d+)|\[(\d+)\])(?:\.uploadId)?$',
+          ).firstMatch(entry.key);
+          if (match == null ||
+              !const {
+                'IMAGE_EXPIRED',
+                'IMAGE_PURPOSE',
+                'IMAGE_INVALID',
+              }.contains(entry.value)) {
+            continue;
+          }
+          final index = int.parse(match.group(1) ?? match.group(2)!);
+          if (index >= images.length || images[index].imageId != null) continue;
+          images[index]
+            ..uploadId = null
+            ..failure = AppFailure(FailureKind.validation, apiCode: entry.value)
+            ..errorCode = entry.value;
+        }
+      }
       return null;
     } on Exception {
       // An invalid/missing write response can follow a successful commit.

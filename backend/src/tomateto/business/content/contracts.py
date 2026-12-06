@@ -47,6 +47,13 @@ def invalid(field: str, code: str = "INVALID_VALUE") -> ValidationError:
     return ValidationError(field_errors=[FieldError(field, code, "Invalid input")])
 
 
+def rejected_upload(field: str, reason: str) -> ValidationError:
+    # Owner is checked before purpose/expiry; missing and foreign assets share one public error.
+    return invalid(
+        field, {"EXPIRED": "IMAGE_EXPIRED", "PURPOSE": "IMAGE_PURPOSE"}.get(reason, "IMAGE_INVALID")
+    )
+
+
 def validate_bigint(value: int, field: str) -> None:
     """Ensure integer identifiers fit PostgreSQL signed BIGINT (>= 1)."""
     if type(value) is not int or not (1 <= value <= MAX_BIGINT):

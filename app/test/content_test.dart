@@ -27,9 +27,15 @@ PostData fixture(String id) => PostData({
 
 final class FakeGateway implements ContentGateway {
   int creates = 0;
+  int updates = 0;
+  int deletes = 0;
   bool fail = false;
+  JsonMap? lastUpdate;
+  final List<String> feedModes = [];
+
   @override
   Future<ContentPage> feed({String? after, String mode = 'LATEST'}) async {
+    feedModes.add(mode);
     if (fail) throw const FormatException();
     return ContentPage(
       after == null ? [fixture('1')] : [fixture('1'), fixture('2')],
@@ -45,6 +51,22 @@ final class FakeGateway implements ContentGateway {
     creates++;
     throw ContentFailure(AppFailure(FailureKind.outcomeUnknown));
   }
+
+  @override
+  Future<PostData> update(String id, JsonMap input) async {
+    updates++;
+    lastUpdate = input;
+    return PostData({...fixture(id).json, ...input});
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    deletes++;
+  }
+
+  @override
+  Future<ContentPage> myPosts({String? after}) async =>
+      ContentPage([fixture('1')], null, false);
 
   @override
   Future<JsonMap> upload(Uint8List bytes, String name) async => {
@@ -202,7 +224,7 @@ void main() {
   });
 
   testWidgets(
-    'MH-06 ContentHome hides out-of-scope controls and shows feed header',
+    'MH-06 ContentHome hides out-of-scope controls and switches LATEST/TRENDING',
     (tester) async {
       final gateway = FakeGateway();
       await tester.pumpWidget(
@@ -213,10 +235,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Bảng tin'), findsOneWidget);
       expect(find.text('Tạo bài'), findsOneWidget);
-      expect(find.text('Đang nổi'), findsNothing);
+      expect(find.text('Mới nhất'), findsOneWidget);
+      expect(find.text('Đang nổi'), findsOneWidget);
       expect(find.text('Tìm kiếm'), findsNothing);
       expect(find.text('Thích'), findsNothing);
       expect(find.text('Lưu'), findsNothing);
+
+      await tester.tap(find.text('Đang nổi'));
+      await tester.pumpAndSettle();
+      expect(gateway.feedModes.last, 'TRENDING');
+
+      await tester.tap(find.text('Mới nhất'));
+      await tester.pumpAndSettle();
+      expect(gateway.feedModes.last, 'LATEST');
     },
   );
 
@@ -265,9 +296,10 @@ void main() {
     },
   );
 
-  testWidgets('MH-09 EditPostScreen prefills PostData and disables save', (
+  testWidgets('MH-09 EditPostScreen prefills PostData and saves via update', (
     tester,
   ) async {
+    final gateway = FakeGateway();
     const post = PostData({
       'id': 'p1',
       'dishName': 'Bún bò Huế',
@@ -284,23 +316,56 @@ void main() {
       },
     });
     await tester.pumpWidget(
-      const MaterialApp(home: EditPostScreen(post: post)),
+      MaterialApp(
+        home: EditPostScreen(post: post, gateway: gateway),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Chỉnh sửa bài'), findsOneWidget);
-    expect(find.text('Ảnh hiện tại'), findsOneWidget);
     expect(find.text('Bún bò Huế'), findsOneWidget);
     expect(find.text('Quán O Xuân'), findsOneWidget);
     expect(find.text('10 Lê Lợi'), findsOneWidget);
     expect(find.text('Đậm đà'), findsOneWidget);
     expect(find.text('Bún\nGiò heo'), findsOneWidget);
     expect(find.text('Nấu nước dùng'), findsOneWidget);
-    expect(find.text('Chưa hỗ trợ lưu ở phiên bản này'), findsOneWidget);
-    final saveButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Lưu thay đổi'),
-    );
-    expect(saveButton.onPressed, isNull);
+
+    await tester.ensureVisible(find.text('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+
+    expect(gateway.updates, 1);
+    expect(gateway.lastUpdate?['dishName'], 'Bún bò Huế');
+    expect(gateway.lastUpdate?['restaurantId'], 'r1');
   });
+
+  testWidgets(
+    'MH-07 PostDetailScreen shows owner actions and confirms delete',
+    (tester) async {
+      final gateway = _DetailGateway();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: PostDetailScreen(id: '1', gateway: gateway, viewerId: '1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sửa bài'), findsOneWidget);
+      expect(find.text('Xóa bài'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Xóa bài'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xóa bài'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Xác nhận xóa'), findsOneWidget);
+      await tester.tap(find.text('Xóa'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.deletes, 1);
+    },
+  );
 
   testWidgets(
     'ImageCarousel shows gradient fallback and emoji when urls is empty',

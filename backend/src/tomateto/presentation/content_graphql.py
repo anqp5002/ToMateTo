@@ -24,7 +24,7 @@ from tomateto.business.content.contracts import (
 )
 from tomateto.business.content.feed_service import FeedQueryService
 from tomateto.business.content.post_service import PostLifecycleService
-from tomateto.dataaccess.content.post_projection import PostView
+from tomateto.dataaccess.content.post_projection import PostProjection, PostView
 from tomateto.presentation.graphql.common_types import (
     PageInfo,
     PageInput,
@@ -37,10 +37,10 @@ from tomateto.presentation.graphql.common_types import (
 )
 from tomateto.presentation.graphql.context import RequestContext
 from tomateto.presentation.graphql.errors import ErrorMapper
+from tomateto.presentation.graphql.social.block_filter_context import block_filter_for
 from tomateto.shared.clock import Clock
 from tomateto.shared.exceptions import (
     AuthorizationError,
-    DomainError,
     FieldError,
     ValidationError,
 )
@@ -91,6 +91,26 @@ class CreateInput:
     recipe: RecipeInput | None = None
 
 
+@strawberry.input(name="UpdatePostInput")
+class UpdateInput:
+    dish_name: str | None = None
+    caption: str | None = None
+    images: list[PostImageInput] | None = None
+    restaurant_id: strawberry.ID | None = None
+    restaurant_name: str | None = None
+    address: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    price_range: PriceRange | None = None
+    feeling: str | None = None
+    recipe: RecipeInput | None = None
+
+
+@strawberry.type
+class DeletePayload:
+    success: bool
+
+
 def _session(context: RequestContext) -> Session:
     return cast(Session, context.scope.session)  # type: ignore[attr-defined]
 
@@ -123,6 +143,15 @@ def _verify(context: RequestContext) -> None:
     error = getattr(context, "auth_error", None)
     if error is not None:
         raise AuthorizationError(getattr(error, "code", "UNAUTHENTICATED"))
+
+
+def _excluded_user_ids(context: RequestContext) -> frozenset[int]:
+    """Resolve two-way blocked user IDs for the current viewer."""
+    if context.principal is None:
+        return frozenset()
+    state = _state(context)
+    factory = getattr(state, "block_filter_for", None) or block_filter_for
+    return cast(frozenset[int], factory(context).for_viewer(context.principal.user_id))
 
 
 def post_type(view: PostView) -> Post:
@@ -196,7 +225,17 @@ def _camel_case(segment: str | int) -> str:
     return parts[0] + "".join(part[:1].upper() + part[1:] for part in parts[1:] if part)
 
 
-def input_value(value: CreateInput) -> PostInput:
+def _parse_bigint_id(raw_id: strawberry.ID, field: str = "id") -> int:
+    try:
+        parsed = int(raw_id)
+    except ValueError:
+        raise invalid(field) from None
+    if not (1 <= parsed <= _MAX_BIGINT):
+        raise invalid(field)
+    return parsed
+
+
+def input_value(value: CreateInput | UpdateInput) -> PostInput:
     try:
         return PostInput.model_validate(strawberry.asdict(value))
     except InputValidationError as exc:
@@ -220,10 +259,28 @@ class ContentQuery:
         def execute() -> PostConnection:
             context = info.context
             _verify(context)
-            if mode != FeedMode.LATEST:
-                raise DomainError("INTEGRATION_UNAVAILABLE")
+            service = FeedQueryService(_session(context))
+            viewer = _viewer(context)
+            excluded = _excluded_user_ids(context)
+            page_request = request_page(page)
+            result = (
+                service.latest(page_request, viewer, excluded_user_ids=excluded)
+                if mode == FeedMode.LATEST
+                else service.trending(page_request, viewer, excluded_user_ids=excluded)
+            )
+            return connection(result)
+
+        return mapped(execute)
+
+    @strawberry.field
+    def my_posts(
+        self, info: Info[RequestContext, None], page: PageInput | None = None
+    ) -> PostConnection:
+        def execute() -> PostConnection:
+            context = info.context
+            _verify(context)
             return connection(
-                FeedQueryService(_session(context)).latest(request_page(page), _viewer(context))
+                FeedQueryService(_session(context)).my_posts(request_page(page), _viewer(context))
             )
 
         return mapped(execute)
@@ -233,12 +290,7 @@ class ContentQuery:
         def execute() -> Post | None:
             context = info.context
             _verify(context)
-            try:
-                post_id = int(id)
-            except ValueError:
-                raise invalid("id") from None
-            if not (1 <= post_id <= _MAX_BIGINT):
-                raise invalid("id")
+            post_id = _parse_bigint_id(id)
             return post_type(
                 FeedQueryService(_session(context)).get_post(post_id, _viewer(context))
             )
@@ -258,6 +310,40 @@ class ContentMutation:
                 _session(context), _write_policy(context), _clock(context)
             ).create_post(viewer, input_value(input))
             return post_type(FeedQueryService(_session(context)).get_post(saved.id, viewer))
+
+        return mapped(execute)
+
+    @strawberry.mutation
+    def update_post(
+        self, info: Info[RequestContext, None], id: strawberry.ID, input: UpdateInput
+    ) -> Post:
+        def execute() -> Post:
+            context = info.context
+            _verify(context)
+            post_id = _parse_bigint_id(id)
+            viewer = _viewer(context)
+            session = _session(context)
+            saved = PostLifecycleService(
+                session, _write_policy(context), _clock(context)
+            ).update_post(viewer, post_id, input_value(input))
+            view = PostProjection(session).read([saved.id], saved.user_id, own_hidden=True)[
+                saved.id
+            ]
+            return post_type(view)
+
+        return mapped(execute)
+
+    @strawberry.mutation
+    def delete_post(self, info: Info[RequestContext, None], id: strawberry.ID) -> DeletePayload:
+        def execute() -> DeletePayload:
+            context = info.context
+            _verify(context)
+            post_id = _parse_bigint_id(id)
+            return DeletePayload(
+                success=PostLifecycleService(
+                    _session(context), _write_policy(context), _clock(context)
+                ).delete_post(_viewer(context), post_id)
+            )
 
         return mapped(execute)
 

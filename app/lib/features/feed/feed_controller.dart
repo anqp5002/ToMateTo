@@ -23,6 +23,17 @@ final class FeedController extends ChangeNotifier {
     await loadMore(replace: true);
   }
 
+  Future<void> setMode(String nextMode) async {
+    if (nextMode != 'LATEST' && nextMode != 'TRENDING') return;
+    if (nextMode == mode &&
+        _pendingRefreshMode == null &&
+        !failed &&
+        posts.isNotEmpty) {
+      return;
+    }
+    await refresh(feedMode: nextMode);
+  }
+
   Future<void> loadMore({bool replace = false}) async {
     final refreshing = replace || _pendingRefreshMode != null;
     if (_disposed || busy || (!refreshing && !hasNext)) return;
