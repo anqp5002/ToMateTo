@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import 'core/navigation/app_router.dart';
 import 'core/navigation/navigation_context.dart';
+import 'core/session/login_device_id.dart';
 import 'core/session/session_store.dart';
 import 'core/theme/app_theme.dart';
 import 'core/transport/graphql_transport.dart';
@@ -63,7 +64,12 @@ final class _ToMateToAppState extends State<ToMateToApp> {
             onSessionRejected: (token) => _session.handleSessionRejected(token),
           )
         : null;
-    _session = SessionController(transport, store);
+    final loginDeviceId = LoginDeviceId(const FlutterSecureStorage());
+    _session = SessionController(
+      transport,
+      store,
+      readDeviceId: loginDeviceId.read,
+    );
     final content = transport == null
         ? null
         : GraphQLContentRepository(

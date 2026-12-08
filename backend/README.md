@@ -139,8 +139,14 @@ cùng phiên bản vì `register` trở thành bước gửi OTP:
   tới tệp SHA-256 hex từ kho dữ liệu tin cậy để kiểm thêm mật khẩu đã rò rỉ.
   Giá trị được băm từ bytes UTF-8 nguyên văn của mật khẩu. Quy trình này không
   gọi API bên ngoài.
-- Giới hạn backend áp dụng cửa sổ 5 phút cho đăng nhập (5 lượt theo email, 30
+- Giới hạn backend áp dụng cửa sổ 5 phút cho đăng nhập (5 lượt theo tài khoản, 30
   theo IP) và cửa sổ 1 giờ cho bắt đầu đăng ký (3 lượt theo email, 30 theo IP).
+- `LoginInput.deviceId` là mã ngẫu nhiên của trình duyệt hoặc bản cài app. Sau
+  5 lần sai trong 5 phút trên cùng cặp thiết bị và tài khoản, backend trả thời gian
+  chờ bắt đầu từ 60 giây. Mỗi đợt sai lặp lại trong vòng 15 phút có thể tăng
+  thời gian chờ tới 300 giây. Đăng nhập đúng xóa bộ đếm riêng của thiết bị.
+  Mã có thể bị xóa, nên các giới hạn tài khoản/IP tiếp tục áp dụng. Các bộ đếm
+  hiện chia sẻ trong một tiến trình API và được đặt lại khi tiến trình khởi động.
   Các bộ đếm nằm trong một tiến trình. Triển khai nhiều tiến trình cần kho đếm
   dùng chung hoặc giới hạn bổ sung ở tầng triển khai.
 

@@ -52,7 +52,7 @@ def test_tc_be_0306_otp_generation_and_leading_zero(identity_config: IdentityCon
     for _ in range(1000):
         code = otp.generate()
         assert len(code) == 6 and code.isascii() and code.isdigit()
-    with patch("tomateto.business.identity.otp_service.secrets.randbelow", return_value=7):
+    with patch("tomateto.services.identity.business.otp_service.secrets.randbelow", return_value=7):
         assert otp.generate() == "000007"
 
 

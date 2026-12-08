@@ -8,10 +8,11 @@ import '../../core/transport/graphql_transport.dart';
 import '../../core/transport/transport_response.dart';
 
 final class SessionController extends ChangeNotifier implements SessionStore {
-  SessionController(this._transport, this._store);
+  SessionController(this._transport, this._store, {this.readDeviceId});
 
   final GraphQLTransport? _transport;
   final AccountSessionStore _store;
+  final Future<String> Function()? readDeviceId;
   String? _userId;
   String? get userId => _userId;
   String? displayName;
@@ -86,6 +87,7 @@ final class SessionController extends ChangeNotifier implements SessionStore {
     final operation = name == null ? 'login' : 'register';
     final inputType = name == null ? 'LoginInput' : 'RegisterInput';
     return _run(() async {
+      final deviceId = name == null ? await readDeviceId?.call() : null;
       final response = await _send(
         'mutation Auth(\$input: $inputType!) { $operation(input: \$input) '
         '{ ${name == null ? _authFields : 'accepted registrationToken'} } }',
@@ -93,6 +95,7 @@ final class SessionController extends ChangeNotifier implements SessionStore {
           'input': {
             'email': email,
             'password': password,
+            'deviceId': ?deviceId,
             if (name != null) ...{
               'displayName': name,
               'username': username,

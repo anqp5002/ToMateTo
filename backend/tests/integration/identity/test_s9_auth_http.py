@@ -201,6 +201,30 @@ def test_login_throttles_unknown_and_known_accounts_without_disclosing_them(
         assert 0 < error["retryAfterSeconds"] <= 300
 
 
+def test_login_throttles_one_device_across_email_and_username(client: TestClient) -> None:
+    email = "device-limit@example.test"
+    password = "Aa" + secrets.token_urlsafe(16)
+    register_account(client, email, password)
+    username = registration_input(email, password)["username"]
+    device = secrets.token_urlsafe(24)
+    wrong = secrets.token_urlsafe(16)
+
+    for identifier in (email, username, email.upper(), username.upper(), email):
+        response = execute(
+            client, LOGIN, {"email": identifier, "password": wrong, "deviceId": device}
+        )
+        assert response["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
+
+    for device_id, is_same in ((device, True), (secrets.token_urlsafe(24), False), ("", False)):
+        response = execute(
+            client, LOGIN, {"email": username, "password": password, "deviceId": device_id}
+        )
+        error = response["errors"][0]["extensions"]
+        assert error["code"] == "RATE_LIMITED"
+        delay = error["retryAfterSeconds"]
+        assert (0 < delay <= 60) if is_same else (60 < delay <= 300)
+
+
 def test_registration_blocks_common_password_and_locks_otp_after_five_misses(
     client: TestClient, db_connection: Connection
 ) -> None:

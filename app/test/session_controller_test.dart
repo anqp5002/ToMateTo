@@ -128,12 +128,17 @@ void main() {
   test('login stores session and confirmed logout clears it', () async {
     final store = MemorySessionStore();
     final client = MockClient((request) async {
-      final query = (jsonDecode(request.body) as Map)['query'] as String;
+      final body = jsonDecode(request.body) as Map;
+      final query = body['query'] as String;
       if (query.contains('logout')) {
         expect(request.headers['Authorization'], 'Bearer sample');
         return http.Response('{"data":{"logout":{"success":true}}}', 200);
       }
       expect(request.headers['Authorization'], isNull);
+      expect(
+        (body['variables'] as Map)['input']['deviceId'],
+        'test-installation',
+      );
       return http.Response(
         '{"data":{"login":{"accessToken":"sample","expiresInSeconds":604800,'
         '"user":{"id":"1","displayName":"Minh"}}}}',
@@ -147,6 +152,7 @@ void main() {
         session: store,
       ),
       store,
+      readDeviceId: () async => 'test-installation',
     );
     addTearDown(controller.dispose);
     expect(
