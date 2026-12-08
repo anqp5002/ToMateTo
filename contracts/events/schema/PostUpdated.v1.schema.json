@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tomateto.local/contracts/events/PostUpdated.v1.schema.json",
+  "title": "PostUpdated v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "type",
+    "version",
+    "occurredAt",
+    "producer",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "const": "PostUpdated"
+    },
+    "version": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "producer": {
+      "const": "content"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "postId",
+        "authorId",
+        "dishName",
+        "caption",
+        "tags",
+        "restaurantId",
+        "firstImageUrl",
+        "isHidden",
+        "createdAt"
+      ],
+      "properties": {
+        "postId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dishName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "restaurantId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "firstImageUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isHidden": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}
