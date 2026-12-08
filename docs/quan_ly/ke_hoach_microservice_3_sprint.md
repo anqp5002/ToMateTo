@@ -40,7 +40,7 @@ Số liệu nền lấy từ code và tài liệu hiện có:
 |---|---|---|---|
 | **identity** | Hiếu | `users`, `password_resets`, `revoked_tokens`, `user_devices` | `register`, `login`, `logout`, `viewer`, `updateProfile`, `setProfileVisibility`, `registerDevice`, `unregisterDevice`; entity `PublicUser @key(id)` |
 | **content** | Đức | `posts`, `post_images`, `post_tags`, `tags`, `dishes`, `restaurants`, `media_assets`, `media_cleanup_jobs` | `feed`, `post`, `createPost`…; entity `Post @key(id)`; REST `/media/*` |
-| **social** | An | `likes`, `follows`, `collections`, `collection_items`, `reports`, `user_blocks` | `setLike`, `savePost`, `removeSavedPost`, collection, `setFollow`, `reportPost`, `profile`, `profilePosts`; **mở rộng** `Post` thêm `likeCount`, `viewerHasLiked`, `viewerHasSaved` |
+| **social** | An | `likes`, `follows`, `collections`, `collection_items`, `reports`, `user_blocks` | `setLike`, `savePost`, `removeSavedPost`, collection, `setFollow`, `reportPost`, `profile`, `profilePosts`; **mở rộng** `Post` thêm `likeCount`, `isLikedByViewer`, `isSavedByViewer` (đúng tên trong SDL gốc) |
 | **notification** | An | `notifications` | `notifications`, `markNotificationRead`, `markAllNotificationsRead` |
 | **discovery** | Duy | `chat_sessions`, `chat_messages`, `trending_runs`, `trending_post_snapshots`, `trending_dish_snapshots`, `trending_tag_snapshots`, mới thêm `search_documents` (read model) | `search`, `trending`, `assistantSessions`, `assistantHistory`, `askAssistant`, `retryAssistant` |
 
@@ -320,7 +320,7 @@ Lần tách thử dịch vụ Notification (core + notification + Redis + relay 
 2. **Thu hồi token và danh sách chặn cho service không đọc bảng `identity` hay `social`.**
    - Kiểm thu hồi token (`token_version`, `revoked_tokens`) chỉ làm ở một chỗ là `/internal/auth/verify`.
    - Danh sách chặn: notification nghe `UserBlocked` và giữ bản sao `blocks` để lọc actor bị chặn. Thêm `notification` vào cột "Ai nghe" của `UserBlocked` (I.4).
-3. **Federation:** ngoài `Post` và `PublicUser` có `@key`, các type dùng chung không có khoá (`PageInfo`, `PageInput`…) phải đánh `@shareable`, nếu không `rover supergraph compose` sẽ từ chối ghép.
+3. **Federation:** ngoài `Post` và `PublicUser` có `@key`, các **object type** dùng chung không có khoá (`PageInfo`…) phải đánh `@shareable`, nếu không `rover supergraph compose` sẽ từ chối ghép. Input type như `PageInput` không đánh được `@shareable` (Federation 2.7) và cũng không cần: input giống hệt nhau ở các subgraph được ghép tự động.
 4. **Giấy phép:** `rover` và Apollo Router cần biến `APOLLO_ELV2_LICENSE=accept` trong CI và compose.
 5. **Số operation FE:**
    - Mốc "18/18" chỉ đúng khi luồng đăng ký/đăng nhập S9 đã vào main.
