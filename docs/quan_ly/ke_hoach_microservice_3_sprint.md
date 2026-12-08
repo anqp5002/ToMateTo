@@ -310,6 +310,24 @@ QA chéo được giao vòng tròn (Duy kiểm Đức, Đức kiểm Hiếu, Hi�
 2. Dùng Apollo Router (đề xuất, nhẹ, ổn định) hay gateway tự viết bằng Python (dễ đọc hơn nhưng phải tự làm federation)?
 3. **Mức tối thiểu khi chấm:** Sprint A + B, cộng C4, C6, C8, C9. Identity, content, social vẫn là một container "core" đã tách schema. Có đủ yêu cầu môn học không?
 
+### V.3 Điều chỉnh rút ra từ lần tách thử Notification
+
+Lần tách thử dịch vụ Notification (core + notification + Redis + relay + Apollo Router, tổng khoảng 270 MiB RAM) cho thấy kế hoạch cần bổ sung 6 điểm:
+
+1. **Xác thực trong giai đoạn chuyển tiếp.**
+   - Trước khi có `x-principal` ký HMAC (B-Hiếu2), router chỉ chuyển tiếp `Authorization`, mỗi subgraph tự gọi `/internal/auth/verify`.
+   - Khi B-Hiếu2 xong thì subgraph chỉ tin `x-principal`.
+2. **Thu hồi token và danh sách chặn cho service không đọc bảng `identity` hay `social`.**
+   - Kiểm thu hồi token (`token_version`, `revoked_tokens`) chỉ làm ở một chỗ là `/internal/auth/verify`.
+   - Danh sách chặn: notification nghe `UserBlocked` và giữ bản sao `blocks` để lọc actor bị chặn. Thêm `notification` vào cột "Ai nghe" của `UserBlocked` (I.4).
+3. **Federation:** ngoài `Post` và `PublicUser` có `@key`, các type dùng chung không có khoá (`PageInfo`, `PageInput`…) phải đánh `@shareable`, nếu không `rover supergraph compose` sẽ từ chối ghép.
+4. **Giấy phép:** `rover` và Apollo Router cần biến `APOLLO_ELV2_LICENSE=accept` trong CI và compose.
+5. **Số operation FE:**
+   - Mốc "18/18" chỉ đúng khi luồng đăng ký/đăng nhập S9 đã vào main.
+   - Test hợp đồng (A-Duy4, B-Duy2) phải đếm từ `app/lib` mỗi lần chạy, không ghi cứng 18.
+   - Màn MH-14 phải có operation `notifications` thì mới chứng minh được FE gọi sang subgraph notification.
+6. **SDL gốc đổi khi thêm `@key`:** các test so SDL của nhóm khác (ví dụ test root schema của discovery) cần chủ file cập nhật ở A-Duy4. `common_types.py` là file dùng chung: chỉ Duy sửa trong `service_kit`.
+
 ---
 
 ## Phụ lục A. Chữ ký `service_kit`
