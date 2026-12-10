@@ -28,6 +28,10 @@ class ProfileMedia(Protocol):
     def consume(self, upload_id: str, owner_id: int, purpose: MediaPurpose) -> ConsumedMedia: ...
 
 
+class ProfileMediaPurposeError(ValidationError):
+    """Content rejected the upload because its purpose does not match."""
+
+
 @dataclass(frozen=True)
 class ProfilePatch:
     display_name: str | None = None

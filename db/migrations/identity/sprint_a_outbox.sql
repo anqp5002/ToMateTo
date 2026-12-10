@@ -1,7 +1,5 @@
--- Sprint A local Identity adapter. The common service_kit migration replaces this.
-CREATE SCHEMA IF NOT EXISTS identity;
-
-CREATE TABLE IF NOT EXISTS identity.outbox (
+-- Standalone developer database only. For a shared database use the Sprint A Alembic revision.
+CREATE TABLE IF NOT EXISTS public.outbox (
     id UUID PRIMARY KEY,
     type TEXT NOT NULL,
     version INTEGER NOT NULL,

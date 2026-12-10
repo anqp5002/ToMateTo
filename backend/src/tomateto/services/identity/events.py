@@ -17,7 +17,7 @@ outbox = Table(
     Column("occurred_at", DateTime(timezone=True), nullable=False),
     Column("producer", Text, nullable=False),
     Column("data", JSONB, nullable=False),
-    schema="identity",
+    schema="public",
 )
 
 PublishIdentityEvent = Callable[[Session, str, dict[str, object]], None]

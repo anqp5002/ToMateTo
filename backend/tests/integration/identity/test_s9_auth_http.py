@@ -34,7 +34,7 @@ USERNAME_AVAILABLE = "query($input: String!) { registrationUsernameAvailable(use
 def execute(
     client: TestClient,
     query: str,
-    input: dict[str, str] | str | None = None,
+    input: dict[str, str] | list[str] | str | None = None,
     token: str | None = None,
 ) -> dict[str, Any]:
     response = client.post(

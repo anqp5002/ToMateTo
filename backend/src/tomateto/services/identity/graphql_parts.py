@@ -8,7 +8,11 @@ from tomateto._stubs.errors import DomainError
 from tomateto.presentation.graphql.context import RequestContext, require_principal
 from tomateto.presentation.graphql.social.post_types import Profile
 from tomateto.services.identity.auth import AuthMutation, AuthQuery, graphql_error
-from tomateto.services.identity.business.profile_service import ProfilePatch, ProfileService
+from tomateto.services.identity.business.profile_service import (
+    ProfileMediaPurposeError,
+    ProfilePatch,
+    ProfileService,
+)
 from tomateto.services.identity.recovery import RecoveryMutation
 
 
@@ -54,6 +58,8 @@ class ProfileMutation:
                     cover_upload_id=input.cover_upload_id,
                 ),
             )
+        except ProfileMediaPurposeError as error:
+            raise graphql_error(error, "IMAGE_PURPOSE") from None
         except DomainError as error:
             raise graphql_error(error) from None
         return Profile(
