@@ -31,6 +31,7 @@ dev = [
   "mypy==1.14.1",
   "pytest==8.3.4",
   "import-linter==2.3",
+  "jsonschema==4.23.0",
   "httpx==0.28.1",
 ]
 
