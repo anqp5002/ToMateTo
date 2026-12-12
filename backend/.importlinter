@@ -1,0 +1,16 @@
+[importlinter]
+root_package = tomateto
+
+[importlinter:contract:service-boundaries]
+name = Service packages are independent
+type = independence
+modules =
+    tomateto.services.*
+
+[importlinter:contract:shared-platform]
+name = Service kit does not depend on service implementations
+type = forbidden
+source_modules =
+    tomateto.service_kit
+forbidden_modules =
+    tomateto.services
