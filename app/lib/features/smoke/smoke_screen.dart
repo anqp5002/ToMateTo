@@ -6,9 +6,10 @@ import '../../shared/widgets/async_feedback.dart';
 import 'smoke_controller.dart';
 
 final class SmokeScreen extends StatelessWidget {
-  const SmokeScreen({required this.controller, super.key});
+  const SmokeScreen({required this.controller, this.onSearch, super.key});
 
   final SmokeController controller;
+  final VoidCallback? onSearch;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -22,7 +23,17 @@ final class SmokeScreen extends StatelessWidget {
         _ => null,
       };
       return Scaffold(
-        appBar: AppBar(title: const Text('ToMateTo')),
+        appBar: AppBar(
+          title: const Text('ToMateTo'),
+          actions: [
+            if (onSearch != null)
+              IconButton(
+                onPressed: onSearch,
+                icon: const Icon(Icons.search),
+                tooltip: 'Tìm kiếm',
+              ),
+          ],
+        ),
         body: Padding(
           padding: const EdgeInsets.all(AppTokens.space16),
           child: Column(
