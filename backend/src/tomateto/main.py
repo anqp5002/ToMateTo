@@ -26,8 +26,8 @@ from tomateto.integration.media_storage import LocalMediaStorage
 from tomateto.presentation.errors import ErrorMapper
 from tomateto.presentation.graphql.schema import schema
 from tomateto.presentation.rest.media import router as media_router
-from tomateto.shared.clock import Clock
-from tomateto.shared.exceptions import DomainError
+from tomateto.service_kit.content_clock import Clock
+from tomateto.service_kit.exceptions import DomainError
 
 
 @asynccontextmanager

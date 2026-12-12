@@ -7,11 +7,11 @@ from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
 from tests.support.query_counter import count_queries
-from tomateto._stubs.pagination import PageRequest
 from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummaryBuilder
 from tomateto.business.social.profile_query_service import ProfileQueryService
 from tomateto.domain.value.principal import Principal
+from tomateto.service_kit.legacy_pagination import PageRequest
 
 
 def _asset(connection: Connection, *, owner_id: int, suffix: str) -> str:

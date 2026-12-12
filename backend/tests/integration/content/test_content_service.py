@@ -13,9 +13,9 @@ from tomateto.business.content.post_service import PostLifecycleService
 from tomateto.dataaccess.content.post_repo import PostRepository
 from tomateto.dataaccess.schema import posts, user_blocks
 from tomateto.domain.content.paging import PageRequest as RepositoryPageRequest
-from tomateto.shared.exceptions import ValidationError
-from tomateto.shared.identity import Principal
-from tomateto.shared.pagination import PageRequest
+from tomateto.service_kit.exceptions import ValidationError
+from tomateto.service_kit.identity import Principal
+from tomateto.service_kit.pagination import PageRequest
 
 
 class FrozenClock:

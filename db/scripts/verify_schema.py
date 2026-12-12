@@ -4,15 +4,26 @@ import argparse
 import json
 
 from sqlalchemy import Engine, func, inspect, select, text
-from tomateto.dataaccess.schema import metadata, post_images, posts, restaurants
 
 from db.connection import make_engine
 from db.seeds.seed_test_data import distance_m
+from tomateto.dataaccess.schema import metadata, post_images, posts, restaurants
+
+SPRINT_A_TABLES = frozenset(
+    {
+        "outbox",
+        "processed_events",
+        "search_documents",
+        "search_profiles",
+        "search_blocks",
+        "search_post_likes",
+    }
+)
 
 
 def verify_schema(engine: Engine, *, with_seed: bool = False) -> dict[str, object]:
     inspector = inspect(engine)
-    actual = set(inspector.get_table_names(schema="public")) - {"alembic_version"}
+    actual = set(inspector.get_table_names(schema="public")) - {"alembic_version"} - SPRINT_A_TABLES
     if actual != set(metadata.tables):
         raise AssertionError("Catalog does not contain exactly the expected 25 application tables")
     columns = sum(len(inspector.get_columns(name)) for name in actual)
@@ -24,10 +35,11 @@ def verify_schema(engine: Engine, *, with_seed: bool = False) -> dict[str, objec
                 text("""
             SELECT (SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
                     JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public'
-                    AND t.relname <> 'alembic_version') AS constraints,
+                    AND t.relname::text = ANY(CAST(:tables AS text[]))) AS constraints,
                    (SELECT count(*) FROM pg_indexes WHERE schemaname='public'
-                    AND tablename <> 'alembic_version') AS indexes
-        """)
+                    AND tablename::text = ANY(CAST(:tables AS text[]))) AS indexes
+        """),
+                {"tables": sorted(actual)},
             )
             .mappings()
             .one()

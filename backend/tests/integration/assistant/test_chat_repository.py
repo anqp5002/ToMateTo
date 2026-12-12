@@ -6,12 +6,12 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 from tests.support.factories import insert_user
 
-from tomateto._stubs.clock import FixedClock
-from tomateto.dataaccess.assistant.chat_repository import (
+from tomateto.service_kit.clock import FixedClock
+from tomateto.services.discovery.dataaccess.assistant.chat_repository import (
     AssistantConversationRepository,
     ReplyResult,
 )
-from tomateto.domain.assistant.chat import ChatMessage
+from tomateto.services.discovery.domain.assistant.chat import ChatMessage
 
 
 def test_owner_and_versioned_reply(db_session: Session) -> None:
@@ -45,8 +45,8 @@ def test_owner_and_versioned_reply(db_session: Session) -> None:
 def test_history_and_delete_stay_with_owner(db_session: Session) -> None:
     import pytest
 
-    from tomateto._stubs.errors import ValidationError
-    from tomateto._stubs.pagination import PageRequest
+    from tomateto.service_kit.domain_errors import ValidationError
+    from tomateto.service_kit.legacy_pagination import PageRequest
 
     owner = insert_user(db_session.connection())
     other = insert_user(db_session.connection())

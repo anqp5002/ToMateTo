@@ -9,8 +9,6 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 from strawberry.types import Info
 
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import AuthorizationError
 from tomateto.bootstrap.identity_scope import build_identity_service
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.identity.session_token_service import SessionTokenService
@@ -22,6 +20,8 @@ from tomateto.presentation.graphql.context import (
     SessionVerifier,
     require_principal,
 )
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.domain_errors import AuthorizationError
 
 
 @dataclass

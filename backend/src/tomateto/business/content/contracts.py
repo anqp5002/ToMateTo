@@ -6,8 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from tomateto.shared.exceptions import AuthorizationError, FieldError, ValidationError
-from tomateto.shared.identity import Principal
+from tomateto.service_kit.exceptions import AuthorizationError, FieldError, ValidationError
+from tomateto.service_kit.identity import Principal
 
 Price = Literal["UNDER_50K", "FROM_50K_TO_100K", "FROM_100K_TO_200K", "ABOVE_200K"]
 

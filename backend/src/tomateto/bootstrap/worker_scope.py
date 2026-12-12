@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from tomateto.worker._job_stubs import (
+from tomateto.worker._job_defaults import (
     DiscoveryService,
     IdentityService,
     PasswordRecoveryService,

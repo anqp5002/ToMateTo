@@ -5,9 +5,9 @@ import logging
 import os
 import time
 
-from tomateto._stubs.db import make_engine, session_factory
 from tomateto.bootstrap.worker_scope import WorkerScope
-from tomateto.shared.job_lock import JobLock
+from tomateto.service_kit.db import make_engine, session_factory
+from tomateto.service_kit.job_lock import JobLock
 from tomateto.worker.background_job_runner import BackgroundJobRunner
 
 

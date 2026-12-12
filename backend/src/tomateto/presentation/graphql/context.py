@@ -5,10 +5,10 @@ from typing import Protocol
 from starlette.requests import Request
 from strawberry.fastapi import BaseContext
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.errors import AuthorizationError
-from tomateto.business.identity.session_token_service import unauthenticated
 from tomateto.domain.value.principal import Principal
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.domain_errors import AuthorizationError, DomainError
+from tomateto.service_kit.principal import unauthenticated
 
 
 class SessionVerifier(Protocol):
@@ -26,7 +26,7 @@ class RequestContext(BaseContext):
         principal: Principal | None,
         scope: RequestScope,
         clock: Clock,
-        auth_error: AuthorizationError | None = None,
+        auth_error: DomainError | None = None,
     ) -> None:
         super().__init__()
         self.principal = principal
@@ -34,6 +34,7 @@ class RequestContext(BaseContext):
         self.clock = clock
         # 5.2-A §2.3: an invalid token is reported as GraphQL errors in HTTP 200.
         self.auth_error = auth_error
+        self.principal_header: str | None = None
 
 
 class ContextFactory:

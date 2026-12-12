@@ -9,7 +9,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
 from tomateto.bootstrap.worker_scope import WorkerScope
-from tomateto.shared.job_lock import JobLock
+from tomateto.service_kit.job_lock import JobLock
 from tomateto.worker.background_job_runner import BackgroundJobRunner, JobStatus
 
 

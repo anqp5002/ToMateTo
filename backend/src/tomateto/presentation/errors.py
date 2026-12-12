@@ -4,7 +4,7 @@ from typing import Any
 
 from graphql import GraphQLError
 
-from tomateto.shared.exceptions import DomainError, SystemError
+from tomateto.service_kit.exceptions import DomainError, SystemError
 
 
 class ErrorMapper:
@@ -41,6 +41,8 @@ class ErrorMapper:
     @staticmethod
     def _extensions(error: DomainError) -> dict[str, Any]:
         result: dict[str, Any] = {"code": error.code}
+        if error.detail_code is not None:
+            result["detailCode"] = error.detail_code
         if error.field_errors:
             result["fieldErrors"] = [field.as_dict() for field in error.field_errors]
         if error.retry_after_seconds is not None:

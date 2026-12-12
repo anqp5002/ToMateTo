@@ -9,7 +9,17 @@ cách an toàn nhất rồi làm tiếp, không chờ. Mốc ghép (ngày 5, ng�
 
 ## Đang mở
 
-- (chưa có)
+- [08/12/2026] [Duy] Bảng kiểu trong `subgraphs.md` còn `viewerHasLiked` và
+  `viewerHasSaved` → giữ `isLikedByViewer` và `isSavedByViewer` theo mục Đã chốt 9
+  → An cập nhật bảng khi ghép.
+- [08/12/2026] [Duy] Wire format của `x-principal` → service-kit dùng
+  `base64url(JSON).hex(HMAC-SHA256)`, ký phần Base64URL → An và Hiếu dùng chung
+  hàm ký/xác minh và `INTERNAL_PRINCIPAL_KEY` khi ghép.
+- [08/12/2026] [Duy] Relay cần thứ tự đọc outbox → kit có cột `sequence` tăng dần
+  và xuất phong bì v1 qua `Event.to_payload()` → An đối chiếu truy vấn relay khi ghép.
+- [08/12/2026] [Duy] Event bài v1 đủ dựng bản chiếu tìm bài, chưa có danh mục
+  món/quán đầy đủ, dữ liệu lịch sử và tín hiệu lưu bài → Sprint A đọc phần thiếu từ
+  bảng chung → Content, Social, DB và Discovery chốt nguồn trước khi tách schema.
 
 ## Đã chốt (08/12/2026)
 

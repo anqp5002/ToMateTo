@@ -5,10 +5,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
-from tomateto._stubs.errors import NotFoundError
-from tomateto._stubs.pagination import PageRequest
 from tomateto.business.social.profile_query_service import ProfileQueryService
 from tomateto.domain.value.principal import Principal
+from tomateto.service_kit.domain_errors import NotFoundError
+from tomateto.service_kit.legacy_pagination import PageRequest
 
 
 def test_tc_be_1401_profile_allowlist(db_session: Session) -> None:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import strawberry
 from strawberry.types import Info
 
-from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
 from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.social.social_interaction_service import SocialInteractionService
@@ -19,6 +18,7 @@ from tomateto.presentation.graphql.social.social_types import (
     parse_int_id,
     session_from_context,
 )
+from tomateto.service_kit.transaction import TransactionManager
 
 
 def build_interaction_service(context: RequestContext) -> SocialInteractionService:

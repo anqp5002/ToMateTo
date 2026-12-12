@@ -13,8 +13,8 @@ from tomateto.business.content.contracts import invalid
 from tomateto.business.content.media_service import MediaService
 from tomateto.dataaccess.schema import media_assets
 from tomateto.integration.media_storage import MAX_UPLOAD_BYTES
-from tomateto.shared.exceptions import DomainError
-from tomateto.shared.identity import Principal
+from tomateto.service_kit.exceptions import DomainError
+from tomateto.service_kit.identity import Principal
 
 router = APIRouter()
 

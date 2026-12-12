@@ -7,18 +7,18 @@ from sqlalchemy.orm import Session
 from tests.support.factories import insert_block, insert_post, insert_user
 from tests.support.query_counter import count_queries
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.pagination import PageRequest
 from tomateto.bootstrap.search_post_cards import (
     ProjectionSearchPostCards,
     build_search_post_cards,
 )
-from tomateto.business.discovery.search_service import DiscoverySearchService
-from tomateto.business.discovery.search_view import SearchViewService
-from tomateto.dataaccess.discovery.search_details import SearchDetailsRepository
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
 from tomateto.domain.value.principal import Principal
 from tomateto.presentation.graphql.context import RequestContext
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.services.discovery.business.discovery.search_service import DiscoverySearchService
+from tomateto.services.discovery.business.discovery.search_view import SearchViewService
+from tomateto.services.discovery.dataaccess.discovery.search_details import SearchDetailsRepository
+from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository
 
 
 def _insert_asset(connection: Connection, *, owner_id: int, suffix: str = "") -> str:

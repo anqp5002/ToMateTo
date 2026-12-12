@@ -2,7 +2,7 @@
 
 import bcrypt
 
-from tomateto._stubs.errors import FieldError, ValidationError
+from tomateto.service_kit.domain_errors import FieldError, ValidationError
 
 
 class PasswordPolicy:

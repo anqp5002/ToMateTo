@@ -7,9 +7,15 @@ from sqlalchemy.orm import Session
 from tomateto.business.content.contracts import invalid, validate_bigint
 from tomateto.dataaccess.content.post_projection import PostProjection, PostView
 from tomateto.dataaccess.content.post_repo import PostRepository
-from tomateto.shared.exceptions import DomainError
-from tomateto.shared.identity import Principal
-from tomateto.shared.pagination import CursorCodec, Edge, LatestCursor, PageRequest, RepositoryPage
+from tomateto.service_kit.exceptions import DomainError
+from tomateto.service_kit.identity import Principal
+from tomateto.service_kit.pagination import (
+    CursorCodec,
+    Edge,
+    LatestCursor,
+    PageRequest,
+    RepositoryPage,
+)
 
 
 class FeedQueryService:

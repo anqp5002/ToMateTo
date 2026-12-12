@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from tomateto.business.content.contracts import invalid
-from tomateto.shared.exceptions import DomainError
+from tomateto.service_kit.exceptions import DomainError
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 

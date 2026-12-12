@@ -11,19 +11,19 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 from tests.support.factories import insert_dish, insert_post, insert_user
 
-from tomateto._stubs.clock import FixedClock
 from tomateto.bootstrap.identity_scope import build_identity_service
-from tomateto.business.discovery.search_service import DiscoverySearchService
-from tomateto.business.discovery.search_view import SearchViewService
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.contract.search import Post, User
-from tomateto.dataaccess.discovery.search_details import SearchDetailsRepository
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
 from tomateto.dataaccess.social.block_repository import BlockRepository
 from tomateto.domain.value.principal import Principal
 from tomateto.presentation.graphql.context import RequestContext, SessionVerifier
-from tomateto.presentation.graphql.discovery.schema import schema
-from tomateto.presentation.graphql.discovery.search import SearchDependencies
+from tomateto.presentation.graphql.schema import schema
+from tomateto.service_kit.clock import FixedClock
+from tomateto.services.discovery.business.discovery.search_service import DiscoverySearchService
+from tomateto.services.discovery.business.discovery.search_view import SearchViewService
+from tomateto.services.discovery.dataaccess.discovery.search_details import SearchDetailsRepository
+from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository
+from tomateto.services.discovery.graphql.discovery.search import SearchDependencies
 
 
 @dataclass

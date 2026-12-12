@@ -9,16 +9,16 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 from tests.support.factories import insert_post, insert_user
 
-from tomateto._stubs.clock import FixedClock
 from tomateto.bootstrap.identity_scope import build_identity_service
-from tomateto.business.assistant.assistant_service import AssistantService
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
 from tomateto.domain.value.principal import Principal
-from tomateto.integration.ai_adapter import AiAdapterFake, AiCompletion
-from tomateto.presentation.graphql.assistant.schema import AssistantMutation, AssistantQuery
 from tomateto.presentation.graphql.context import RequestContext, SessionVerifier
+from tomateto.service_kit.clock import FixedClock
+from tomateto.services.discovery.business.assistant.assistant_service import AssistantService
+from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository
+from tomateto.services.discovery.graphql.assistant.schema import AssistantMutation, AssistantQuery
+from tomateto.services.discovery.integration.ai_adapter import AiAdapterFake, AiCompletion
 
 
 @dataclass

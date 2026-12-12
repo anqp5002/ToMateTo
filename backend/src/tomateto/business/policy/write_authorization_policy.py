@@ -10,10 +10,10 @@ thể quên kiểm (dòng 404).
 
 from __future__ import annotations
 
-from tomateto._stubs.errors import UNAUTHENTICATED, AuthorizationError
-from tomateto._stubs.principal import Principal
 from tomateto.domain.enum.write_action import WriteAction
 from tomateto.domain.value.resource_ref import ResourceRef
+from tomateto.service_kit.domain_errors import UNAUTHENTICATED, AuthorizationError
+from tomateto.service_kit.identity_types import Principal
 
 #: Hành động chỉ cần có principal, không so chủ tài nguyên.
 _PRINCIPAL_ONLY: frozenset[WriteAction] = frozenset(

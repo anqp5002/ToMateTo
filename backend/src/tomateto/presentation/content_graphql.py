@@ -36,16 +36,16 @@ from tomateto.presentation.graphql.common_types import (
     Restaurant,
 )
 from tomateto.presentation.graphql.context import RequestContext
-from tomateto.presentation.graphql.errors import ErrorMapper
-from tomateto.shared.clock import Clock
-from tomateto.shared.exceptions import (
+from tomateto.service_kit.content_clock import Clock
+from tomateto.service_kit.errors import ErrorMapper
+from tomateto.service_kit.exceptions import (
     AuthorizationError,
     DomainError,
     FieldError,
     ValidationError,
 )
-from tomateto.shared.identity import Principal
-from tomateto.shared.pagination import PageRequest, RepositoryPage
+from tomateto.service_kit.identity import Principal
+from tomateto.service_kit.pagination import PageRequest, RepositoryPage
 
 T = TypeVar("T")
 

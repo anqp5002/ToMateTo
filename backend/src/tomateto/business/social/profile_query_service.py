@@ -4,8 +4,6 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.errors import NotFoundError
-from tomateto._stubs.pagination import PageRequest
 from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummary, PostSummaryBuilder
 from tomateto.business.social.block_filter import BlockFilter
@@ -13,6 +11,8 @@ from tomateto.dataaccess.social.block_repository import BlockRepository
 from tomateto.dataaccess.social.follow_repository import FollowRepository
 from tomateto.domain.identity.user import User
 from tomateto.domain.value.principal import Principal
+from tomateto.service_kit.domain_errors import NotFoundError
+from tomateto.service_kit.legacy_pagination import PageRequest
 
 
 @dataclass(frozen=True, slots=True)

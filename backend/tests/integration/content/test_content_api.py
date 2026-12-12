@@ -13,12 +13,12 @@ from PIL import Image
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.errors import AuthorizationError as IdentityAuthorizationError
 from tomateto.dataaccess.content.media_upload_repo import MediaUploadRepository
 from tomateto.dataaccess.schema import media_assets, posts, user_blocks, users
 from tomateto.domain.value.principal import Principal
 from tomateto.integration.media_storage import LocalMediaStorage
 from tomateto.main import app
+from tomateto.service_kit.domain_errors import AuthorizationError as IdentityAuthorizationError
 
 
 class Verifier:

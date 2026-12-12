@@ -4,8 +4,8 @@ from threading import Event
 
 import pytest
 
-from tomateto._stubs.errors import IntegrationError
-from tomateto.integration.ai_adapter import AiAdapter, PromptContext
+from tomateto.service_kit.domain_errors import IntegrationError
+from tomateto.services.discovery.integration.ai_adapter import AiAdapter, PromptContext
 
 
 def test_unconfigured_ai_fails_closed() -> None:
@@ -28,7 +28,9 @@ def test_wall_clock_timeout_bounds_slow_provider(monkeypatch: pytest.MonkeyPatch
             time.sleep(0.3)
             raise RuntimeError("internal provider secret")
 
-    monkeypatch.setattr("tomateto.integration.ai_adapter.httpx.Client", SlowClient)
+    monkeypatch.setattr(
+        "tomateto.services.discovery.integration.ai_adapter.httpx.Client", SlowClient
+    )
     started = time.monotonic()
     with pytest.raises(IntegrationError) as error:
         AiAdapter("https://example.invalid", "fixture", 0.05).complete(PromptContext("gợi ý", ()))
@@ -74,7 +76,9 @@ def test_circuit_breaker_open_half_open_and_recovery(monkeypatch: pytest.MonkeyP
     ProviderStub.failures = 6
     ProviderStub.block = False
     now = [0.0]
-    monkeypatch.setattr("tomateto.integration.ai_adapter.httpx.Client", ProviderStub)
+    monkeypatch.setattr(
+        "tomateto.services.discovery.integration.ai_adapter.httpx.Client", ProviderStub
+    )
     adapter = AiAdapter(
         "https://example.invalid", "fixture", circuit_breaker_enabled=True, monotonic=lambda: now[0]
     )
@@ -106,7 +110,9 @@ def test_circuit_breaker_allows_one_half_open_probe(monkeypatch: pytest.MonkeyPa
     ProviderStub.started.clear()
     ProviderStub.release.clear()
     now = [0.0]
-    monkeypatch.setattr("tomateto.integration.ai_adapter.httpx.Client", ProviderStub)
+    monkeypatch.setattr(
+        "tomateto.services.discovery.integration.ai_adapter.httpx.Client", ProviderStub
+    )
     adapter = AiAdapter(
         "https://example.invalid",
         "fixture",
@@ -137,7 +143,9 @@ def test_breaker_is_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None
     ProviderStub.calls = 0
     ProviderStub.failures = 6
     ProviderStub.block = False
-    monkeypatch.setattr("tomateto.integration.ai_adapter.httpx.Client", ProviderStub)
+    monkeypatch.setattr(
+        "tomateto.services.discovery.integration.ai_adapter.httpx.Client", ProviderStub
+    )
     adapter = AiAdapter("https://example.invalid", "fixture")
     for _ in range(6):
         with pytest.raises(IntegrationError):

@@ -18,8 +18,8 @@ from tomateto.dataaccess.content.post_repo import PostRepository
 from tomateto.dataaccess.content.restaurant_repo import RestaurantRepository
 from tomateto.domain.content.normalization import normalize_name
 from tomateto.domain.content.records import PostImageRecord, PostRecord
-from tomateto.shared.identity import Principal
-from tomateto.shared.transaction import TransactionManager
+from tomateto.service_kit.content_transaction import TransactionManager
+from tomateto.service_kit.identity import Principal
 
 
 def validate_input(value: PostInput, *, creating: bool) -> None:

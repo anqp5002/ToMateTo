@@ -11,14 +11,17 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 from tests.support.factories import insert_post, insert_user
 
-from tomateto._stubs.clock import FixedClock
 from tomateto.bootstrap.identity_scope import build_identity_service
-from tomateto.business.discovery.trending_service import TrendingService
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.dataaccess.social.block_repository import BlockRepository
 from tomateto.domain.value.principal import Principal
 from tomateto.presentation.graphql.context import RequestContext, SessionVerifier
-from tomateto.presentation.graphql.discovery.trending import TrendingDependencies, TrendingQuery
+from tomateto.service_kit.clock import FixedClock
+from tomateto.services.discovery.business.discovery.trending_service import TrendingService
+from tomateto.services.discovery.graphql.discovery.trending import (
+    TrendingDependencies,
+    TrendingQuery,
+)
 
 
 @dataclass

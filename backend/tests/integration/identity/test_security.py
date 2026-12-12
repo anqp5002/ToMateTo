@@ -8,14 +8,14 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import AuthorizationError, ValidationError
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.identity.otp_service import OtpService
 from tomateto.business.identity.password_policy import PasswordPolicy
 from tomateto.business.identity.session_token_service import SessionTokenService
 from tomateto.domain.identity.user import User
 from tomateto.main import app
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.domain_errors import AuthorizationError, ValidationError
 
 
 def account() -> User:

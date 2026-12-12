@@ -4,15 +4,15 @@ from decimal import Decimal
 
 import pytest
 
-from tomateto._stubs.errors import ValidationError
-from tomateto.dataaccess.discovery.ranked_cursor import (
+from tomateto.domain.base import Base
+from tomateto.service_kit.domain_errors import ValidationError
+from tomateto.services.discovery.dataaccess.discovery.ranked_cursor import (
     RankedCursorCodec,
     SearchCursor,
     TrendingCursor,
 )
-from tomateto.domain.assistant.chat import ChatSession
-from tomateto.domain.base import Base
-from tomateto.domain.discovery.trending import TrendingPostSnapshot
+from tomateto.services.discovery.domain.assistant.chat import ChatSession
+from tomateto.services.discovery.domain.discovery.trending import TrendingPostSnapshot
 
 
 def test_parent_tables_are_resolved_in_shared_metadata() -> None:
@@ -41,8 +41,8 @@ def test_ranked_cursor_checks_kind_scope_and_run() -> None:
 def test_nearby_rejects_invalid_coordinates_without_querying() -> None:
     import pytest
 
-    from tomateto._stubs.errors import ValidationError
-    from tomateto.dataaccess.discovery.search_repository import nearby_parameters
+    from tomateto.service_kit.domain_errors import ValidationError
+    from tomateto.services.discovery.dataaccess.discovery.search_repository import nearby_parameters
 
     with pytest.raises(ValidationError) as error:
         nearby_parameters(91.0, 106.0, 5000)

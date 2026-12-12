@@ -5,16 +5,16 @@ from typing import cast
 
 from graphql import GraphQLError
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.errors import AuthorizationError as StubAuthorizationError
-from tomateto._stubs.errors import FieldError as StubFieldError
-from tomateto._stubs.errors import ValidationError as StubValidationError
 from tomateto.domain.value.principal import Principal as DomainPrincipal
 from tomateto.presentation.graphql.context import RequestContext, RequestScope
-from tomateto.presentation.graphql.errors import ErrorMapper
 from tomateto.presentation.graphql.schema import MUTATION_PARTS, QUERY_PARTS, schema
-from tomateto.shared.exceptions import FieldError as SharedFieldError
-from tomateto.shared.exceptions import ValidationError as SharedValidationError
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.domain_errors import AuthorizationError as StubAuthorizationError
+from tomateto.service_kit.domain_errors import FieldError as StubFieldError
+from tomateto.service_kit.domain_errors import ValidationError as StubValidationError
+from tomateto.service_kit.errors import ErrorMapper
+from tomateto.service_kit.exceptions import FieldError as SharedFieldError
+from tomateto.service_kit.exceptions import ValidationError as SharedValidationError
 
 
 class _Verifier:

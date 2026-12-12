@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.testclient import TestClient
 from tests.support.factories import insert_dish, insert_user
 
-from tomateto._stubs.clock import Clock
 from tomateto.bootstrap.graphql_runtime import GraphQLScope
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.identity.session_token_service import SessionTokenService
@@ -16,6 +15,7 @@ from tomateto.dataaccess.identity.account_repository import AccountRepository
 from tomateto.dataaccess.social.block_repository import BlockRepository
 from tomateto.main import app
 from tomateto.presentation.graphql.context import RequestContext
+from tomateto.service_kit.clock import Clock
 
 
 def test_graphql_http_search_trending_and_assistant_auth(

@@ -15,11 +15,11 @@ from typing import cast
 
 from sqlalchemy.orm import Session
 
-from tomateto.business.discovery.search_view import SearchPostCards
 from tomateto.dataaccess.content.post_projection import PostProjection
 from tomateto.presentation.content_graphql import post_type
 from tomateto.presentation.graphql.common_types import Post
 from tomateto.presentation.graphql.context import RequestContext
+from tomateto.services.discovery.business.discovery.search_view import SearchPostCards
 
 
 class ProjectionSearchPostCards:
