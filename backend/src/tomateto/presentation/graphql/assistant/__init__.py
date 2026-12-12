@@ -1,1 +1,0 @@
-"""Assistant GraphQL operations."""

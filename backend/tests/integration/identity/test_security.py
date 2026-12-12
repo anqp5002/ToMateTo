@@ -8,14 +8,14 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import AuthorizationError, ValidationError
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.business.identity.otp_service import OtpService
-from tomateto.business.identity.password_policy import PasswordPolicy
-from tomateto.business.identity.session_token_service import SessionTokenService
-from tomateto.domain.identity.user import User
 from tomateto.main import app
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.errors import AuthorizationError, ValidationError
+from tomateto.services.identity.business.config import IdentityConfig
+from tomateto.services.identity.business.otp_service import OtpService
+from tomateto.services.identity.business.password_policy import PasswordPolicy
+from tomateto.services.identity.business.session_token_service import SessionTokenService
+from tomateto.services.identity.domain.user import User
 
 
 def account() -> User:
@@ -52,7 +52,7 @@ def test_tc_be_0306_otp_generation_and_leading_zero(identity_config: IdentityCon
     for _ in range(1000):
         code = otp.generate()
         assert len(code) == 6 and code.isascii() and code.isdigit()
-    with patch("tomateto.business.identity.otp_service.secrets.randbelow", return_value=7):
+    with patch("tomateto.services.identity.business.otp_service.secrets.randbelow", return_value=7):
         assert otp.generate() == "000007"
 
 

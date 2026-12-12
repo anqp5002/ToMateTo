@@ -5,9 +5,9 @@ from typing import cast
 from sqlalchemy import CheckConstraint, Table
 from sqlalchemy.dialects.postgresql import JSONB
 
-from tomateto.domain.assistant.chat import ChatMessage, ChatSession
-from tomateto.domain.base import Base
-from tomateto.domain.discovery.trending import (
+from tomateto.service_kit.domain_base import Base
+from tomateto.services.discovery.domain.chat import ChatMessage, ChatSession
+from tomateto.services.discovery.domain.trending import (
     TrendingDishSnapshot,
     TrendingPostSnapshot,
     TrendingRun,
@@ -36,18 +36,18 @@ def test_models_use_shared_base_and_expected_tables() -> None:
     assert isinstance(ChatMessage.__table__.c.post_draft.type, JSONB)
 
 
-def test_relationships_use_shared_metadata_foreign_keys() -> None:
-    assert next(iter(ChatSession.__table__.c.user_id.foreign_keys)).target_fullname == "users.id"
+def test_relationships_stay_within_discovery_metadata() -> None:
+    assert not ChatSession.__table__.c.user_id.foreign_keys
+    assert not TrendingPostSnapshot.__table__.c.post_id.foreign_keys
+    assert not TrendingDishSnapshot.__table__.c.dish_id.foreign_keys
+    assert not TrendingTagSnapshot.__table__.c.tag_id.foreign_keys
     assert (
-        next(iter(TrendingPostSnapshot.__table__.c.post_id.foreign_keys)).target_fullname
-        == "posts.id"
+        next(iter(TrendingPostSnapshot.__table__.c.run_id.foreign_keys)).target_fullname
+        == "trending_runs.id"
     )
     assert (
-        next(iter(TrendingDishSnapshot.__table__.c.dish_id.foreign_keys)).target_fullname
-        == "dishes.id"
-    )
-    assert (
-        next(iter(TrendingTagSnapshot.__table__.c.tag_id.foreign_keys)).target_fullname == "tags.id"
+        next(iter(ChatMessage.__table__.c.session_id.foreign_keys)).target_fullname
+        == "chat_sessions.id"
     )
 
 
@@ -111,6 +111,6 @@ def test_required_columns_match_ddl() -> None:
 
 
 def test_snapshot_foreign_key_delete_rules() -> None:
-    assert next(iter(TrendingPostSnapshot.__table__.c.post_id.foreign_keys)).ondelete == "CASCADE"
-    assert next(iter(TrendingDishSnapshot.__table__.c.dish_id.foreign_keys)).ondelete == "RESTRICT"
-    assert next(iter(TrendingTagSnapshot.__table__.c.tag_id.foreign_keys)).ondelete == "RESTRICT"
+    for model in (TrendingPostSnapshot, TrendingDishSnapshot, TrendingTagSnapshot):
+        assert next(iter(model.__table__.c.run_id.foreign_keys)).ondelete == "CASCADE"
+    assert next(iter(ChatMessage.__table__.c.session_id.foreign_keys)).ondelete == "CASCADE"

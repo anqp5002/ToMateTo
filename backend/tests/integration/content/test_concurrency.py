@@ -10,11 +10,14 @@ from sqlalchemy import Engine, insert, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from tomateto.dataaccess.content.dish_repo import DishRepository
-from tomateto.dataaccess.content.media_upload_repo import MediaUploadRepository, UploadRejectedError
-from tomateto.dataaccess.content.post_repo import PostRepository
 from tomateto.dataaccess.schema import dishes, media_assets, posts, users
-from tomateto.domain.content.records import DishRecord, MediaAssetRecord
+from tomateto.services.content.dataaccess.dish_repo import DishRepository
+from tomateto.services.content.dataaccess.media_upload_repo import (
+    MediaUploadRepository,
+    UploadRejectedError,
+)
+from tomateto.services.content.dataaccess.post_repo import PostRepository
+from tomateto.services.content.domain.records import DishRecord, MediaAssetRecord
 
 
 def wait_for_database_lock(engine: Engine, pid: int) -> None:

@@ -7,11 +7,9 @@ from uuid import uuid4
 
 import pytest
 
-from tomateto._stubs.errors import UNAUTHENTICATED, AuthorizationError
-from tomateto._stubs.principal import Principal
-from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from tomateto.domain.enum.write_action import WriteAction
-from tomateto.domain.value.resource_ref import ResourceRef
+from tomateto.service_kit.errors import UNAUTHENTICATED, AuthorizationError
+from tomateto.service_kit.policy import ResourceRef, WriteAction, WriteAuthorizationPolicy
+from tomateto.service_kit.principal import Principal
 
 OWNER_ID = 7
 OTHER_ID = 99

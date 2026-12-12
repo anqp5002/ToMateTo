@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from tomateto.dataaccess.content.restaurant_repo import RestaurantRepository
 from tomateto.dataaccess.schema import media_assets, post_images, posts, restaurants
+from tomateto.services.content.dataaccess.restaurant_repo import RestaurantRepository
 
 from .test_content_api import FrozenClock, create, png
 from .test_content_api import client as api_client  # noqa: F401

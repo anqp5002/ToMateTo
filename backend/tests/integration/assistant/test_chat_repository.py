@@ -1,24 +1,27 @@
-"""Assistant persistence against the shared PostgreSQL fixture."""
+"""Assistant persistence against the Alembic PostgreSQL fixture."""
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Engine
-from sqlalchemy.orm import Session
+import pytest
+from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session, sessionmaker
 from tests.support.factories import insert_user
 
-from tomateto._stubs.clock import FixedClock
-from tomateto.dataaccess.assistant.chat_repository import (
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.errors import ValidationError
+from tomateto.service_kit.pagination import StubPageRequest as PageRequest
+from tomateto.services.discovery.dataaccess.chat_repository import (
     AssistantConversationRepository,
     ReplyResult,
 )
-from tomateto.domain.assistant.chat import ChatMessage
+from tomateto.services.discovery.domain.chat import ChatMessage
 
 
-def test_owner_and_versioned_reply(db_session: Session) -> None:
+def test_owner_and_versioned_reply(session: Session) -> None:
     now = datetime(2026, 11, 18, tzinfo=UTC)
-    owner = insert_user(db_session.connection())
-    other = insert_user(db_session.connection())
-    repo = AssistantConversationRepository(db_session, FixedClock(now))
+    owner = 1
+    other = 2
+    repo = AssistantConversationRepository(session, FixedClock(now))
     chat = repo.create_session(owner)
     assert repo.find_session(chat.id, other) is None
     question = repo.save_message(
@@ -42,15 +45,10 @@ def test_owner_and_versioned_reply(db_session: Session) -> None:
     assert stored.content == "new"
 
 
-def test_history_and_delete_stay_with_owner(db_session: Session) -> None:
-    import pytest
-
-    from tomateto._stubs.errors import ValidationError
-    from tomateto._stubs.pagination import PageRequest
-
-    owner = insert_user(db_session.connection())
-    other = insert_user(db_session.connection())
-    repo = AssistantConversationRepository(db_session)
+def test_history_and_delete_stay_with_owner(session: Session) -> None:
+    owner = 1
+    other = 2
+    repo = AssistantConversationRepository(session)
     chat = repo.create_session(owner)
     for content in ("first", "second", "third"):
         repo.save_message(
@@ -69,14 +67,11 @@ def test_history_and_delete_stay_with_owner(db_session: Session) -> None:
     assert repo.find_session(chat.id, owner) is None
 
 
-def test_concurrent_claims_have_one_winner(db_engine: Engine) -> None:
+def test_concurrent_claims_have_one_winner(engine: Engine) -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from sqlalchemy import text
-    from sqlalchemy.orm import sessionmaker
-
-    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
     with factory.begin() as session:
         owner = insert_user(session.connection())
         repo = AssistantConversationRepository(session)

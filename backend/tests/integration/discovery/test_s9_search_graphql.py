@@ -1,4 +1,4 @@
-"""Search GraphQL with real PostgreSQL repositories and request-scoped exclusions."""
+"""Search GraphQL with real PostgreSQL read models and request-scoped exclusions."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -6,24 +6,25 @@ from uuid import uuid4
 
 import strawberry
 from fastapi import FastAPI
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.requests import Request
-from tests.support.factories import insert_dish, insert_post, insert_user
 
-from tomateto._stubs.clock import FixedClock
-from tomateto.bootstrap.identity_scope import build_identity_service
-from tomateto.business.discovery.search_service import DiscoverySearchService
-from tomateto.business.discovery.search_view import SearchViewService
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.contract.search import Post, User
-from tomateto.dataaccess.discovery.search_details import SearchDetailsRepository
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
-from tomateto.dataaccess.social.block_repository import BlockRepository
-from tomateto.domain.value.principal import Principal
-from tomateto.presentation.graphql.context import RequestContext, SessionVerifier
-from tomateto.presentation.graphql.discovery.schema import schema
-from tomateto.presentation.graphql.discovery.search import SearchDependencies
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.common_types import Post, PublicUser
+from tomateto.service_kit.graphql_context import RequestContext, SessionVerifier
+from tomateto.service_kit.principal import Principal
+from tomateto.services.discovery.business.search_service import DiscoverySearchService
+from tomateto.services.discovery.business.search_view import SearchViewService
+from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
+from tomateto.services.discovery.dataaccess.search_details import SearchDetailsRepository
+from tomateto.services.discovery.dataaccess.search_repository import SearchRepository
+from tomateto.services.discovery.presentation.graphql.schema import schema
+from tomateto.services.discovery.presentation.graphql.search import SearchDependencies
+
+
+class _DummyVerifier:
+    def verify_session(self, raw_token: str) -> Principal:
+        raise AssertionError("not used")
 
 
 @dataclass
@@ -32,37 +33,40 @@ class Scope:
 
 
 def test_search_graphql_validates_paginates_and_rejects_unwired_post_cards(
-    db_session: Session, identity_config: IdentityConfig, clock: FixedClock
+    session: Session, clock: FixedClock
 ) -> None:
-    viewer = insert_user(db_session.connection())
-    blocked = insert_user(db_session.connection())
-    for name in ("Phở search test 1", "Phở search test 2"):
-        dish = insert_dish(db_session.connection(), name=name)
-        db_session.execute(
-            text("UPDATE dishes SET name_normalized = :name WHERE id = :id"),
-            {"name": name.replace("Phở", "pho").lower(), "id": dish},
-        )
-    blocked_dish = insert_dish(db_session.connection(), name="Phở blocked test")
-    db_session.execute(
-        text("UPDATE dishes SET name_normalized = 'pho blocked test' WHERE id = :id"),
-        {"id": blocked_dish},
+    viewer = 1
+    blocked = 2
+    now = datetime.now(tz=UTC)
+    rm = ReadModelRepository(session)
+    rm.upsert_dish(101, "Phở search test 1", updated_at=now)
+    rm.upsert_dish(102, "Phở search test 2", updated_at=now)
+    rm.upsert_dish(103, "Phở blocked test", updated_at=now)
+    rm.upsert_search_document(
+        post_id=201,
+        author_id=blocked,
+        dish_id=103,
+        dish_name="Phở blocked test",
+        caption=None,
+        tags=[],
+        restaurant_id=None,
+        restaurant_name=None,
+        first_image_url=None,
+        is_hidden=False,
+        created_at=now,
+        updated_at=now,
     )
-    insert_post(db_session.connection(), user_id=blocked, dish_id=blocked_dish)
-    db_session.execute(
-        text("INSERT INTO user_blocks(blocker_id, blocked_id) VALUES (:v, :b)"),
-        {"v": viewer, "b": blocked},
-    )
+
     service = SearchViewService(
-        DiscoverySearchService(SearchRepository(db_session)),
-        SearchDetailsRepository(db_session),
+        DiscoverySearchService(SearchRepository(session)),
+        SearchDetailsRepository(session),
         None,
     )
     app = FastAPI()
     app.state.search_service_factory = lambda context: SearchDependencies(
-        service, frozenset(BlockRepository(db_session).list_blocked_user_ids(viewer))
+        service, frozenset({blocked})
     )
-    scope = Scope(build_identity_service(db_session, identity_config, clock))
-    context = RequestContext(Principal(viewer, uuid4(), 0), scope, clock)
+    context = RequestContext(Principal(viewer, uuid4(), 0), Scope(_DummyVerifier()), clock)
     context.request = Request({"type": "http", "headers": [], "app": app})
     query = """query($after: Cursor) { search(query: "pho search test", type: DISH,
         page: {first: 1, after: $after}) { edges { node { type dish { id name } } }
@@ -93,7 +97,22 @@ def test_search_graphql_validates_paginates_and_rejects_unwired_post_cards(
     blocked_result = schema.execute_sync(blocked_query, context_value=context)
     assert blocked_result.errors is None and blocked_result.data is not None
     assert blocked_result.data["search"]["edges"] == []
-    visible_post = insert_post(db_session.connection(), user_id=viewer, dish_id=blocked_dish)
+
+    visible_post = 202
+    rm.upsert_search_document(
+        post_id=visible_post,
+        author_id=viewer,
+        dish_id=103,
+        dish_name="Phở blocked test",
+        caption=None,
+        tags=[],
+        restaurant_id=None,
+        restaurant_name=None,
+        first_image_url=None,
+        is_hidden=False,
+        created_at=now,
+        updated_at=now,
+    )
     missing_builder = schema.execute_sync(blocked_query, context_value=context)
     assert missing_builder.errors and missing_builder.errors[0].extensions is not None
     assert missing_builder.errors[0].extensions["code"] == "INTEGRATION_UNAVAILABLE"
@@ -104,14 +123,14 @@ def test_search_graphql_validates_paginates_and_rejects_unwired_post_cards(
         ) -> dict[int, Post]:
             assert post_ids == [visible_post]
             assert viewer_id == viewer and blocked in excluded_user_ids
-            now = datetime.now(tz=UTC)
+            now_inner = datetime.now(tz=UTC)
             return {
                 visible_post: Post(
                     id=strawberry.ID(str(visible_post)),
                     dish_name="Phở blocked test",
                     caption=None,
                     images=[],
-                    author=User(
+                    author=PublicUser(
                         id=strawberry.ID(str(viewer)), display_name="Tác giả", avatar_url=None
                     ),
                     price_range=None,
@@ -124,18 +143,18 @@ def test_search_graphql_validates_paginates_and_rejects_unwired_post_cards(
                     like_count=42,
                     is_liked_by_viewer=True,
                     is_saved_by_viewer=False,
-                    created_at=now,
-                    updated_at=now,
+                    created_at=now_inner,
+                    updated_at=now_inner,
                 )
             }
 
     projected = SearchViewService(
-        DiscoverySearchService(SearchRepository(db_session)),
-        SearchDetailsRepository(db_session),
+        DiscoverySearchService(SearchRepository(session)),
+        SearchDetailsRepository(session),
         CardsFromLeadInterface(),
     )
     app.state.search_service_factory = lambda context: SearchDependencies(
-        projected, frozenset(BlockRepository(db_session).list_blocked_user_ids(viewer))
+        projected, frozenset({blocked})
     )
     cards = schema.execute_sync(
         '{ search(query: "pho blocked test", type: POST) '

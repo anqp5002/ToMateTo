@@ -5,9 +5,12 @@ from db.testing import asset_record
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from tomateto.dataaccess.content.media_cleanup_repo import MediaCleanupRepository
-from tomateto.dataaccess.content.media_upload_repo import MediaUploadRepository, UploadRejectedError
 from tomateto.dataaccess.schema import media_assets, media_cleanup_jobs
+from tomateto.services.content.dataaccess.media_cleanup_repo import MediaCleanupRepository
+from tomateto.services.content.dataaccess.media_upload_repo import (
+    MediaUploadRepository,
+    UploadRejectedError,
+)
 
 NOW = datetime(2030, 1, 1, tzinfo=UTC)
 

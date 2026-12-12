@@ -1,0 +1,11 @@
+{
+  "id": "11111111-1111-4111-8111-000000000001",
+  "type": "UserRegistered",
+  "version": 1,
+  "occurredAt": "2026-12-10T08:00:00Z",
+  "producer": "identity",
+  "data": {
+    "userId": "12",
+    "displayName": "An"
+  }
+}

@@ -28,7 +28,7 @@ from tomateto.dataaccess.schema import (
     restaurants,
     users,
 )
-from tomateto.domain.content.normalization import normalize_name
+from tomateto.services.content.domain.normalization import normalize_name
 
 CENTER = (21.0285, 105.8542)
 NOW = datetime(2026, 11, 16, 12, tzinfo=UTC)

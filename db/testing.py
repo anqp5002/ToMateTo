@@ -9,7 +9,7 @@ from alembic.config import Config
 from sqlalchemy import Engine, insert, text
 from sqlalchemy.orm import Session
 from tomateto.dataaccess.schema import dishes, metadata, users
-from tomateto.domain.content.records import MediaAssetRecord
+from tomateto.services.content.domain.records import MediaAssetRecord
 
 from db.connection import ensure_database, make_engine, s8_test_database_url
 

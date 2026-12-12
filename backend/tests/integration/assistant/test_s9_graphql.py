@@ -1,24 +1,31 @@
 """Exercise assistant GraphQL operations with real repositories and PostgreSQL."""
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import strawberry
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
 from starlette.requests import Request
-from tests.support.factories import insert_post, insert_user
 
-from tomateto._stubs.clock import FixedClock
-from tomateto.bootstrap.identity_scope import build_identity_service
-from tomateto.business.assistant.assistant_service import AssistantService
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
-from tomateto.domain.value.principal import Principal
-from tomateto.integration.ai_adapter import AiAdapterFake, AiCompletion
-from tomateto.presentation.graphql.assistant.schema import AssistantMutation, AssistantQuery
-from tomateto.presentation.graphql.context import RequestContext, SessionVerifier
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.graphql_context import RequestContext, SessionVerifier
+from tomateto.service_kit.policy import WriteAuthorizationPolicy
+from tomateto.service_kit.principal import Principal
+from tomateto.services.discovery.business.assistant_service import AssistantService
+from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
+from tomateto.services.discovery.dataaccess.search_repository import SearchRepository
+from tomateto.services.discovery.integration.ai_adapter import AiAdapterFake, AiCompletion
+from tomateto.services.discovery.presentation.graphql.assistant import (
+    AssistantMutation,
+    AssistantQuery,
+)
+
+
+class _DummyVerifier:
+    def verify_session(self, raw_token: str) -> Principal:
+        raise AssertionError("not used")
 
 
 @dataclass
@@ -27,21 +34,37 @@ class Scope:
 
 
 def test_assistant_graphql_uses_real_repository_and_maps_auth_error(
-    db_session: Session, identity_config: IdentityConfig, clock: FixedClock
+    session: Session, clock: FixedClock
 ) -> None:
-    owner = insert_user(db_session.connection())
-    post = insert_post(db_session.connection(), user_id=owner)
+    owner = 1
+    post = 201
+    now = datetime.now(tz=UTC)
+    rm = ReadModelRepository(session)
+    rm.upsert_dish(101, "Món S9", updated_at=now)
+    rm.upsert_search_document(
+        post_id=post,
+        author_id=owner,
+        dish_id=101,
+        dish_name="Món S9",
+        caption=None,
+        tags=[],
+        restaurant_id=None,
+        restaurant_name=None,
+        first_image_url=None,
+        is_hidden=False,
+        created_at=now,
+        updated_at=now,
+    )
     app = FastAPI()
     app.state.assistant_service_factory = lambda context: AssistantService(
-        db_session,
+        session,
         clock,
         AiAdapterFake(AiCompletion("Gợi ý", post_ids=(post,))),
         WriteAuthorizationPolicy(),
-        nearby_reader=SearchRepository(db_session),
+        nearby_reader=SearchRepository(session),
         excluded_user_ids=frozenset(),
     )
-    scope = Scope(build_identity_service(db_session, identity_config, clock))
-    context = RequestContext(Principal(owner, uuid4(), 0), scope, clock)
+    context = RequestContext(Principal(owner, uuid4(), 0), Scope(_DummyVerifier()), clock)
     context.request = Request({"type": "http", "headers": [], "app": app})
     schema = strawberry.Schema(query=AssistantQuery, mutation=AssistantMutation)
     mutation = """mutation { askAssistant(input: {message: "Gợi ý món"}) {

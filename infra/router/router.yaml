@@ -1,0 +1,20 @@
+# Apollo Router configuration for ToMateTo (Sprint A scaffold).
+# Subgraph descriptors: ./subgraphs/content.yaml, ./subgraphs/social.yaml
+supergraph:
+  listen: 0.0.0.0:4000
+  introspection: true
+
+headers:
+  all:
+    request:
+      - propagate:
+          named: x-request-id
+      - propagate:
+          named: x-principal
+      - propagate:
+          named: authorization
+
+telemetry:
+  instrumentation:
+    spans:
+      mode: spec_compliant

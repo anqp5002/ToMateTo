@@ -8,7 +8,7 @@ import pytest
 
 def _check_package(package: str, classes: dict[str, str]) -> None:
     module = importlib.import_module(package)
-    from tomateto.domain.base import Base
+    from tomateto.service_kit.domain_base import Base
 
     for class_name, table_name in classes.items():
         entity = getattr(module, class_name)
@@ -19,12 +19,10 @@ def _check_package(package: str, classes: dict[str, str]) -> None:
     ("package", "classes"),
     [
         (
-            "tomateto.domain.assistant",
-            {"ChatSession": "chat_sessions", "ChatMessage": "chat_messages"},
-        ),
-        (
-            "tomateto.domain.discovery",
+            "tomateto.services.discovery.domain",
             {
+                "ChatSession": "chat_sessions",
+                "ChatMessage": "chat_messages",
                 "TrendingRun": "trending_runs",
                 "TrendingPostSnapshot": "trending_post_snapshots",
                 "TrendingDishSnapshot": "trending_dish_snapshots",

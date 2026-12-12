@@ -1,4 +1,3 @@
-from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -7,21 +6,19 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.clock import Clock as StubClock
 from tomateto.bootstrap.graphql_runtime import GraphQLScope
 from tomateto.dataaccess.schema import (
     media_assets,
     media_cleanup_jobs,
     posts,
-    trending_post_snapshots,
-    trending_runs,
 )
-from tomateto.domain.value.principal import Principal
-from tomateto.presentation.graphql.context import RequestContext
 from tomateto.presentation.graphql.schema import schema as root_schema
-from tomateto.shared.pagination import CursorCodec, TrendingCursor
+from tomateto.service_kit.clock import Clock as StubClock
+from tomateto.service_kit.graphql_context import RequestContext
+from tomateto.service_kit.pagination import CursorCodec, TrendingCursor
+from tomateto.service_kit.principal import Principal
 
-from .test_content_api import FrozenClock, Verifier, create, png
+from .test_content_api import Verifier, create, png
 from .test_content_api import client as api_client  # noqa: F401
 
 
@@ -122,15 +119,19 @@ def test_my_posts_includes_owner_hidden_but_public_does_not(
         json={"query": "{myPosts{edges{node{id}}}}"},
     ).json()
     assert len(mine["data"]["myPosts"]["edges"]) == 1
-    guest = client.post(
-        "/graphql", json={"query": '{profilePosts(userId:"1"){edges{node{postId}}}}'}
+    guest_feed = client.post(
+        "/graphql", json={"query": "{feed(mode:LATEST){edges{node{id}}}}"}
     ).json()
-    assert guest["data"]["profilePosts"]["edges"] == []
+    assert guest_feed["data"]["feed"]["edges"] == []
 
 
 def test_trending_pages_pin_run_when_new_run_is_published(
     client: TestClient, session: Session
 ) -> None:
+    from collections.abc import Collection
+
+    from tomateto.services.content.contracts import TrendingItem, TrendingPage
+
     query = """query($page:PageInput){feed(mode:TRENDING,page:$page){edges{node{id}}
       pageInfo{endCursor hasNextPage}}}"""
     assert client.post("/graphql", json={"query": query}).json()["data"]["feed"]["edges"] == []
@@ -138,43 +139,65 @@ def test_trending_pages_pin_run_when_new_run_is_published(
     for i in range(3):
         result = create(client, f"Món {i}")
         ids.append(int(result["data"]["createPost"]["id"]))  # type: ignore[index]
-    now = FrozenClock().now()
+
+    runs: dict[int, list[TrendingItem]] = {}
+    latest_run_id: list[int] = [0]
+
+    class FakeTrendingLookup:
+        def fetch_posts(
+            self,
+            *,
+            run_id: int | None,
+            after_score: Decimal | None,
+            after_post_id: int | None,
+            first: int,
+            excluded_user_ids: Collection[int] = (),
+        ) -> TrendingPage:
+            _ = excluded_user_ids
+            target_run = latest_run_id[0] if run_id is None else run_id
+            items = runs.get(target_run, [])
+            if after_score is not None and after_post_id is not None:
+                items = [
+                    item
+                    for item in items
+                    if (item.score, item.post_id) < (after_score, after_post_id)
+                ]
+            return TrendingPage(
+                run_id=target_run,
+                items=items[:first],
+                has_next_page=len(items) > first,
+            )
 
     def publish() -> int:
-        run_id = session.execute(
-            trending_runs.insert()
-            .values(
-                published_at=now,
-                window_start=now - timedelta(days=7),
-                window_end=now,
-                formula_version="content-test-fixture",
-            )
-            .returning(trending_runs.c.id)
-        ).scalar_one()
-        session.execute(
-            trending_post_snapshots.insert(),
-            [
-                {"run_id": run_id, "post_id": pid, "score": Decimal(10 - index)}
-                for index, pid in enumerate(ids)
-            ],
-        )
-        return int(run_id)
+        latest_run_id[0] += 1
+        rid = latest_run_id[0]
+        runs[rid] = [TrendingItem(post_id=pid, score=Decimal(10 - i)) for i, pid in enumerate(ids)]
+        return rid
 
     run = publish()
-    first = client.post(
-        "/graphql", json={"query": query, "variables": {"page": {"first": 1}}}
-    ).json()
-    cursor = first["data"]["feed"]["pageInfo"]["endCursor"]
-    publish()
-    next_page = client.post(
-        "/graphql", json={"query": query, "variables": {"page": {"first": 1, "after": cursor}}}
-    ).json()
-    assert next_page["data"]["feed"]["edges"][0]["node"]["id"] == str(ids[1])
-    decoded = CursorCodec().decode(
-        next_page["data"]["feed"]["pageInfo"]["endCursor"], "TRENDING", scope="trending-posts:None"
-    )
-    assert isinstance(decoded, TrendingCursor)
-    assert decoded.run_id == run
+    from tomateto.main import app
+
+    app.state.trending_lookup = FakeTrendingLookup()
+    try:
+        first = client.post(
+            "/graphql", json={"query": query, "variables": {"page": {"first": 1}}}
+        ).json()
+        cursor = first["data"]["feed"]["pageInfo"]["endCursor"]
+        publish()
+        next_page = client.post(
+            "/graphql", json={"query": query, "variables": {"page": {"first": 1, "after": cursor}}}
+        ).json()
+        assert next_page["data"]["feed"]["edges"][0]["node"]["id"] == str(ids[1])
+        decoded = CursorCodec().decode(
+            next_page["data"]["feed"]["pageInfo"]["endCursor"],
+            "TRENDING",
+            scope="trending-posts:None",
+        )
+        assert isinstance(decoded, TrendingCursor)
+        assert decoded.run_id == run
+    finally:
+        if hasattr(app.state, "trending_lookup"):
+            delattr(app.state, "trending_lookup")
 
 
 def test_invalid_new_image_rolls_back_update_and_keeps_old_asset(

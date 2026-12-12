@@ -6,11 +6,11 @@ from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_user
 from tests.support.query_counter import count_queries
-from tomateto._stubs.clock import Clock
-from tomateto.business.social.block_filter import BlockFilter
-from tomateto.dataaccess.social.block_repository import BlockRepository
-from tomateto.presentation.graphql.context import RequestContext, RequestScope
-from tomateto.presentation.graphql.social.block_filter_context import block_filter_for
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.graphql_context import RequestContext, RequestScope
+from tomateto.services.social.business.block_filter import BlockFilter
+from tomateto.services.social.dataaccess.block_repository import BlockRepository
+from tomateto.services.social.presentation.graphql.block_filter_context import block_filter_for
 
 
 def test_tc_be_1405_block_cached_and_direction(db_session: Session) -> None:

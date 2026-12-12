@@ -17,33 +17,14 @@ from strawberry.types import ExecutionContext
 from strawberry.types.execution import ExecutionResult
 from strawberry.types.graphql import OperationType
 
-from tomateto.presentation.content_graphql import ContentMutation, ContentQuery
-from tomateto.presentation.graphql.assistant.schema import AssistantMutation, AssistantQuery
-from tomateto.presentation.graphql.discovery.search import SearchQuery
-from tomateto.presentation.graphql.discovery.trending import TrendingQuery
-from tomateto.presentation.graphql.errors import ErrorMapper
-from tomateto.presentation.graphql.social.collection_mutation_resolver import CollectionMutation
-from tomateto.presentation.graphql.social.collection_query_resolver import CollectionQuery
-from tomateto.presentation.graphql.social.like_mutation_resolver import LikeMutation
-from tomateto.presentation.graphql.social.profile_query_resolver import ProfileQuery
+from tomateto.service_kit.errors import ErrorMapper
+from tomateto.services.registry import PARTS
 
-#: Các mảnh Query gộp vào schema gốc; Identity (đợt 2) append vào đây.
-QUERY_PARTS: list[type] = [
-    SearchQuery,
-    TrendingQuery,
-    AssistantQuery,
-    ProfileQuery,
-    CollectionQuery,
-    ContentQuery,
-]
+#: Các mảnh Query gộp vào schema gốc từ danh sách service cố định `PARTS`.
+QUERY_PARTS: list[type] = [part for service in PARTS for part in service.QUERY]
 
-#: Các mảnh Mutation gộp vào schema gốc; Identity (đợt 2) append vào đây.
-MUTATION_PARTS: list[type] = [
-    AssistantMutation,
-    LikeMutation,
-    CollectionMutation,
-    ContentMutation,
-]
+#: Các mảnh Mutation gộp vào schema gốc từ danh sách service cố định `PARTS`.
+MUTATION_PARTS: list[type] = [part for service in PARTS for part in service.MUTATION]
 
 Query = merge_types("Query", tuple(QUERY_PARTS))
 Mutation = merge_types("Mutation", tuple(MUTATION_PARTS))

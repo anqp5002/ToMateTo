@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_user
-from tomateto.dataaccess.social.follow_repository import FollowRepository
+from tomateto.services.social.dataaccess.follow_repository import FollowRepository
 
 
 def _count_follows(session: Session) -> int:

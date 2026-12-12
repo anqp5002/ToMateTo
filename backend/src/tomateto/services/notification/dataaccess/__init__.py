@@ -1,0 +1,1 @@
+"""Notification data-access repositories."""

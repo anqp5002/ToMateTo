@@ -1,0 +1,139 @@
+"""Identity value objects and HMAC-SHA256 internal principal signing."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import hmac
+import json
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Final, Protocol
+from uuid import UUID, uuid4
+
+from tomateto.service_kit.errors import SharedAuthorizationError
+
+#: Signing key reserved strictly for tests and local subgraph checks.
+TEST_KEY: Final[bytes] = b"tomateto-dev-test-principal-key-32b"
+
+
+@dataclass(frozen=True, slots=True)
+class Principal:
+    """Verified caller identity carried in request context and `x-principal`."""
+
+    user_id: int
+    jti: UUID
+    version: int
+
+
+@dataclass(frozen=True, slots=True)
+class SessionClaims:
+    """Parsed JWT session claims produced by Identity."""
+
+    subject: int
+    jti: UUID
+    version: int
+    issued_at: datetime
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SessionToken:
+    """Issued session token wrapper."""
+
+    raw: str = field(repr=False)
+    jti: UUID
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class ContentPrincipal:
+    """Legacy content-module principal shape (`jti: str`, `token_version: int`)."""
+
+    user_id: int
+    jti: str
+    token_version: int
+
+
+class ContentSessionVerifier(Protocol):
+    """Legacy verification contract implemented by the Identity group."""
+
+    def verify_session(self, raw_token: str) -> ContentPrincipal: ...
+
+
+class UnavailableSessionVerifier:
+    """Fail closed until the Identity group's verifier is wired at startup."""
+
+    def verify_session(self, raw_token: str) -> ContentPrincipal:
+        raise SharedAuthorizationError("UNAUTHENTICATED")
+
+
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _b64url_decode(encoded: str) -> bytes:
+    padded = encoded + "=" * (-len(encoded) % 4)
+    return base64.urlsafe_b64decode(padded.encode("ascii"))
+
+
+def sign(principal: Principal, key: bytes) -> str:
+    """Sign `principal` with HMAC-SHA256 for the `x-principal` header."""
+    if not key:
+        raise ValueError("HMAC signing key must not be empty.")
+    payload = {
+        "userId": principal.user_id,
+        "jti": str(principal.jti),
+        "version": principal.version,
+    }
+    payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    payload_b64 = _b64url_encode(payload_bytes)
+    digest = hmac.new(key, payload_b64.encode("ascii"), hashlib.sha256).digest()
+    return f"{payload_b64}.{_b64url_encode(digest)}"
+
+
+def verify(header: str | None, key: bytes) -> Principal | None:
+    """Verify an `x-principal` header; return `None` when missing or invalid."""
+    if not header or not key:
+        return None
+    parts = header.strip().split(".")
+    if len(parts) != 2:
+        return None
+    payload_b64, sig_b64 = parts
+    if not payload_b64 or not sig_b64:
+        return None
+
+    expected_digest = hmac.new(key, payload_b64.encode("ascii"), hashlib.sha256).digest()
+    try:
+        actual_digest = _b64url_decode(sig_b64)
+    except (ValueError, binascii.Error):
+        return None
+    if not hmac.compare_digest(actual_digest, expected_digest):
+        return None
+
+    try:
+        raw_payload = _b64url_decode(payload_b64)
+        payload = json.loads(raw_payload.decode("utf-8"))
+        if not isinstance(payload, dict) or set(payload) != {"userId", "jti", "version"}:
+            return None
+        user_id = payload["userId"]
+        jti_raw = payload["jti"]
+        version = payload["version"]
+        if type(user_id) is not int or user_id <= 0:
+            return None
+        if not isinstance(jti_raw, str):
+            return None
+        jti = UUID(jti_raw)
+        if type(version) is not int or version < 0:
+            return None
+    except (ValueError, TypeError, KeyError, UnicodeDecodeError, binascii.Error):
+        return None
+    return Principal(user_id=user_id, jti=jti, version=version)
+
+
+def sign_for_test(user_id: int) -> str:
+    """Create a signed `x-principal` header for tests using `TEST_KEY`."""
+    if type(user_id) is not int or user_id <= 0:
+        raise ValueError("user_id must be a positive integer.")
+    return sign(Principal(user_id=user_id, jti=uuid4(), version=0), TEST_KEY)

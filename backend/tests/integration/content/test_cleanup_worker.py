@@ -14,9 +14,9 @@ from db.testing import _alembic_config, asset_record
 from sqlalchemy import Engine, create_engine, func, select, text
 from sqlalchemy.orm import Session
 
-from tomateto.business.content.cleanup_worker import LOCK_KEY, MediaCleanupWorker
-from tomateto.dataaccess.content.media_upload_repo import MediaUploadRepository
 from tomateto.dataaccess.schema import media_assets, media_cleanup_jobs, users
+from tomateto.services.content.business.cleanup_worker import LOCK_KEY, MediaCleanupWorker
+from tomateto.services.content.dataaccess.media_upload_repo import MediaUploadRepository
 
 from .test_content_api import FrozenClock
 

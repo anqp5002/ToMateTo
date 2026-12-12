@@ -23,9 +23,9 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from tests.support.ddl import apply_ddl
-from tomateto._stubs.clock import FixedClock
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.business.identity.session_token_service import SessionTokenService
+from tomateto.service_kit.clock import FixedClock
+from tomateto.services.identity.business.config import IdentityConfig
+from tomateto.services.identity.business.session_token_service import SessionTokenService
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEST_DATABASE_URL = (

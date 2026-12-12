@@ -12,7 +12,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_dish, insert_post, insert_user
-from tomateto.dataaccess.social.like_repository import LikeRepository
+from tomateto.services.social.dataaccess.like_repository import LikeRepository
 
 
 def test_tc_db_1302_concurrent_set_state_single_row_no_lock_error(db_engine: Engine) -> None:

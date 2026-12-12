@@ -4,21 +4,25 @@ from decimal import Decimal
 
 import pytest
 
-from tomateto._stubs.errors import ValidationError
-from tomateto.dataaccess.discovery.ranked_cursor import (
+from tomateto.service_kit.domain_base import Base
+from tomateto.service_kit.errors import ValidationError
+from tomateto.services.discovery.dataaccess.ranked_cursor import (
     RankedCursorCodec,
     SearchCursor,
     TrendingCursor,
 )
-from tomateto.domain.assistant.chat import ChatSession
-from tomateto.domain.base import Base
-from tomateto.domain.discovery.trending import TrendingPostSnapshot
+from tomateto.services.discovery.domain.chat import ChatSession
+from tomateto.services.discovery.domain.trending import TrendingPostSnapshot
 
 
-def test_parent_tables_are_resolved_in_shared_metadata() -> None:
-    assert ChatSession.__table__.c.user_id.references(Base.metadata.tables["users"].c.id)
-    assert TrendingPostSnapshot.__table__.c.post_id.references(Base.metadata.tables["posts"].c.id)
-    assert {"users", "posts", "dishes", "tags"} <= Base.metadata.tables.keys()
+def test_discovery_models_have_no_foreign_service_table_dependencies() -> None:
+    assert not ChatSession.__table__.c.user_id.foreign_keys
+    assert not TrendingPostSnapshot.__table__.c.post_id.foreign_keys
+    assert {
+        "chat_sessions",
+        "trending_runs",
+        "trending_post_snapshots",
+    } <= Base.metadata.tables.keys()
     list(Base.metadata.sorted_tables)
 
 
@@ -41,8 +45,8 @@ def test_ranked_cursor_checks_kind_scope_and_run() -> None:
 def test_nearby_rejects_invalid_coordinates_without_querying() -> None:
     import pytest
 
-    from tomateto._stubs.errors import ValidationError
-    from tomateto.dataaccess.discovery.search_repository import nearby_parameters
+    from tomateto.service_kit.errors import ValidationError
+    from tomateto.services.discovery.dataaccess.search_repository import nearby_parameters
 
     with pytest.raises(ValidationError) as error:
         nearby_parameters(91.0, 106.0, 5000)

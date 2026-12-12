@@ -1,0 +1,148 @@
+schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key"]) {
+  query: Query
+  mutation: Mutation
+}
+
+input CreatePostInput {
+  dishName: String!
+  caption: String = null
+  images: [PostImageInput!] = null
+  restaurantId: ID = null
+  restaurantName: String = null
+  address: String = null
+  latitude: Float = null
+  longitude: Float = null
+  priceRange: PriceRange = null
+  feeling: String = null
+  recipe: RecipeInput = null
+}
+
+scalar Cursor
+
+"""Date with time (isoformat)"""
+scalar DateTime
+
+type DeletePayload {
+  success: Boolean!
+}
+
+enum FeedMode {
+  LATEST
+  TRENDING
+}
+
+type Mutation {
+  createPost(input: CreatePostInput!): Post!
+  updatePost(id: ID!, input: UpdatePostInput!): Post!
+  deletePost(id: ID!): DeletePayload!
+}
+
+type PageInfo {
+  endCursor: Cursor
+  hasNextPage: Boolean!
+}
+
+input PageInput {
+  first: Int = 10
+  after: Cursor = null
+}
+
+type Post @key(fields: "id") {
+  id: ID!
+  dishName: String!
+  caption: String
+  images: [PostImage!]!
+  author: PublicUser!
+  priceRange: PriceRange
+  address: String
+  restaurant: Restaurant
+  recipe: Recipe
+  feeling: String
+  latitude: Float
+  longitude: Float
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type PostConnection {
+  edges: [PostEdge!]!
+  pageInfo: PageInfo!
+}
+
+type PostEdge {
+  cursor: String!
+  node: Post!
+}
+
+type PostImage {
+  id: ID!
+  url: String!
+  position: Int!
+}
+
+input PostImageInput {
+  position: Int!
+  imageId: ID = null
+  uploadId: ID = null
+}
+
+enum PriceRange {
+  UNDER_50K
+  FROM_50K_TO_100K
+  FROM_100K_TO_200K
+  ABOVE_200K
+}
+
+type PublicUser {
+  id: ID!
+  displayName: String
+  avatarUrl: String
+}
+
+type Query {
+  _entities(representations: [_Any!]!): [_Entity]!
+  _service: _Service!
+  feed(mode: FeedMode!, page: PageInput = null): PostConnection!
+  myPosts(page: PageInput = null): PostConnection!
+  post(id: ID!): Post
+}
+
+type Recipe {
+  ingredients: [String!]
+  instructions: [String!]
+}
+
+input RecipeInput {
+  ingredients: [String!] = null
+  instructions: [String!] = null
+}
+
+type Restaurant {
+  id: ID!
+  name: String!
+  address: String
+  latitude: Float
+  longitude: Float
+}
+
+input UpdatePostInput {
+  dishName: String = null
+  caption: String = null
+  images: [PostImageInput!] = null
+  restaurantId: ID = null
+  restaurantName: String = null
+  address: String = null
+  latitude: Float = null
+  longitude: Float = null
+  priceRange: PriceRange = null
+  feeling: String = null
+  recipe: RecipeInput = null
+}
+
+scalar _Any
+
+union _Entity = Post
+
+type _Service {
+  sdl: String!
+}

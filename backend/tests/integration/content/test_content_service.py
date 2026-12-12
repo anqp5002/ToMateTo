@@ -7,15 +7,15 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from tomateto.business.content.contracts import ContentWritePolicy, PostInput, RecipeInput
-from tomateto.business.content.feed_service import FeedQueryService
-from tomateto.business.content.post_service import PostLifecycleService
-from tomateto.dataaccess.content.post_repo import PostRepository
-from tomateto.dataaccess.schema import posts, user_blocks
-from tomateto.domain.content.paging import PageRequest as RepositoryPageRequest
-from tomateto.shared.exceptions import ValidationError
-from tomateto.shared.identity import Principal
-from tomateto.shared.pagination import PageRequest
+from tomateto.dataaccess.schema import posts
+from tomateto.service_kit.errors import SharedValidationError as ValidationError
+from tomateto.service_kit.pagination import PageRequest
+from tomateto.service_kit.principal import ContentPrincipal as Principal
+from tomateto.services.content.business.contracts import ContentWritePolicy, PostInput, RecipeInput
+from tomateto.services.content.business.feed_service import FeedQueryService
+from tomateto.services.content.business.post_service import PostLifecycleService
+from tomateto.services.content.dataaccess.post_repo import PostRepository
+from tomateto.services.content.domain.paging import PageRequest as RepositoryPageRequest
 
 
 class FrozenClock:
@@ -80,6 +80,13 @@ def test_bigint_bounds_rejected_on_get_post_and_create_post(session: Session, ba
 def test_post_repository_find_viewable_filters_hidden_excluded_and_two_way_blocks(
     session: Session,
 ) -> None:
+    class _FakeBlockLookup:
+        def __init__(self, blocked: dict[int, frozenset[int]]) -> None:
+            self._blocked = blocked
+
+        def for_viewer(self, viewer_id: int) -> frozenset[int]:
+            return self._blocked.get(viewer_id, frozenset())
+
     service = PostLifecycleService(session, ContentWritePolicy(), FrozenClock())
     visible_post = service.create_post(Principal(1, "jti-1", 0), PostInput(dish_name="Bún bò"))
     post_by_2 = service.create_post(Principal(2, "jti-2", 0), PostInput(dish_name="Phở gà"))
@@ -94,9 +101,11 @@ def test_post_repository_find_viewable_filters_hidden_excluded_and_two_way_block
     assert repo.find_viewable(hidden_post.id, viewer_id=2) is None
     assert repo.find_viewable(visible_post.id, viewer_id=2, excluded_user_ids={1}) is None
 
-    session.execute(user_blocks.insert().values(blocker_id=2, blocked_id=1))
-    assert repo.find_viewable(visible_post.id, viewer_id=2) is None
-    assert repo.find_viewable(post_by_2.id, viewer_id=1) is None
+    blocked_repo = PostRepository(
+        session, block_lookup=_FakeBlockLookup({1: frozenset({2}), 2: frozenset({1})})
+    )
+    assert blocked_repo.find_viewable(visible_post.id, viewer_id=2) is None
+    assert blocked_repo.find_viewable(post_by_2.id, viewer_id=1) is None
 
 
 def test_post_repository_list_by_author_filters_excluded_user_ids(session: Session) -> None:

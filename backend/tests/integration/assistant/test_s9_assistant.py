@@ -1,20 +1,27 @@
-"""Assistant S9 behavior with PostgreSQL and a controlled AI adapter."""
+"""Assistant S9 behavior with PostgreSQL read models and a controlled AI adapter."""
 
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Engine, select
-from sqlalchemy.orm import Session
-from tests.support.factories import insert_dish, insert_post, insert_user
+from sqlalchemy import Engine, select, text
+from sqlalchemy.orm import Session, sessionmaker
+from tests.support.factories import insert_dish, insert_user
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.errors import IntegrationError, NotFoundError
-from tomateto.business.assistant.assistant_service import AssistantService
-from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
-from tomateto.domain.assistant.chat import ChatMessage
-from tomateto.domain.value.principal import Principal
-from tomateto.integration.ai_adapter import AiAdapter, AiAdapterFake, AiCompletion, PromptContext
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.errors import IntegrationError, NotFoundError
+from tomateto.service_kit.policy import WriteAuthorizationPolicy
+from tomateto.service_kit.principal import Principal
+from tomateto.services.discovery.business.assistant_service import AssistantService
+from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
+from tomateto.services.discovery.dataaccess.search_repository import SearchRepository
+from tomateto.services.discovery.domain.chat import ChatMessage
+from tomateto.services.discovery.integration.ai_adapter import (
+    AiAdapter,
+    AiAdapterFake,
+    AiCompletion,
+    PromptContext,
+)
 
 
 class AdapterOutsideTransaction(AiAdapterFake):
@@ -27,21 +34,52 @@ class AdapterOutsideTransaction(AiAdapterFake):
         return super().complete(context)
 
 
-def test_assistant_uses_public_context_and_calls_ai_outside_transaction(
-    db_session: Session,
+def _seed_doc(
+    session: Session,
+    *,
+    post_id: int,
+    author_id: int,
+    dish_id: int,
+    dish_name: str = "Món công khai",
 ) -> None:
-    owner = insert_user(db_session.connection())
-    blocked = insert_user(db_session.connection())
-    dish = insert_dish(db_session.connection(), name="Món công khai")
-    post = insert_post(db_session.connection(), user_id=owner, dish_id=dish)
-    blocked_post = insert_post(db_session.connection(), user_id=blocked)
-    adapter = AdapterOutsideTransaction(db_session, AiCompletion("Đề xuất", post_ids=(post,)))
+    now = datetime.now(tz=UTC)
+    rm = ReadModelRepository(session)
+    rm.upsert_dish(dish_id, dish_name, updated_at=now)
+    rm.upsert_search_document(
+        post_id=post_id,
+        author_id=author_id,
+        dish_id=dish_id,
+        dish_name=dish_name,
+        caption=None,
+        tags=[],
+        restaurant_id=None,
+        restaurant_name=None,
+        first_image_url=None,
+        is_hidden=False,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def test_assistant_uses_public_context_and_calls_ai_outside_transaction(
+    session: Session,
+) -> None:
+    owner = 1
+    blocked = 2
+    dish = 101
+    post = 201
+    blocked_post = 202
+    _seed_doc(session, post_id=post, author_id=owner, dish_id=dish, dish_name="Món công khai")
+    _seed_doc(
+        session, post_id=blocked_post, author_id=blocked, dish_id=102, dish_name="Món bị chặn"
+    )
+    adapter = AdapterOutsideTransaction(session, AiCompletion("Đề xuất", post_ids=(post,)))
     service = AssistantService(
-        db_session,
+        session,
         Clock(),
         adapter,
         WriteAuthorizationPolicy(),
-        nearby_reader=SearchRepository(db_session),
+        nearby_reader=SearchRepository(session),
         excluded_user_ids=frozenset({blocked}),
     )
     result = service.ask("Gợi ý món ăn", None, Principal(owner, uuid4(), 0))
@@ -51,54 +89,51 @@ def test_assistant_uses_public_context_and_calls_ai_outside_transaction(
     assert blocked_post not in {item.post_id for item in adapter.calls[0].posts}
 
 
-def test_assistant_failure_records_fallback_and_owner_isolation(db_session: Session) -> None:
-    owner = insert_user(db_session.connection())
-    other = insert_user(db_session.connection())
-    insert_post(db_session.connection(), user_id=owner)
+def test_assistant_failure_records_fallback_and_owner_isolation(session: Session) -> None:
+    owner = 1
+    other = 2
+    _seed_doc(session, post_id=203, author_id=owner, dish_id=103)
     service = AssistantService(
-        db_session,
+        session,
         Clock(),
         AiAdapterFake(),
         WriteAuthorizationPolicy(),
-        nearby_reader=SearchRepository(db_session),
+        nearby_reader=SearchRepository(session),
         excluded_user_ids=frozenset(),
     )
     with pytest.raises(IntegrationError):
         service.ask("Gợi ý món", None, Principal(owner, uuid4(), 0))
-    reply = db_session.scalar(select(ChatMessage).where(ChatMessage.role == "assistant"))
+    reply = session.scalar(select(ChatMessage).where(ChatMessage.role == "assistant"))
     assert reply is not None and reply.status == "FALLBACK"
     with pytest.raises(NotFoundError):
         service.retry(reply.id, Principal(other, uuid4(), 0))
 
 
 def test_unconfigured_ai_records_fallback_and_returns_integration_error(
-    db_session: Session,
+    session: Session,
 ) -> None:
-    owner = insert_user(db_session.connection())
-    insert_post(db_session.connection(), user_id=owner)
+    owner = 1
+    _seed_doc(session, post_id=204, author_id=owner, dish_id=104)
     service = AssistantService(
-        db_session,
+        session,
         Clock(),
         AiAdapter(),
         WriteAuthorizationPolicy(),
-        nearby_reader=SearchRepository(db_session),
+        nearby_reader=SearchRepository(session),
         excluded_user_ids=frozenset(),
     )
     with pytest.raises(IntegrationError):
         service.ask("Gợi ý món", None, Principal(owner, uuid4(), 0))
-    reply = db_session.scalar(select(ChatMessage).where(ChatMessage.role == "assistant"))
+    reply = session.scalar(select(ChatMessage).where(ChatMessage.role == "assistant"))
     assert reply is not None and reply.status == "FALLBACK" and reply.content
 
 
-def test_late_ai_result_cannot_replace_newer_service_reply(db_engine: Engine) -> None:
+def test_late_ai_result_cannot_replace_newer_service_reply(engine: Engine) -> None:
     from concurrent.futures import ThreadPoolExecutor
-    from datetime import UTC, datetime, timedelta
+    from datetime import timedelta
     from threading import Event
 
-    from sqlalchemy import text
-    from sqlalchemy.orm import sessionmaker
-
-    from tomateto.dataaccess.assistant.chat_repository import (
+    from tomateto.services.discovery.dataaccess.chat_repository import (
         AssistantConversationRepository,
         ReplyResult,
     )
@@ -122,13 +157,14 @@ def test_late_ai_result_cannot_replace_newer_service_reply(db_engine: Engine) ->
                 raise TimeoutError("Provider was not released")
             return AiCompletion("old response", post_ids=(self.post_id,))
 
-    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
     instant = datetime.now(tz=UTC)
     clock = MutableClock(instant)
+    post = 9201
     with factory.begin() as session:
         owner = insert_user(session.connection())
         dish = insert_dish(session.connection())
-        post = insert_post(session.connection(), user_id=owner, dish_id=dish)
+        _seed_doc(session, post_id=post, author_id=owner, dish_id=dish)
     principal = Principal(owner, uuid4(), 0)
     adapter = DelayedProvider(post)
     session_id: int | None = None
@@ -177,6 +213,7 @@ def test_late_ai_result_cannot_replace_newer_service_reply(db_engine: Engine) ->
         with factory.begin() as session:
             if session_id is not None:
                 AssistantConversationRepository(session, clock).delete_session(session_id, owner)
-            session.execute(text("DELETE FROM posts WHERE id = :id"), {"id": post})
+            session.execute(text("DELETE FROM search_documents WHERE post_id = :id"), {"id": post})
+            session.execute(text("DELETE FROM rm_dishes WHERE id = :id"), {"id": dish})
             session.execute(text("DELETE FROM dishes WHERE id = :id"), {"id": dish})
             session.execute(text("DELETE FROM users WHERE id = :id"), {"id": owner})

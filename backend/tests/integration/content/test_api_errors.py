@@ -15,10 +15,14 @@ from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
 from tomateto.dataaccess.schema import media_assets
-from tomateto.domain.value.principal import Principal
 from tomateto.main import _parse_cors_origins, app
-from tomateto.presentation.content_graphql import CreateInput, PostImageInput, input_value
-from tomateto.shared.exceptions import ValidationError
+from tomateto.service_kit.errors import SharedValidationError as ValidationError
+from tomateto.service_kit.principal import Principal
+from tomateto.services.content.presentation.content_graphql import (
+    CreateInput,
+    PostImageInput,
+    input_value,
+)
 
 
 class _OwnerVerifier:

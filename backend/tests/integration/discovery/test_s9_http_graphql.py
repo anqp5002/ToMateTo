@@ -1,42 +1,39 @@
 """HTTP GraphQL integration through the real application and shared identity context."""
 
+from datetime import UTC, datetime
 from typing import cast
 
 from pytest import MonkeyPatch
-from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.testclient import TestClient
-from tests.support.factories import insert_dish, insert_user
 
-from tomateto._stubs.clock import Clock
 from tomateto.bootstrap.graphql_runtime import GraphQLScope
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.business.identity.session_token_service import SessionTokenService
-from tomateto.dataaccess.identity.account_repository import AccountRepository
-from tomateto.dataaccess.social.block_repository import BlockRepository
 from tomateto.main import app
-from tomateto.presentation.graphql.context import RequestContext
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.graphql_context import RequestContext
+from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
+from tomateto.services.identity.business.config import IdentityConfig
+from tomateto.services.identity.business.session_token_service import SessionTokenService
+from tomateto.services.identity.dataaccess.account_repository import AccountRepository
+from tomateto.services.social.dataaccess.block_repository import BlockRepository
 
 
 def test_graphql_http_search_trending_and_assistant_auth(
-    db_connection: Connection,
-    db_session: Session,
+    session: Session,
     identity_config: IdentityConfig,
     monkeypatch: MonkeyPatch,
 ) -> None:
-    # The test uses the shared connection and a savepoint per request.
     monkeypatch.setenv("JWT_SECRET", identity_config.jwt_secret)
     monkeypatch.setenv("OTP_PEPPER", identity_config.otp_pepper)
-    owner = insert_user(db_connection)
-    user = AccountRepository(db_session).find_by_id(owner)
+    owner = 1
+    user = AccountRepository(session).find_by_id(owner)
     assert user is not None
     token = SessionTokenService(identity_config, Clock()).issue(user).raw
-    dish = insert_dish(db_connection, name="Phở HTTP S9")
-    db_connection.execute(
-        text("UPDATE dishes SET name_normalized = 'pho http s9' WHERE id = :id"), {"id": dish}
-    )
+    dish = 701
+    ReadModelRepository(session).upsert_dish(dish, "Phở HTTP S9", updated_at=datetime.now(tz=UTC))
+    connection = session.connection()
     session_factory = sessionmaker(
-        bind=db_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
     )
     with TestClient(app) as client:
         app.state.graphql_session_factory = session_factory
@@ -44,7 +41,6 @@ def test_graphql_http_search_trending_and_assistant_auth(
             "query": '{ search(query: "pho http s9", type: DISH) '
             "{ edges { node { dish { id name } } } } }"
         }
-        # The real app wires Social's BlockFilter, so a signed-in search no longer fails.
         wired = client.post("/graphql", headers={"Authorization": f"Bearer {token}"}, json=query)
         assert "errors" not in wired.json()
         assert wired.json()["data"]["search"]["edges"][0]["node"]["dish"]["id"] == str(dish)

@@ -10,19 +10,19 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_user
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import AuthorizationError
-from tomateto.bootstrap.identity_scope import build_identity_service
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.business.identity.session_token_service import SessionTokenService
-from tomateto.dataaccess.identity.account_repository import AccountRepository
-from tomateto.dataaccess.identity.device_repository import DeviceRepository
-from tomateto.dataaccess.identity.password_reset_repository import PasswordResetRepository
-from tomateto.dataaccess.identity.session_repository import SessionRepository
-from tomateto.domain.identity.password_reset import PasswordReset
-from tomateto.domain.identity.revoked_token import RevokedToken
-from tomateto.domain.identity.user import User
-from tomateto.domain.identity.user_device import UserDevice
+from tomateto.bootstrap.graphql_runtime import build_identity_service
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.errors import AuthorizationError
+from tomateto.services.identity.business.config import IdentityConfig
+from tomateto.services.identity.business.session_token_service import SessionTokenService
+from tomateto.services.identity.dataaccess.account_repository import AccountRepository
+from tomateto.services.identity.dataaccess.password_reset_repository import PasswordResetRepository
+from tomateto.services.identity.dataaccess.session_repository import SessionRepository
+from tomateto.services.identity.domain.password_reset import PasswordReset
+from tomateto.services.identity.domain.revoked_token import RevokedToken
+from tomateto.services.identity.domain.user import User
+from tomateto.services.notification.dataaccess.device_repository import DeviceRepository
+from tomateto.services.notification.domain.user_device import UserDevice
 
 
 def user_record(email: str | None = None) -> User:

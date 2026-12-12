@@ -1,0 +1,114 @@
+"""Synchronous HTTP internal service client with timeout and signed principal."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+from uuid import uuid4
+
+import httpx
+
+from tomateto.service_kit.errors import IntegrationError, map_http_error
+from tomateto.service_kit.graphql_context import RequestContext
+from tomateto.service_kit.principal import sign
+
+
+class InternalClient:
+    """HTTP client for synchronous service-to-service internal calls."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        timeout_s: float = 0.3,
+        signing_key: bytes | None = None,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._base_url = base_url.rstrip("/")
+        self._timeout_s = timeout_s
+        self._signing_key = signing_key
+        self._client = httpx.Client(
+            base_url=self._base_url,
+            timeout=timeout_s,
+            transport=transport,
+        )
+
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> InternalClient:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def get(self, path: str, *, ctx: RequestContext) -> dict[str, Any]:
+        """Issue a GET request carrying `x-request-id` and signed `x-principal`."""
+        return self._request("GET", path, ctx=ctx)
+
+    def post(self, path: str, body: dict[str, Any], *, ctx: RequestContext) -> dict[str, Any]:
+        """Issue a POST request carrying `x-request-id` and signed `x-principal`."""
+        return self._request("POST", path, ctx=ctx, json_body=body)
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        ctx: RequestContext,
+        json_body: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        headers = self._build_headers(ctx)
+        try:
+            response = self._client.request(method, path, headers=headers, json=json_body)
+        except httpx.HTTPError as exc:
+            raise IntegrationError("Dịch vụ nội bộ không khả dụng.") from exc
+
+        if response.status_code >= 400:
+            body: dict[str, Any] = {}
+            try:
+                parsed = response.json()
+                if isinstance(parsed, dict):
+                    body = parsed
+            except ValueError:
+                body = {}
+            raise map_http_error(response.status_code, body)
+
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise IntegrationError("Phản hồi dịch vụ nội bộ không hợp lệ.") from exc
+        if not isinstance(payload, dict):
+            raise IntegrationError("Phản hồi dịch vụ nội bộ không đúng định dạng.")
+        return payload
+
+    def _build_headers(self, ctx: RequestContext) -> dict[str, str]:
+        headers: dict[str, str] = {"x-request-id": _resolve_request_id(ctx)}
+        if ctx.principal is not None:
+            key = self._resolve_signing_key()
+            headers["x-principal"] = sign(ctx.principal, key)
+        return headers
+
+    def _resolve_signing_key(self) -> bytes:
+        if self._signing_key:
+            return self._signing_key
+        raw = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").encode("utf-8")
+        if not raw:
+            raise IntegrationError("Thiếu cấu hình khóa ký nội bộ.")
+        return raw
+
+
+def _resolve_request_id(ctx: RequestContext) -> str:
+    ctx_request_id = getattr(ctx, "request_id", None)
+    if isinstance(ctx_request_id, str) and ctx_request_id:
+        return ctx_request_id
+    request = getattr(ctx, "request", None)
+    if request is not None:
+        header = request.headers.get("x-request-id")
+        if isinstance(header, str) and header:
+            return header
+        state = getattr(request, "state", None)
+        state_id = getattr(state, "request_id", None) if state is not None else None
+        if isinstance(state_id, str) and state_id:
+            return state_id
+    return str(uuid4())

@@ -1,0 +1,64 @@
+# Phân quyền sở hữu code theo bảng II.2 (KE_HOACH_MICROSERVICE_CHI_TIET.md).
+# PR sửa file ngoài phạm vi sở hữu cần chủ sở hữu tương ứng duyệt.
+
+# Hợp đồng dùng chung (An; sửa phải thông báo cả nhóm)
+/contracts/                                 @anqp5002
+
+# Service Kit & Contract Tests (Duy)
+/backend/src/tomateto/service_kit/          @duy
+/backend/tests/contract/                    @duy
+
+# Services & Tests theo từng miền
+/backend/src/tomateto/services/identity/    @hieu
+/backend/tests/identity/                    @hieu
+
+/backend/src/tomateto/services/content/     @ducho6699
+/backend/tests/content/                     @ducho6699
+
+/backend/src/tomateto/services/social/      @anqp5002
+/backend/tests/social/                      @anqp5002
+
+/backend/src/tomateto/services/notification/ @anqp5002
+/backend/tests/notification/                @anqp5002
+
+/backend/src/tomateto/services/discovery/   @duy
+/backend/tests/discovery/                   @duy
+
+# Core tạm & E2E (An)
+/backend/src/tomateto/main.py               @anqp5002
+/backend/tests/e2e/                         @anqp5002
+
+# Database migrations & roles
+/db/migrations/_mau/                        @ducho6699
+/db/roles.sql                               @ducho6699
+/db/migrations/identity/                    @hieu
+/db/migrations/content/                     @ducho6699
+/db/migrations/social/                      @anqp5002
+/db/migrations/notification/                @anqp5002
+/db/migrations/discovery/                   @duy
+
+# Hạ tầng Docker Compose & Apollo Router
+/infra/compose/base.yml                     @anqp5002
+/infra/compose/identity.yml                 @hieu
+/infra/compose/content.yml                  @ducho6699
+/infra/compose/social.yml                   @anqp5002
+/infra/compose/notification.yml             @anqp5002
+/infra/compose/discovery.yml                @duy
+
+/infra/router/router.yaml                   @anqp5002
+/infra/router/subgraphs/identity.yaml       @hieu
+/infra/router/subgraphs/content.yaml        @ducho6699
+/infra/router/subgraphs/social.yaml         @anqp5002
+/infra/router/subgraphs/notification.yaml   @anqp5002
+/infra/router/subgraphs/discovery.yaml      @duy
+
+# Frontend Flutter
+/app/lib/core/                              @hieu
+/app/lib/features/auth/                     @hieu
+/app/lib/features/content/                  @ducho6699
+/app/lib/features/compose/                  @ducho6699
+/app/lib/features/feed/                     @ducho6699
+/app/lib/features/social/                   @anqp5002
+/app/lib/features/profile/                  @anqp5002
+/app/lib/features/notifications/            @anqp5002
+/app/lib/features/discovery/                @duy

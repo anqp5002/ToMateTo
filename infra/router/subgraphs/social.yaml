@@ -1,0 +1,4 @@
+name: social
+routing_url: http://social:8000/graphql
+schema:
+  file: ./social.graphql

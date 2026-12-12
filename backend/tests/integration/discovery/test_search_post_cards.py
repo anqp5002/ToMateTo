@@ -1,5 +1,7 @@
 """Adapter Discovery → Post card: lọc hiện/ẩn/chặn và số truy vấn cố định."""
 
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import Connection, text
@@ -7,18 +9,99 @@ from sqlalchemy.orm import Session
 from tests.support.factories import insert_block, insert_post, insert_user
 from tests.support.query_counter import count_queries
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.pagination import PageRequest
 from tomateto.bootstrap.search_post_cards import (
     ProjectionSearchPostCards,
     build_search_post_cards,
 )
-from tomateto.business.discovery.search_service import DiscoverySearchService
-from tomateto.business.discovery.search_view import SearchViewService
-from tomateto.dataaccess.discovery.search_details import SearchDetailsRepository
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
-from tomateto.domain.value.principal import Principal
-from tomateto.presentation.graphql.context import RequestContext
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.graphql_context import RequestContext
+from tomateto.service_kit.pagination import StubPageRequest as PageRequest
+from tomateto.service_kit.principal import Principal
+from tomateto.services.content.contracts import AuthorSummary, ViewerPostState
+from tomateto.services.discovery.business.search_service import DiscoverySearchService
+from tomateto.services.discovery.business.search_view import SearchViewService
+from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
+from tomateto.services.discovery.dataaccess.search_details import SearchDetailsRepository
+from tomateto.services.discovery.dataaccess.search_repository import SearchRepository
+
+
+class _TestAuthorLookup:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def batch_get(
+        self, author_ids: Sequence[int], *, viewer_id: int | None = None
+    ) -> Mapping[int, AuthorSummary]:
+        del viewer_id
+        if not author_ids:
+            return {}
+        rows = self._session.execute(
+            text(
+                "SELECT u.id, u.display_name, u.public_profile_fields, ma.url AS avatar_url "
+                "FROM users u LEFT JOIN media_assets ma ON ma.id = u.avatar_media_id "
+                "WHERE u.id = ANY(:ids)"
+            ),
+            {"ids": list(author_ids)},
+        ).mappings()
+        result: dict[int, AuthorSummary] = {}
+        for row in rows:
+            fields = set(row["public_profile_fields"] or ())
+            result[int(row["id"])] = AuthorSummary(
+                user_id=int(row["id"]),
+                display_name=str(row["display_name"]) if "displayName" in fields else None,
+                avatar_url=(
+                    str(row["avatar_url"])
+                    if "avatarUrl" in fields and row["avatar_url"] is not None
+                    else None
+                ),
+            )
+        return result
+
+
+class _TestViewerStateLookup:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def batch_get(
+        self, post_ids: Sequence[int], *, viewer_id: int | None = None
+    ) -> Mapping[int, ViewerPostState]:
+        if not post_ids:
+            return {}
+        rows = self._session.execute(
+            text(
+                "SELECT p.id, "
+                "(SELECT count(*) FROM likes l WHERE l.post_id = p.id) AS like_count, "
+                "EXISTS(SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = :viewer) "
+                "AS is_liked "
+                "FROM posts p WHERE p.id = ANY(:ids)"
+            ),
+            {"ids": list(post_ids), "viewer": viewer_id},
+        ).mappings()
+        return {
+            int(row["id"]): ViewerPostState(
+                post_id=int(row["id"]),
+                like_count=int(row["like_count"]),
+                is_liked=bool(row["is_liked"]) if viewer_id is not None else None,
+                is_saved=False if viewer_id is not None else None,
+            )
+            for row in rows
+        }
+
+
+class _TestBlockLookup:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def for_viewer(self, viewer_id: int) -> frozenset[int]:
+        rows = self._session.scalars(
+            text(
+                "SELECT blocked_id FROM user_blocks WHERE blocker_id = :viewer "
+                "UNION "
+                "SELECT blocker_id FROM user_blocks WHERE blocked_id = :viewer"
+            ),
+            {"viewer": viewer_id},
+        )
+        return frozenset(int(uid) for uid in rows)
 
 
 def _insert_asset(connection: Connection, *, owner_id: int, suffix: str = "") -> str:
@@ -81,8 +164,8 @@ def _context(session: Session) -> RequestContext:
     return RequestContext(None, _Scope(session), Clock())
 
 
-def test_cards_include_public_fields_and_drop_hidden_or_blocked(db_session: Session) -> None:
-    connection = db_session.connection()
+def test_cards_include_public_fields_and_drop_hidden_or_blocked(session: Session) -> None:
+    connection = session.connection()
     author = insert_user(connection, display_name="Tác giả công khai")
     hidden_author = insert_user(connection, display_name="Tác giả ẩn")
     blocked_author = insert_user(connection, display_name="Tác giả bị chặn")
@@ -98,9 +181,12 @@ def test_cards_include_public_fields_and_drop_hidden_or_blocked(db_session: Sess
     blocked = insert_post(connection, user_id=blocked_author, caption="Bài bị chặn")
     insert_block(connection, blocker_id=viewer, blocked_id=blocked_author)
 
-    cards = ProjectionSearchPostCards(db_session).build_search_cards(
-        [visible, hidden, blocked], viewer, excluded_user_ids=frozenset()
-    )
+    cards = ProjectionSearchPostCards(
+        session,
+        author_lookup=_TestAuthorLookup(session),
+        viewer_state_lookup=_TestViewerStateLookup(session),
+        block_lookup=_TestBlockLookup(session),
+    ).build_search_cards([visible, hidden, blocked], viewer, excluded_user_ids=frozenset())
 
     assert set(cards) == {visible}
     card = cards[visible]
@@ -116,15 +202,15 @@ def test_cards_include_public_fields_and_drop_hidden_or_blocked(db_session: Sess
 
 
 def test_author_allowlist_hides_display_name_and_excluded_ids_are_dropped(
-    db_session: Session,
+    session: Session,
 ) -> None:
-    connection = db_session.connection()
+    connection = session.connection()
     secretive = insert_user(connection, display_name="Không công khai")
     excluded = insert_user(connection, display_name="Bị loại")
     post_a = insert_post(connection, user_id=secretive, caption="Riêng tư")
     post_b = insert_post(connection, user_id=excluded, caption="Loại")
 
-    cards = ProjectionSearchPostCards(db_session).build_search_cards(
+    cards = ProjectionSearchPostCards(session).build_search_cards(
         [post_a, post_b], None, excluded_user_ids=frozenset({excluded})
     )
 
@@ -134,8 +220,8 @@ def test_author_allowlist_hides_display_name_and_excluded_ids_are_dropped(
     assert cards[post_a].is_liked_by_viewer is None
 
 
-def test_avatar_url_follows_the_allowlist(db_session: Session) -> None:
-    connection = db_session.connection()
+def test_avatar_url_follows_the_allowlist(session: Session) -> None:
+    connection = session.connection()
     shown = insert_user(connection, display_name="Có ảnh")
     hidden = insert_user(connection, display_name="Ẩn ảnh")
     shown_post = insert_post(connection, user_id=shown, caption="Có ảnh đại diện")
@@ -155,23 +241,43 @@ def test_avatar_url_follows_the_allowlist(db_session: Session) -> None:
             {"url": url, "id": user_id},
         )
 
-    cards = ProjectionSearchPostCards(db_session).build_search_cards(
-        [shown_post, hidden_post], None, excluded_user_ids=frozenset()
-    )
+    cards = ProjectionSearchPostCards(
+        session,
+        author_lookup=_TestAuthorLookup(session),
+        viewer_state_lookup=_TestViewerStateLookup(session),
+        block_lookup=_TestBlockLookup(session),
+    ).build_search_cards([shown_post, hidden_post], None, excluded_user_ids=frozenset())
 
     assert cards[shown_post].author.avatar_url == avatar_url
     assert cards[hidden_post].author.avatar_url is None
 
 
-def test_search_view_refills_with_the_adapter(db_session: Session) -> None:
+def test_search_view_refills_with_the_adapter(session: Session) -> None:
     """`SearchViewService` không còn `INTEGRATION_UNAVAILABLE` khi đã có adapter."""
-    connection = db_session.connection()
+    connection = session.connection()
     author = insert_user(connection, display_name="Tác giả tìm kiếm")
     post = insert_post(connection, user_id=author, caption="Bánh canh cua")
+    now = datetime.now(tz=UTC)
+    rm = ReadModelRepository(session)
+    rm.upsert_dish(1, "Phở bò", updated_at=now)
+    rm.upsert_search_document(
+        post_id=post,
+        author_id=author,
+        dish_id=1,
+        dish_name="Phở bò",
+        caption="Bánh canh cua",
+        tags=[],
+        restaurant_id=None,
+        restaurant_name=None,
+        first_image_url=None,
+        is_hidden=False,
+        created_at=now,
+        updated_at=now,
+    )
     service = SearchViewService(
-        DiscoverySearchService(SearchRepository(db_session)),
-        SearchDetailsRepository(db_session),
-        ProjectionSearchPostCards(db_session),
+        DiscoverySearchService(SearchRepository(session)),
+        SearchDetailsRepository(session),
+        ProjectionSearchPostCards(session),
     )
 
     result = service.search(
@@ -182,11 +288,11 @@ def test_search_view_refills_with_the_adapter(db_session: Session) -> None:
     assert result.posts[post].caption == "Bánh canh cua"
 
 
-def test_query_count_is_constant_for_a_page(db_session: Session) -> None:
-    connection = db_session.connection()
+def test_query_count_is_constant_for_a_page(session: Session) -> None:
+    connection = session.connection()
     author = insert_user(connection)
     post_ids = [insert_post(connection, user_id=author) for _ in range(5)]
-    adapter = ProjectionSearchPostCards(db_session)
+    adapter = ProjectionSearchPostCards(session)
 
     with count_queries(connection) as single:
         assert (
@@ -201,19 +307,19 @@ def test_query_count_is_constant_for_a_page(db_session: Session) -> None:
     assert len(whole_page.matching("from post_images")) == 1
 
 
-def test_factory_uses_request_session(db_session: Session) -> None:
-    connection = db_session.connection()
+def test_factory_uses_request_session(session: Session) -> None:
+    connection = session.connection()
     author = insert_user(connection)
     post = insert_post(connection, user_id=author)
-    adapter = build_search_post_cards(_context(db_session))
+    adapter = build_search_post_cards(_context(session))
 
     assert set(adapter.build_search_cards([post], None, excluded_user_ids=frozenset())) == {post}
 
 
-def test_empty_page_skips_the_database(db_session: Session) -> None:
-    with count_queries(db_session.connection()) as log:
+def test_empty_page_skips_the_database(session: Session) -> None:
+    with count_queries(session.connection()) as log:
         assert (
-            ProjectionSearchPostCards(db_session).build_search_cards(
+            ProjectionSearchPostCards(session).build_search_cards(
                 [], None, excluded_user_ids=frozenset()
             )
             == {}

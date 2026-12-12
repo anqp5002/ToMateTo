@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
-from tomateto.dataaccess.social.like_repository import LikeRepository
+from tomateto.services.social.dataaccess.like_repository import LikeRepository
 
 
 def _count_likes(session: Session, post_id: int) -> int:

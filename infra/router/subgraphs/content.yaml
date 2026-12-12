@@ -1,0 +1,4 @@
+name: content
+routing_url: http://content:8000/graphql
+schema:
+  file: ./content.graphql

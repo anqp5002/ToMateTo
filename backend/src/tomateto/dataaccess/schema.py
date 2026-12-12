@@ -1,4 +1,4 @@
-"""Explicit metadata frozen from DOC 6.4-B v1.2 (25 tables, 161 columns)."""
+"""Explicit metadata: DOC 6.4-B v1.2 (25 tables) + Sprint A outbox/read models (8 tables)."""
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql as pg
@@ -1302,3 +1302,221 @@ metadata.tables["user_blocks"].comment = "T25 — Quan hệ block nạp sẵn; R
 metadata.tables["user_blocks"].c.blocker_id.comment = "Người thực hiện chặn trong fixture."
 metadata.tables["user_blocks"].c.blocked_id.comment = "Người bị chặn."
 metadata.tables["user_blocks"].c.created_at.comment = "Thời điểm tạo, trả UTC qua API."
+
+# Sprint A — Outbox, idempotent consumer inbox, and per-service read models.
+outbox = sa.Table(
+    "outbox",
+    metadata,
+    sa.Column("id", pg.UUID(as_uuid=True), nullable=False),
+    sa.Column("type", sa.Text(), nullable=False),
+    sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
+    sa.Column("producer", sa.Text(), nullable=False),
+    sa.Column(
+        "occurred_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    ),
+    sa.Column("data", pg.JSONB, nullable=False),
+    sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
+    sa.PrimaryKeyConstraint("id", name="pk_outbox"),
+    sa.CheckConstraint("btrim(type) <> ''", name="ck_outbox_type"),
+    sa.CheckConstraint("btrim(producer) <> ''", name="ck_outbox_producer"),
+    sa.CheckConstraint("version >= 1", name="ck_outbox_version"),
+    sa.CheckConstraint("jsonb_typeof(data) = 'object'", name="ck_outbox_data_object"),
+)
+
+processed_events = sa.Table(
+    "processed_events",
+    metadata,
+    sa.Column("consumer", sa.Text(), nullable=False),
+    sa.Column("event_id", pg.UUID(as_uuid=True), nullable=False),
+    sa.Column(
+        "processed_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    ),
+    sa.PrimaryKeyConstraint("consumer", "event_id", name="pk_processed_events"),
+    sa.CheckConstraint("btrim(consumer) <> ''", name="ck_processed_events_consumer"),
+)
+
+profile_media_grants = sa.Table(
+    "profile_media_grants",
+    metadata,
+    sa.Column("media_id", pg.UUID(as_uuid=True), nullable=False),
+    sa.Column("user_id", sa.BigInteger(), nullable=False),
+    sa.Column("purpose", sa.Text(), nullable=False),
+    sa.Column("is_public", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    ),
+    sa.PrimaryKeyConstraint("media_id", name="pk_profile_media_grants"),
+    sa.CheckConstraint("purpose IN ('AVATAR', 'COVER')", name="ck_profile_media_grants_purpose"),
+)
+
+author_posts = sa.Table(
+    "author_posts",
+    metadata,
+    sa.Column("post_id", sa.BigInteger(), nullable=False),
+    sa.Column("author_id", sa.BigInteger(), nullable=False),
+    sa.Column("dish_id", sa.BigInteger(), nullable=False),
+    sa.Column("dish_name", sa.Text(), nullable=False),
+    sa.Column("caption", sa.Text(), nullable=True),
+    sa.Column("first_image_url", sa.Text(), nullable=True),
+    sa.Column("is_hidden", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    ),
+    sa.PrimaryKeyConstraint("post_id", name="pk_author_posts"),
+    sa.CheckConstraint("btrim(dish_name) <> ''", name="ck_author_posts_dish_name"),
+)
+
+rm_dishes = sa.Table(
+    "rm_dishes",
+    metadata,
+    sa.Column("id", sa.BigInteger(), nullable=False),
+    sa.Column("name", sa.Text(), nullable=False),
+    sa.Column("name_normalized", sa.Text(), nullable=False),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    ),
+    sa.PrimaryKeyConstraint("id", name="pk_rm_dishes"),
+    sa.CheckConstraint(
+        "btrim(name) <> '' AND btrim(name_normalized) <> ''", name="ck_rm_dishes_name"
+    ),
+)
+
+rm_restaurants = sa.Table(
+    "rm_restaurants",
+    metadata,
+    sa.Column("id", sa.BigInteger(), nullable=False),
+    sa.Column("name", sa.Text(), nullable=False),
+    sa.Column("name_normalized", sa.Text(), nullable=False),
+    sa.Column("address", sa.Text(), nullable=True),
+    sa.Column("latitude", sa.Double(), nullable=True),
+    sa.Column("longitude", sa.Double(), nullable=True),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    ),
+    sa.PrimaryKeyConstraint("id", name="pk_rm_restaurants"),
+    sa.CheckConstraint(
+        (
+            "(latitude IS NULL AND longitude IS NULL) OR (latitude IS NOT NULL AND "
+            "longitude IS NOT NULL AND latitude BETWEEN -90 AND 90 AND longitude "
+            "BETWEEN -180 AND 180)"
+        ),
+        name="ck_rm_restaurants_coordinates",
+    ),
+)
+
+search_documents = sa.Table(
+    "search_documents",
+    metadata,
+    sa.Column("post_id", sa.BigInteger(), nullable=False),
+    sa.Column("author_id", sa.BigInteger(), nullable=False),
+    sa.Column("dish_id", sa.BigInteger(), nullable=False),
+    sa.Column("dish_name", sa.Text(), nullable=False),
+    sa.Column("dish_name_normalized", sa.Text(), nullable=False),
+    sa.Column("caption", sa.Text(), nullable=True),
+    sa.Column("caption_normalized", sa.Text(), server_default=sa.text("''"), nullable=False),
+    sa.Column(
+        "tags",
+        pg.ARRAY(sa.Text()),
+        server_default=sa.text("'{}'::text[]"),
+        nullable=False,
+    ),
+    sa.Column("restaurant_id", sa.BigInteger(), nullable=True),
+    sa.Column("restaurant_name", sa.Text(), nullable=True),
+    sa.Column("first_image_url", sa.Text(), nullable=True),
+    sa.Column("is_hidden", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column(
+        "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    ),
+    sa.PrimaryKeyConstraint("post_id", name="pk_search_documents"),
+    sa.CheckConstraint(
+        "btrim(dish_name) <> '' AND btrim(dish_name_normalized) <> ''",
+        name="ck_search_documents_dish_name",
+    ),
+)
+
+rm_engagement_events = sa.Table(
+    "rm_engagement_events",
+    metadata,
+    sa.Column("post_id", sa.BigInteger(), nullable=False),
+    sa.Column("actor_id", sa.BigInteger(), nullable=False),
+    sa.Column("event_type", sa.Text(), nullable=False),
+    sa.Column(
+        "occurred_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+    ),
+    sa.PrimaryKeyConstraint("post_id", "actor_id", "event_type", name="pk_rm_engagement_events"),
+    sa.CheckConstraint("event_type IN ('LIKE', 'SAVE')", name="ck_rm_engagement_events_type"),
+)
+
+sa.Index(
+    "ix_outbox_unpublished",
+    outbox.c.occurred_at,
+    outbox.c.id,
+    unique=False,
+    postgresql_where=sa.text("published_at IS NULL"),
+)
+sa.Index(
+    "ix_profile_media_grants_user",
+    profile_media_grants.c.user_id,
+    profile_media_grants.c.purpose,
+    unique=False,
+)
+sa.Index(
+    "ix_author_posts_author_created",
+    author_posts.c.author_id,
+    author_posts.c.created_at.desc(),
+    author_posts.c.post_id.desc(),
+    unique=False,
+    postgresql_where=sa.text("is_hidden = false"),
+)
+sa.Index(
+    "ix_rm_dishes_name_search",
+    rm_dishes.c.name_normalized,
+    unique=False,
+    postgresql_using="gin",
+    postgresql_ops={"name_normalized": "gin_trgm_ops"},
+)
+sa.Index(
+    "ix_rm_restaurants_coordinates",
+    rm_restaurants.c.latitude,
+    rm_restaurants.c.longitude,
+    unique=False,
+)
+sa.Index(
+    "ix_rm_restaurants_name_search",
+    rm_restaurants.c.name_normalized,
+    unique=False,
+    postgresql_using="gin",
+    postgresql_ops={"name_normalized": "gin_trgm_ops"},
+)
+sa.Index(
+    "ix_search_documents_active_created",
+    search_documents.c.created_at.desc(),
+    search_documents.c.post_id.desc(),
+    unique=False,
+    postgresql_where=sa.text("is_hidden = false"),
+)
+sa.Index("ix_search_documents_author", search_documents.c.author_id, unique=False)
+sa.Index("ix_search_documents_restaurant", search_documents.c.restaurant_id, unique=False)
+sa.Index(
+    "ix_search_documents_dish_trgm",
+    search_documents.c.dish_name_normalized,
+    unique=False,
+    postgresql_using="gin",
+    postgresql_ops={"dish_name_normalized": "gin_trgm_ops"},
+)
+sa.Index(
+    "ix_search_documents_caption_trgm",
+    search_documents.c.caption_normalized,
+    unique=False,
+    postgresql_using="gin",
+    postgresql_ops={"caption_normalized": "gin_trgm_ops"},
+)
+sa.Index(
+    "ix_rm_engagement_events_occurred",
+    rm_engagement_events.c.occurred_at,
+    rm_engagement_events.c.post_id,
+    rm_engagement_events.c.event_type,
+    unique=False,
+)

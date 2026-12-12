@@ -13,17 +13,17 @@ from PIL import Image
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.errors import AuthorizationError as IdentityAuthorizationError
-from tomateto.business.content.contracts import ContentWritePolicy
-from tomateto.business.content.media_service import MediaService
-from tomateto.dataaccess.content.media_upload_repo import MediaUploadRepository
 from tomateto.dataaccess.schema import media_assets, posts, user_blocks, users
-from tomateto.domain.content.records import MediaAssetRecord
-from tomateto.domain.value.principal import Principal
-from tomateto.integration.media_storage import LocalMediaStorage
 from tomateto.main import app
-from tomateto.shared.exceptions import DomainError
-from tomateto.shared.identity import Principal as MediaPrincipal
+from tomateto.service_kit.errors import AuthorizationError as IdentityAuthorizationError
+from tomateto.service_kit.errors import SharedDomainError as DomainError
+from tomateto.service_kit.principal import ContentPrincipal as MediaPrincipal
+from tomateto.service_kit.principal import Principal
+from tomateto.services.content.business.contracts import ContentWritePolicy
+from tomateto.services.content.business.media_service import MediaService
+from tomateto.services.content.dataaccess.media_upload_repo import MediaUploadRepository
+from tomateto.services.content.domain.records import MediaAssetRecord
+from tomateto.services.content.integration.media_storage import LocalMediaStorage
 
 
 class Verifier:
@@ -211,6 +211,10 @@ def test_default_verifier_rejects_tokens(
 
 
 def test_old_avatar_url_checks_current_visibility(client: TestClient, session: Session) -> None:
+    from tomateto.service_kit.events import Event
+    from tomateto.service_kit.testing import InMemoryBus
+    from tomateto.services.content.consumers import register_consumers
+
     uploaded = client.post(
         "/media/uploads",
         headers={"Authorization": "Bearer test-a"},
@@ -223,13 +227,45 @@ def test_old_avatar_url_checks_current_visibility(client: TestClient, session: S
         .where(media_assets.c.id == asset_id)
         .values(state="ATTACHED", consumed_at=FrozenClock().now())
     )
-    session.execute(
-        update(users)
-        .where(users.c.id == 1)
-        .values(avatar_media_id=asset_id, public_profile_fields=["avatarUrl"])
+    bus = InMemoryBus()
+    register_consumers(bus)
+    bus.deliver(
+        session,
+        Event(
+            id=uuid4(),
+            type="UserProfileUpdated",
+            version=1,
+            occurred_at=FrozenClock().now(),
+            producer="identity",
+            data={
+                "userId": "1",
+                "displayName": "User 1",
+                "avatarMediaId": str(asset_id),
+                "coverMediaId": None,
+                "avatarUrl": uploaded["url"],
+                "publicProfileFields": ["avatarUrl"],
+            },
+        ),
     )
     assert client.get(uploaded["url"]).status_code == 200
-    session.execute(update(users).where(users.c.id == 1).values(public_profile_fields=[]))
+    bus.deliver(
+        session,
+        Event(
+            id=uuid4(),
+            type="UserProfileUpdated",
+            version=1,
+            occurred_at=FrozenClock().now() + timedelta(seconds=1),
+            producer="identity",
+            data={
+                "userId": "1",
+                "displayName": "User 1",
+                "avatarMediaId": str(asset_id),
+                "coverMediaId": None,
+                "avatarUrl": uploaded["url"],
+                "publicProfileFields": [],
+            },
+        ),
+    )
     assert client.get(uploaded["url"]).status_code == 404
 
 

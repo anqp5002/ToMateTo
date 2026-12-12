@@ -13,8 +13,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
-from tomateto.dataaccess.social.report_repository import ReportRepository
-from tomateto.domain.social.report import Report
+from tomateto.services.social.dataaccess.report_repository import ReportRepository
+from tomateto.services.social.domain.report import Report
 
 SNAPSHOT = {"caption": "ảnh chụp nội dung", "dish": "phở", "author": 1}
 

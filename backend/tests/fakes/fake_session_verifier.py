@@ -2,8 +2,8 @@
 
 from uuid import UUID
 
-from tomateto.business.identity.session_token_service import unauthenticated
-from tomateto.domain.value.principal import Principal
+from tomateto.service_kit.principal import Principal
+from tomateto.services.identity.business.session_token_service import unauthenticated
 
 
 class FakeSessionVerifier:

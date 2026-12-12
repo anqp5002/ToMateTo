@@ -1,4 +1,4 @@
-"""GraphQL trending uses real S9 services and S8 PostgreSQL repositories."""
+"""GraphQL trending uses real Discovery services and read models."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -6,19 +6,24 @@ from uuid import uuid4
 
 import strawberry
 from fastapi import FastAPI
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.requests import Request
-from tests.support.factories import insert_post, insert_user
+from tests.support.factories import insert_dish, insert_post, insert_user
 
-from tomateto._stubs.clock import FixedClock
-from tomateto.bootstrap.identity_scope import build_identity_service
-from tomateto.business.discovery.trending_service import TrendingService
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.dataaccess.social.block_repository import BlockRepository
-from tomateto.domain.value.principal import Principal
-from tomateto.presentation.graphql.context import RequestContext, SessionVerifier
-from tomateto.presentation.graphql.discovery.trending import TrendingDependencies, TrendingQuery
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.graphql_context import RequestContext, SessionVerifier
+from tomateto.service_kit.principal import Principal
+from tomateto.services.discovery.business.trending_service import TrendingService
+from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
+from tomateto.services.discovery.presentation.graphql.trending import (
+    TrendingDependencies,
+    TrendingQuery,
+)
+
+
+class _DummyVerifier:
+    def verify_session(self, raw_token: str) -> Principal:
+        raise AssertionError("not used")
 
 
 @dataclass
@@ -27,23 +32,54 @@ class Scope:
 
 
 def test_trending_graphql_waiting_and_excludes_blocked_before_page(
-    db_session: Session, identity_config: IdentityConfig, clock: FixedClock
+    session: Session, clock: FixedClock
 ) -> None:
-    viewer = insert_user(db_session.connection())
-    blocked = insert_user(db_session.connection())
-    visible_post = insert_post(db_session.connection(), user_id=viewer)
-    blocked_post = insert_post(db_session.connection(), user_id=blocked)
-    db_session.execute(
-        text("INSERT INTO user_blocks(blocker_id, blocked_id) VALUES (:viewer, :blocked)"),
-        {"viewer": viewer, "blocked": blocked},
+    conn = session.connection()
+    viewer = insert_user(conn)
+    blocked = insert_user(conn)
+    visible_dish = insert_dish(conn, name="Món hiển thị")
+    blocked_dish = insert_dish(conn, name="Món bị chặn")
+    visible_post = insert_post(conn, user_id=viewer, dish_id=visible_dish)
+    blocked_post = insert_post(conn, user_id=blocked, dish_id=blocked_dish)
+    now = datetime.now(tz=UTC)
+    rm = ReadModelRepository(session)
+    rm.upsert_dish(visible_dish, "Món hiển thị", updated_at=now)
+    rm.upsert_dish(blocked_dish, "Món bị chặn", updated_at=now)
+    rm.upsert_search_document(
+        post_id=visible_post,
+        author_id=viewer,
+        dish_id=visible_dish,
+        dish_name="Món hiển thị",
+        caption=None,
+        tags=[],
+        restaurant_id=None,
+        restaurant_name=None,
+        first_image_url=None,
+        is_hidden=False,
+        created_at=now,
+        updated_at=now,
     )
+    rm.upsert_search_document(
+        post_id=blocked_post,
+        author_id=blocked,
+        dish_id=blocked_dish,
+        dish_name="Món bị chặn",
+        caption=None,
+        tags=[],
+        restaurant_id=None,
+        restaurant_name=None,
+        first_image_url=None,
+        is_hidden=False,
+        created_at=now,
+        updated_at=now,
+    )
+
     app = FastAPI()
-    service = TrendingService(db_session)
+    service = TrendingService(session)
     app.state.trending_service_factory = lambda context: TrendingDependencies(
-        service, frozenset(BlockRepository(db_session).list_blocked_user_ids(viewer))
+        service, frozenset({blocked})
     )
-    scope = Scope(build_identity_service(db_session, identity_config, clock))
-    context = RequestContext(Principal(viewer, uuid4(), 0), scope, clock)
+    context = RequestContext(Principal(viewer, uuid4(), 0), Scope(_DummyVerifier()), clock)
     context.request = Request({"type": "http", "headers": [], "app": app})
     schema = strawberry.Schema(query=TrendingQuery)
     query = (
@@ -53,13 +89,8 @@ def test_trending_graphql_waiting_and_excludes_blocked_before_page(
     before = schema.execute_sync(query, context_value=context)
     assert before.errors is None and before.data is not None
     assert before.data["trending"]["state"] == "WAITING"
-    service.refresh_trending_snapshot(datetime.now(tz=UTC) + timedelta(seconds=1))
+    service.refresh_trending_snapshot(now + timedelta(seconds=1))
     after = schema.execute_sync(query, context_value=context)
     assert after.errors is None and after.data is not None
     nodes = after.data["trending"]["edges"]
-    dish_ids = db_session.execute(
-        text("SELECT id, dish_id FROM posts WHERE id IN (:visible, :blocked)"),
-        {"visible": visible_post, "blocked": blocked_post},
-    ).all()
-    expected = next(row.dish_id for row in dish_ids if row.id == visible_post)
-    assert [node["node"]["id"] for node in nodes] == [str(expected)]
+    assert [node["node"]["id"] for node in nodes] == [str(visible_dish)]

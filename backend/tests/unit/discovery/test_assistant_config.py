@@ -2,7 +2,7 @@
 
 import pytest
 
-from tomateto.business.assistant.config import AssistantConfig
+from tomateto.services.discovery.business.config import AssistantConfig
 
 
 def test_config_loads_settings_without_exposing_key() -> None:

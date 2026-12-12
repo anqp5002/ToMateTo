@@ -1,19 +1,22 @@
-"""Test discovery persistence using the shared DDL and PostgreSQL fixture."""
+"""Test discovery persistence using Alembic `0002` read models and PostgreSQL."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from tests.support.factories import insert_dish, insert_post, insert_user
 
-from tomateto._stubs.pagination import PageRequest
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
-from tomateto.dataaccess.discovery.trending_repository import (
+from tomateto.service_kit.errors import ValidationError
+from tomateto.service_kit.pagination import StubPageRequest as PageRequest
+from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
+from tomateto.services.discovery.dataaccess.search_repository import SearchRepository
+from tomateto.services.discovery.dataaccess.trending_repository import (
     SnapshotScore,
     TrendingSnapshotRepository,
 )
-from tomateto.domain.discovery.trending import (
+from tomateto.services.discovery.domain.trending import (
     TrendingDishSnapshot,
     TrendingPostSnapshot,
     TrendingRun,
@@ -21,16 +24,48 @@ from tomateto.domain.discovery.trending import (
 )
 
 
-def test_publish_and_find_snapshot_groups(db_session: Session) -> None:
-    user = insert_user(db_session.connection())
-    dish = insert_dish(db_session.connection())
-    post = insert_post(db_session.connection(), user_id=user, dish_id=dish)
-    tag = db_session.scalar(
+def _seed_doc(
+    session: Session,
+    *,
+    post_id: int,
+    author_id: int,
+    dish_id: int,
+    dish_name: str,
+    caption: str | None = None,
+    is_hidden: bool = False,
+) -> None:
+    now = datetime.now(tz=UTC)
+    rm = ReadModelRepository(session)
+    rm.upsert_dish(dish_id, dish_name, updated_at=now)
+    rm.upsert_search_document(
+        post_id=post_id,
+        author_id=author_id,
+        dish_id=dish_id,
+        dish_name=dish_name,
+        caption=caption,
+        tags=[],
+        restaurant_id=None,
+        restaurant_name=None,
+        first_image_url=None,
+        is_hidden=is_hidden,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def test_publish_and_find_snapshot_groups(session: Session) -> None:
+    conn = session.connection()
+    user = insert_user(conn)
+    dish = insert_dish(conn, name="Phở snapshot")
+    post = insert_post(conn, user_id=user, dish_id=dish)
+    tag = session.scalar(
         text("INSERT INTO tags (name, name_normalized) VALUES (:n, :n) RETURNING id"),
         {"n": f"test-{post}"},
     )
+    assert tag is not None
+    _seed_doc(session, post_id=post, author_id=user, dish_id=dish, dish_name="Phở snapshot")
     now = datetime.now(tz=UTC)
-    repo = TrendingSnapshotRepository(db_session)
+    repo = TrendingSnapshotRepository(session)
     run = repo.publish(
         TrendingRun(window_start=now - timedelta(days=7), window_end=now, formula_version="test"),
         [SnapshotScore(post, Decimal("3"))],
@@ -39,7 +74,7 @@ def test_publish_and_find_snapshot_groups(db_session: Session) -> None:
     )
     assert repo.find_run(run.id) is not None
     for model in (TrendingPostSnapshot, TrendingDishSnapshot, TrendingTagSnapshot):
-        count = db_session.scalar(
+        count = session.scalar(
             select(func.count()).select_from(model).where(model.run_id == run.id)
         )
         assert count == 1
@@ -51,30 +86,28 @@ def test_publish_and_find_snapshot_groups(db_session: Session) -> None:
     )
 
 
-def test_search_excludes_blocked_before_page_limit(db_session: Session) -> None:
-    blocked = insert_user(db_session.connection())
-    visible = insert_user(db_session.connection())
-    dish = insert_dish(db_session.connection(), name="Pho unique s8")
-    insert_post(db_session.connection(), user_id=blocked, dish_id=dish)
-    visible_post = insert_post(db_session.connection(), user_id=visible, dish_id=dish)
-    result = SearchRepository(db_session).search(
+def test_search_excludes_blocked_before_page_limit(session: Session) -> None:
+    blocked = 1
+    visible = 2
+    dish = 102
+    _seed_doc(session, post_id=202, author_id=blocked, dish_id=dish, dish_name="Pho unique s8")
+    _seed_doc(session, post_id=203, author_id=visible, dish_id=dish, dish_name="Pho unique s8")
+    result = SearchRepository(session).search(
         "Pho unique s8",
         PageRequest(first=1),
         visible,
         type_filter="POST",
         excluded_user_ids=frozenset({blocked}),
     )
-    assert [hit.item_id for hit in result.items] == [visible_post]
+    assert [hit.item_id for hit in result.items] == [203]
 
 
-def test_search_pages_keep_rank_and_query_scope(db_session: Session) -> None:
-    import pytest
-
-    from tomateto._stubs.errors import ValidationError
-
-    insert_dish(db_session.connection(), name="Pho paging one")
-    insert_dish(db_session.connection(), name="Pho paging two")
-    repo = SearchRepository(db_session)
+def test_search_pages_keep_rank_and_query_scope(session: Session) -> None:
+    now = datetime.now(tz=UTC)
+    rm = ReadModelRepository(session)
+    rm.upsert_dish(103, "Pho paging one", updated_at=now)
+    rm.upsert_dish(104, "Pho paging two", updated_at=now)
+    repo = SearchRepository(session)
     first = repo.search(
         "pho paging", PageRequest(first=1), type_filter="DISH", excluded_user_ids=frozenset()
     )
@@ -96,15 +129,30 @@ def test_search_pages_keep_rank_and_query_scope(db_session: Session) -> None:
         )
 
 
-def test_trending_filters_blocked_before_limit(db_session: Session) -> None:
-    blocked = insert_user(db_session.connection())
-    visible = insert_user(db_session.connection())
-    hidden_dish = insert_dish(db_session.connection())
-    visible_dish = insert_dish(db_session.connection())
-    blocked_post = insert_post(db_session.connection(), user_id=blocked, dish_id=hidden_dish)
-    visible_post = insert_post(db_session.connection(), user_id=visible, dish_id=visible_dish)
+def test_trending_filters_blocked_before_limit(session: Session) -> None:
+    conn = session.connection()
+    blocked = insert_user(conn)
+    visible = insert_user(conn)
+    hidden_dish = insert_dish(conn, name="Hidden dish")
+    visible_dish = insert_dish(conn, name="Visible dish")
+    blocked_post = insert_post(conn, user_id=blocked, dish_id=hidden_dish)
+    visible_post = insert_post(conn, user_id=visible, dish_id=visible_dish)
+    _seed_doc(
+        session,
+        post_id=blocked_post,
+        author_id=blocked,
+        dish_id=hidden_dish,
+        dish_name="Hidden dish",
+    )
+    _seed_doc(
+        session,
+        post_id=visible_post,
+        author_id=visible,
+        dish_id=visible_dish,
+        dish_name="Visible dish",
+    )
     now = datetime.now(tz=UTC)
-    repo = TrendingSnapshotRepository(db_session)
+    repo = TrendingSnapshotRepository(session)
     run = repo.publish(
         TrendingRun(window_start=now - timedelta(days=7), window_end=now, formula_version="test"),
         [SnapshotScore(blocked_post, Decimal("10")), SnapshotScore(visible_post, Decimal("5"))],
@@ -117,10 +165,10 @@ def test_trending_filters_blocked_before_limit(db_session: Session) -> None:
     assert [dish.dish_id for dish in page.items] == [visible_dish]
 
 
-def test_publish_can_roll_back_as_one_transaction(db_session: Session) -> None:
+def test_publish_can_roll_back_as_one_transaction(session: Session) -> None:
     now = datetime.now(tz=UTC)
-    savepoint = db_session.begin_nested()
-    run = TrendingSnapshotRepository(db_session).publish(
+    savepoint = session.begin_nested()
+    run = TrendingSnapshotRepository(session).publish(
         TrendingRun(
             window_start=now - timedelta(days=7), window_end=now, formula_version="rollback"
         ),
@@ -130,4 +178,4 @@ def test_publish_can_roll_back_as_one_transaction(db_session: Session) -> None:
     )
     run_id = run.id
     savepoint.rollback()
-    assert db_session.get(TrendingRun, run_id) is None
+    assert session.get(TrendingRun, run_id) is None

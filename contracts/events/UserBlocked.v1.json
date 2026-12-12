@@ -1,0 +1,12 @@
+{
+  "id": "11111111-1111-4111-8111-000000000010",
+  "type": "UserBlocked",
+  "version": 1,
+  "occurredAt": "2026-12-10T08:30:00Z",
+  "producer": "social",
+  "data": {
+    "blockerId": "12",
+    "blockedId": "30",
+    "blocked": true
+  }
+}

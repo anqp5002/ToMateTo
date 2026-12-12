@@ -20,19 +20,28 @@ from starlette.exceptions import HTTPException
 from strawberry.fastapi import GraphQLRouter
 
 from tomateto.bootstrap.graphql_runtime import configure_graphql, request_context
-from tomateto.business.content.contracts import ContentWritePolicy
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.integration.media_storage import LocalMediaStorage
-from tomateto.presentation.errors import ErrorMapper
 from tomateto.presentation.graphql.schema import schema
-from tomateto.presentation.rest.media import router as media_router
-from tomateto.shared.clock import Clock
-from tomateto.shared.exceptions import DomainError
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.errors import ErrorMapper
+from tomateto.service_kit.errors import SharedDomainError as DomainError
+from tomateto.service_kit.principal import TEST_KEY
+from tomateto.services.content.business.contracts import ContentWritePolicy
+from tomateto.services.content.integration.media_storage import LocalMediaStorage
+from tomateto.services.content.internal_api import router as content_internal_router
+from tomateto.services.content.presentation.rest.media import router as media_router
+from tomateto.services.discovery.internal_api import router as discovery_internal_router
+from tomateto.services.identity.business.config import IdentityConfig
+from tomateto.services.identity.internal_api import router as identity_internal_router
+from tomateto.services.social.internal_api import router as social_internal_router
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.identity_config = IdentityConfig.from_env()
+    raw_internal_key = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").strip()
+    application.state.internal_principal_key = (
+        raw_internal_key.encode("utf-8") if raw_internal_key else TEST_KEY
+    )
     configure_graphql(application)
     application.state.content_write_policy = ContentWritePolicy()
     application.state.content_clock = Clock()
@@ -119,6 +128,10 @@ async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
 
 
 app.include_router(media_router)
+app.include_router(identity_internal_router)
+app.include_router(content_internal_router)
+app.include_router(social_internal_router)
+app.include_router(discovery_internal_router)
 app.include_router(GraphQLRouter(schema, context_getter=request_context), prefix="/graphql")
 
 

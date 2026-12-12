@@ -1,8 +1,9 @@
-"""Test S9.1 `SocialInteractionService.set_like` trên PostgreSQL thật.
+"""Test S9.1 `SocialInteractionService.set_like` trên PostgreSQL thật (`db.testing`).
 
-Bao phủ TC-BE-1301 (idempotent + unlike khi chưa like), TC-BE-1302 (thông báo
-LIKE cùng transaction, không tự thông báo, bài ẩn/chặn → NOT_FOUND, like lại
-tạo thông báo thứ 2), TC-BE-1303 (20 bài → số truy vấn bảng `likes` ≤ 2).
+Bao phủ TC-BE-1301 (idempotent + unlike khi chưa like), TC-BE-1302 (ghi outbox
+`PostLiked` cùng transaction → `InMemoryBus` → consumer Notification tạo T17,
+không tự thông báo, bài ẩn/chặn → NOT_FOUND, like lại tạo thông báo thứ 2),
+TC-BE-1303 (20 bài → số truy vấn bảng `likes` ≤ 2).
 """
 
 from __future__ import annotations
@@ -11,66 +12,87 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Connection, text
+from db.testing import engine, session  # noqa: F401
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from tests.integration.social._helpers import (
+    DbPostCardsLookup,
+    DbPostVisibility,
+    deliver_outbox,
+    seed_author_post,
+    sync_sequences,
+)
 from tests.support.factories import insert_block, insert_post, insert_user
 from tests.support.query_counter import count_queries
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import NOT_FOUND, UNAUTHENTICATED, AuthorizationError, NotFoundError
-from tomateto._stubs.pagination import PageRequest
-from tomateto._stubs.transaction import TransactionManager
-from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from tomateto.business.post.post_gateway import SocialPostRepository
-from tomateto.business.post.post_summary_builder import PostSummaryBuilder
-from tomateto.business.social.block_filter import BlockFilter
-from tomateto.business.social.social_interaction_service import (
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.errors import (
+    NOT_FOUND,
+    UNAUTHENTICATED,
+    AuthorizationError,
+    NotFoundError,
+)
+from tomateto.service_kit.pagination import StubPageRequest as PageRequest
+from tomateto.service_kit.policy import WriteAuthorizationPolicy
+from tomateto.service_kit.principal import Principal
+from tomateto.service_kit.testing import InMemoryBus
+from tomateto.service_kit.transaction import TransactionManager
+from tomateto.services.notification.consumers.post_liked import register_notification_consumers
+from tomateto.services.notification.dataaccess.notification_repository import (
+    NotificationRepository,
+)
+from tomateto.services.notification.domain.notification import NotificationType
+from tomateto.services.social.business.block_filter import BlockFilter
+from tomateto.services.social.business.post_gateway import SocialPostRepository
+from tomateto.services.social.business.post_summary_builder import PostSummaryBuilder
+from tomateto.services.social.business.social_interaction_service import (
     LikeStateData,
     SocialInteractionService,
 )
-from tomateto.dataaccess.social.block_repository import BlockRepository
-from tomateto.dataaccess.social.collection_repository import CollectionRepository
-from tomateto.dataaccess.social.like_repository import LikeRepository
-from tomateto.dataaccess.social.notification_repository import NotificationRepository
-from tomateto.domain.social.notification import Notification, NotificationType
-from tomateto.domain.value.principal import Principal
+from tomateto.services.social.dataaccess.block_repository import BlockRepository
+from tomateto.services.social.dataaccess.collection_repository import CollectionRepository
+from tomateto.services.social.dataaccess.like_repository import LikeRepository
+from tomateto.services.social.events import SocialEvents
 
 
 def _principal(user_id: int) -> Principal:
     return Principal(user_id=user_id, jti=uuid4(), version=1)
 
 
-def _build_service(
-    session: Session,
-    *,
-    notifications: NotificationRepository | None = None,
-) -> SocialInteractionService:
+def _build_service(db_session: Session) -> SocialInteractionService:
     return SocialInteractionService(
-        session=session,
-        transaction=TransactionManager(session),
+        session=db_session,
+        transaction=TransactionManager(db_session),
         policy=WriteAuthorizationPolicy(),
-        posts=SocialPostRepository(session),
-        likes=LikeRepository(session),
-        notifications=notifications or NotificationRepository(session),
-        collections=CollectionRepository(session),
-        block_filter=BlockFilter(BlockRepository(session)),
+        post_visibility=DbPostVisibility(db_session),
+        likes=LikeRepository(db_session),
+        collections=CollectionRepository(db_session),
+        block_filter=BlockFilter(BlockRepository(db_session)),
         clock=FixedClock(datetime(2026, 11, 29, 12, 0, tzinfo=UTC)),
     )
 
 
-def _count_rows(session: Session, table_name: str, where_sql: str, params: dict[str, int]) -> int:
-    total = session.scalar(text(f"SELECT count(*) FROM {table_name} WHERE {where_sql}"), params)  # noqa: S608
+def _count_rows(
+    db_session: Session, table_name: str, where_sql: str, params: dict[str, int]
+) -> int:
+    total = db_session.scalar(text(f"SELECT count(*) FROM {table_name} WHERE {where_sql}"), params)  # noqa: S608
     return int(total or 0)
 
 
-def test_tc_be_1301_set_like_idempotent_and_unlike_when_not_liked(db_session: Session) -> None:
+def test_tc_be_1301_set_like_idempotent_and_unlike_when_not_liked(
+    session: Session,  # noqa: F811
+) -> None:
     """TC-BE-1301: gọi `set_like` lặp cùng tham số trả cùng kết quả, T12 vẫn 1 dòng."""
-    conn = db_session.connection()
+    sync_sequences(session)
+    conn = session.connection()
     author_id = insert_user(conn)
     liker_id = insert_user(conn)
     other_id = insert_user(conn)
     post_id = insert_post(conn, user_id=author_id)
-    service = _build_service(db_session)
+    service = _build_service(session)
+
+    bus = InMemoryBus()
+    register_notification_consumers(bus)
 
     # Khách chưa đăng nhập bị chặn bởi WriteAuthorizationPolicy -> UNAUTHENTICATED.
     with pytest.raises(AuthorizationError) as guest_exc:
@@ -82,25 +104,32 @@ def test_tc_be_1301_set_like_idempotent_and_unlike_when_not_liked(db_session: Se
 
     second = service.set_like(post_id, True, _principal(liker_id))
     assert second == LikeStateData(post_id=post_id, liked=True, like_count=1)
-    assert _count_rows(db_session, "likes", "post_id = :p", {"p": post_id}) == 1
-    assert _count_rows(db_session, "notifications", "user_id = :u", {"u": author_id}) == 1
+    assert _count_rows(session, "likes", "post_id = :p", {"p": post_id}) == 1
+
+    delivered = deliver_outbox(session, bus)
+    assert len(delivered) == 1
+    assert delivered[0].type == "PostLiked"
+    assert _count_rows(session, "notifications", "user_id = :u", {"u": author_id}) == 1
 
     # Unlike khi chưa like là no-op (changed=False), không làm đổi số đếm.
     never_liked = service.set_like(post_id, False, _principal(other_id))
     assert never_liked == LikeStateData(post_id=post_id, liked=False, like_count=1)
-    assert _count_rows(db_session, "likes", "post_id = :p", {"p": post_id}) == 1
+    assert _count_rows(session, "likes", "post_id = :p", {"p": post_id}) == 1
 
     # Bỏ thích bởi người đã thích -> like_count về 0.
     unliked = service.set_like(post_id, False, _principal(liker_id))
     assert unliked == LikeStateData(post_id=post_id, liked=False, like_count=0)
-    assert _count_rows(db_session, "likes", "post_id = :p", {"p": post_id}) == 0
+    assert _count_rows(session, "likes", "post_id = :p", {"p": post_id}) == 0
+    deliver_outbox(session, bus)
+    assert _count_rows(session, "notifications", "user_id = :u", {"u": author_id}) == 1
 
 
 def test_tc_be_1302_like_notifications_self_hidden_blocked_and_relike(
-    db_session: Session,
+    session: Session,  # noqa: F811
 ) -> None:
     """TC-BE-1302: A like B → 1 LIKE; B tự like → 0; bài ẩn/chặn → NOT_FOUND; like lại → 2."""
-    conn = db_session.connection()
+    sync_sequences(session)
+    conn = session.connection()
     author_id = insert_user(conn)
     liker_id = insert_user(conn)
     blocked_user_id = insert_user(conn)
@@ -110,12 +139,15 @@ def test_tc_be_1302_like_notifications_self_hidden_blocked_and_relike(
     # Tác giả chặn `blocked_user_id` -> người bị chặn thấy NOT_FOUND (không lộ FORBIDDEN).
     insert_block(conn, blocker_id=author_id, blocked_id=blocked_user_id)
 
-    service = _build_service(db_session)
+    service = _build_service(session)
+    bus = InMemoryBus()
+    register_notification_consumers(bus)
 
-    # A like bài B -> đúng 1 thông báo LIKE cho B.
+    # A like bài B -> outbox PostLiked -> deliver -> đúng 1 thông báo LIKE cho B.
     state = service.set_like(visible_post, True, _principal(liker_id))
     assert state == LikeStateData(post_id=visible_post, liked=True, like_count=1)
-    notif_page = NotificationRepository(db_session).list_by_user(author_id, PageRequest.default())
+    deliver_outbox(session, bus)
+    notif_page = NotificationRepository(session).list_by_user(author_id, PageRequest.default())
     assert len(notif_page.items) == 1
     assert notif_page.items[0].type is NotificationType.LIKE
     assert notif_page.items[0].actor_id == liker_id
@@ -124,7 +156,8 @@ def test_tc_be_1302_like_notifications_self_hidden_blocked_and_relike(
     # B tự like bài mình -> 0 thông báo thêm.
     self_state = service.set_like(visible_post, True, _principal(author_id))
     assert self_state.like_count == 2
-    assert _count_rows(db_session, "notifications", "user_id = :u", {"u": author_id}) == 1
+    deliver_outbox(session, bus)
+    assert _count_rows(session, "notifications", "user_id = :u", {"u": author_id}) == 1
 
     # Bài is_hidden=true -> NOT_FOUND.
     with pytest.raises(NotFoundError) as hidden_exc:
@@ -139,54 +172,60 @@ def test_tc_be_1302_like_notifications_self_hidden_blocked_and_relike(
     # Like -> bỏ like -> like lại -> sinh thông báo thứ 2 (hành vi v1 được ghi nhận).
     service.set_like(visible_post, False, _principal(liker_id))
     service.set_like(visible_post, True, _principal(liker_id))
-    assert _count_rows(db_session, "notifications", "user_id = :u", {"u": author_id}) == 2
+    deliver_outbox(session, bus)
+    assert _count_rows(session, "notifications", "user_id = :u", {"u": author_id}) == 2
 
 
-def test_tc_be_1302_notification_failure_rolls_back_like_atomically(db_session: Session) -> None:
-    """Thông báo nằm cùng transaction với T12: lỗi ghi thông báo phải rollback cả lượt thích."""
-    conn = db_session.connection()
+def test_tc_be_1302_outbox_failure_rolls_back_like_atomically(
+    session: Session,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Outbox nằm cùng transaction với T12: lỗi ghi outbox phải rollback cả lượt thích."""
+    sync_sequences(session)
+    conn = session.connection()
     author_id = insert_user(conn)
     liker_id = insert_user(conn)
     post_id = insert_post(conn, user_id=author_id)
 
-    class _FailingNotificationRepo(NotificationRepository):
-        def save(self, notification: Notification) -> Notification:
-            raise RuntimeError("Mô phỏng lỗi ghi T17")
+    def _failing_publish(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("Mô phỏng lỗi ghi outbox")
 
-    service = _build_service(db_session, notifications=_FailingNotificationRepo(db_session))
+    monkeypatch.setattr(SocialEvents, "publish_post_liked", _failing_publish)
+    service = _build_service(session)
 
-    with pytest.raises(RuntimeError, match="Mô phỏng lỗi ghi T17"):
+    with pytest.raises(RuntimeError, match="Mô phỏng lỗi ghi outbox"):
         service.set_like(post_id, True, _principal(liker_id))
 
-    assert _count_rows(db_session, "likes", "post_id = :p", {"p": post_id}) == 0
-    assert _count_rows(db_session, "notifications", "user_id = :u", {"u": author_id}) == 0
+    assert _count_rows(session, "likes", "post_id = :p", {"p": post_id}) == 0
+    assert (session.scalar(text("SELECT count(*) FROM outbox WHERE type = 'PostLiked'")) or 0) == 0
 
 
 def test_tc_be_1303_20_posts_like_query_count_bounded(
-    db_connection: Connection,
-    db_session: Session,
+    session: Session,  # noqa: F811
 ) -> None:
     """TC-BE-1303 (NFR-11): 20 bài viết -> tổng truy vấn bảng `likes` ≤ 2 (không N+1)."""
-    author_id = insert_user(db_connection, display_name="Đầu bếp 20 món")
-    db_session.execute(
+    sync_sequences(session)
+    conn = session.connection()
+    author_id = insert_user(conn, display_name="Đầu bếp 20 món")
+    session.execute(
         text("UPDATE users SET public_profile_fields = '{displayName}' WHERE id = :id"),
         {"id": author_id},
     )
-    viewer_id = insert_user(db_connection)
-    other_id = insert_user(db_connection)
-    post_ids = [
-        insert_post(db_connection, user_id=author_id, caption=f"Món số {idx}") for idx in range(20)
-    ]
+    viewer_id = insert_user(conn)
+    other_id = insert_user(conn)
+    post_ids = [insert_post(conn, user_id=author_id, caption=f"Món số {idx}") for idx in range(20)]
+    for idx, pid in enumerate(post_ids):
+        seed_author_post(session, post_id=pid, author_id=author_id, caption=f"Món số {idx}")
 
-    likes = LikeRepository(db_session)
+    likes = LikeRepository(session)
     for idx, pid in enumerate(post_ids):
         if idx % 2 == 0:
             likes.set_state(viewer_id, pid, True)
         if idx % 3 == 0:
             likes.set_state(other_id, pid, True)
-    db_session.flush()
+    session.flush()
 
-    post_repo = SocialPostRepository(db_session)
+    post_repo = SocialPostRepository(session, post_cards=DbPostCardsLookup(session))
     page = post_repo.list_by_author(
         author_id,
         PageRequest(first=20),
@@ -196,8 +235,8 @@ def test_tc_be_1303_20_posts_like_query_count_bounded(
     assert len(page.post_ids) == 20
     views = post_repo.read(page.post_ids, viewer_id, excluded_user_ids=frozenset())
 
-    builder = PostSummaryBuilder(db_session)
-    with count_queries(db_connection) as query_log:
+    builder = PostSummaryBuilder(session)
+    with count_queries(conn) as query_log:
         summaries = builder.build(viewer_id, list(views.values()))
 
     like_queries = query_log.matching("likes")
@@ -212,23 +251,28 @@ def test_tc_be_1303_20_posts_like_query_count_bounded(
         assert summary.author_display_name == "Đầu bếp 20 món"
 
 
-def test_social_schema_set_like_graphql_execute_sync(db_session: Session) -> None:
+def test_social_schema_set_like_graphql_execute_sync(
+    session: Session,  # noqa: F811
+) -> None:
     """Kiểm GraphQL `build_social_schema().execute_sync` cho `setLike` và độ sạch schema."""
     from dataclasses import dataclass
 
-    from tomateto.presentation.graphql.context import RequestContext, SessionVerifier
-    from tomateto.presentation.graphql.social.social_schema import build_social_schema
+    from tomateto.service_kit.graphql_context import RequestContext, SessionVerifier
+    from tomateto.services.social.contracts import PostVisibility
+    from tomateto.services.social.presentation.graphql.social_schema import build_social_schema
 
     @dataclass
     class _Scope:
         session: Session
         session_verifier: SessionVerifier
+        post_visibility: PostVisibility
 
     class _UnusedVerifier:
         def verify_session(self, raw_token: str) -> Principal:
             raise AssertionError("Không dùng trong test này")
 
-    conn = db_session.connection()
+    sync_sequences(session)
+    conn = session.connection()
     author_id = insert_user(conn)
     liker_id = insert_user(conn)
     post_id = insert_post(conn, user_id=author_id)
@@ -239,7 +283,11 @@ def test_social_schema_set_like_graphql_execute_sync(db_session: Session) -> Non
         assert forbidden_field not in sdl
 
     clock = FixedClock(datetime(2026, 11, 29, 12, 0, tzinfo=UTC))
-    scope = _Scope(session=db_session, session_verifier=_UnusedVerifier())
+    scope = _Scope(
+        session=session,
+        session_verifier=_UnusedVerifier(),
+        post_visibility=DbPostVisibility(session),
+    )
     mutation = """
         mutation SetLike($postId: ID!, $liked: Boolean!) {
             setLike(postId: $postId, liked: $liked) {

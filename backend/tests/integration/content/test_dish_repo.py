@@ -3,8 +3,8 @@ import unicodedata
 import pytest
 from sqlalchemy.orm import Session
 
-from tomateto.dataaccess.content.dish_repo import DishRepository
-from tomateto.dataaccess.content.restaurant_repo import RestaurantRepository
+from tomateto.services.content.dataaccess.dish_repo import DishRepository
+from tomateto.services.content.dataaccess.restaurant_repo import RestaurantRepository
 
 
 @pytest.mark.parametrize("name", ["PHỞ BÒ", "  Phở   Bò  ", unicodedata.normalize("NFD", "Phở bò")])

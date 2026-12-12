@@ -44,6 +44,12 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy .
+      - run: pytest -q tests/contract
+      - name: Check individual service boundaries
+        run: |
+          for svc in identity content social notification discovery; do
+            python scripts/check_service.py "$svc"
+          done
       - run: pytest -q
 
   flutter:

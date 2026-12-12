@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
-from tomateto.dataaccess.social.collection_repository import CollectionRepository
+from tomateto.services.social.dataaccess.collection_repository import CollectionRepository
 
 
 def test_tc_db_1402_delete_user_restricted_by_ddl_when_collections_exist(

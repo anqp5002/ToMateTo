@@ -1,4 +1,4 @@
-"""Test S9.2 `CollectionService` và luồng lưu/bỏ lưu trên PostgreSQL thật.
+"""Test S9.2 `CollectionService` và luồng lưu/bỏ lưu trên PostgreSQL thật (`db.testing`).
 
 Bao phủ TC-BE-1305..1308, tự tạo bộ mặc định khi chưa có, phân trang
 `collectionItems` theo cursor `(added_at, post_id)` và dựng `PostSummary` theo lô.
@@ -10,13 +10,20 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Connection, text
+from db.testing import engine, session  # noqa: F401
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from tests.integration.social._helpers import (
+    DbPostCardsLookup,
+    DbPostVisibility,
+    seed_author_post,
+    sync_sequences,
+)
 from tests.support.factories import insert_block, insert_post, insert_user
 from tests.support.query_counter import count_queries
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import (
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.errors import (
     FORBIDDEN,
     NOT_FOUND,
     UNAUTHENTICATED,
@@ -25,22 +32,22 @@ from tomateto._stubs.errors import (
     NotFoundError,
     ValidationError,
 )
-from tomateto._stubs.pagination import PageRequest
-from tomateto._stubs.transaction import TransactionManager
-from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from tomateto.business.post.post_gateway import SocialPostRepository
-from tomateto.business.post.post_summary_builder import PostSummaryBuilder
-from tomateto.business.social.block_filter import BlockFilter
-from tomateto.business.social.collection_service import CollectionService
-from tomateto.business.social.social_interaction_service import (
+from tomateto.service_kit.pagination import StubPageRequest as PageRequest
+from tomateto.service_kit.policy import WriteAuthorizationPolicy
+from tomateto.service_kit.principal import Principal
+from tomateto.service_kit.transaction import TransactionManager
+from tomateto.services.social.business.block_filter import BlockFilter
+from tomateto.services.social.business.collection_service import CollectionService
+from tomateto.services.social.business.post_gateway import SocialPostRepository
+from tomateto.services.social.business.post_summary_builder import PostSummaryBuilder
+from tomateto.services.social.business.social_interaction_service import (
     SaveStateData,
     SocialInteractionService,
 )
-from tomateto.dataaccess.social.block_repository import BlockRepository
-from tomateto.dataaccess.social.collection_repository import CollectionRepository
-from tomateto.dataaccess.social.like_repository import LikeRepository
-from tomateto.dataaccess.social.notification_repository import NotificationRepository
-from tomateto.domain.value.principal import Principal
+from tomateto.services.social.contracts import PostCardsLookup, PostVisibility
+from tomateto.services.social.dataaccess.block_repository import BlockRepository
+from tomateto.services.social.dataaccess.collection_repository import CollectionRepository
+from tomateto.services.social.dataaccess.like_repository import LikeRepository
 
 
 def _principal(user_id: int) -> Principal:
@@ -48,49 +55,53 @@ def _principal(user_id: int) -> Principal:
 
 
 def _build_services(
-    session: Session,
+    db_session: Session,
 ) -> tuple[SocialInteractionService, CollectionService]:
-    tx = TransactionManager(session)
+    tx = TransactionManager(db_session)
     policy = WriteAuthorizationPolicy()
-    posts = SocialPostRepository(session)
-    collections = CollectionRepository(session)
-    block_filter = BlockFilter(BlockRepository(session))
+    posts = SocialPostRepository(
+        db_session,
+        post_visibility=DbPostVisibility(db_session),
+        post_cards=DbPostCardsLookup(db_session),
+    )
+    collections = CollectionRepository(db_session)
+    block_filter = BlockFilter(BlockRepository(db_session))
     interaction = SocialInteractionService(
-        session=session,
+        session=db_session,
         transaction=tx,
         policy=policy,
-        posts=posts,
-        likes=LikeRepository(session),
-        notifications=NotificationRepository(session),
+        post_visibility=posts,
+        likes=LikeRepository(db_session),
         collections=collections,
         block_filter=block_filter,
         clock=FixedClock(datetime(2026, 11, 29, 12, 0, tzinfo=UTC)),
     )
     collection_service = CollectionService(
-        session=session,
+        session=db_session,
         transaction=tx,
         policy=policy,
         collections=collections,
         posts=posts,
-        post_summary_builder=PostSummaryBuilder(session),
+        post_summary_builder=PostSummaryBuilder(db_session),
         block_filter=block_filter,
     )
     return interaction, collection_service
 
 
 def test_tc_be_1305_save_post_twice_single_row_and_auto_creates_default(
-    db_session: Session,
+    session: Session,  # noqa: F811
 ) -> None:
     """TC-BE-1305: `savePost` hai lần → 1 dòng T15, tự tạo bộ mặc định đúng 1 lần."""
-    conn = db_session.connection()
+    sync_sequences(session)
+    conn = session.connection()
     owner_id = insert_user(conn)
     other_id = insert_user(conn)
     author_id = insert_user(conn)
     post_id = insert_post(conn, user_id=author_id)
     hidden_post = insert_post(conn, user_id=author_id, is_hidden=True)
 
-    interaction, collections = _build_services(db_session)
-    repo = CollectionRepository(db_session)
+    interaction, collections = _build_services(session)
+    repo = CollectionRepository(session)
 
     # Khách chưa đăng nhập -> UNAUTHENTICATED.
     with pytest.raises(AuthorizationError) as guest_exc:
@@ -106,11 +117,11 @@ def test_tc_be_1305_save_post_twice_single_row_and_auto_creates_default(
     second = interaction.save_post(post_id, None, _principal(owner_id))
     assert second == SaveStateData(saved=True, collection_id=first.collection_id)
 
-    default_count = db_session.scalar(
+    default_count = session.scalar(
         text("SELECT count(*) FROM collections WHERE user_id = :u AND is_default = true"),
         {"u": owner_id},
     )
-    item_count = db_session.scalar(
+    item_count = session.scalar(
         text("SELECT count(*) FROM collection_items WHERE collection_id = :c AND post_id = :p"),
         {"c": first.collection_id, "p": post_id},
     )
@@ -127,6 +138,10 @@ def test_tc_be_1305_save_post_twice_single_row_and_auto_creates_default(
     )
     assert repo.count_items(custom.id) == 1
 
+    # Outbox ghi đúng 2 sự kiện PostSaved (1 cho bộ mặc định, 1 cho bộ riêng).
+    saved_events = session.scalar(text("SELECT count(*) FROM outbox WHERE type = 'PostSaved'"))
+    assert int(saved_events or 0) == 2
+
     # Bài ẩn -> NOT_FOUND; bộ của người khác -> NOT_FOUND.
     with pytest.raises(NotFoundError) as hidden_exc:
         interaction.save_post(hidden_post, None, _principal(owner_id))
@@ -138,17 +153,18 @@ def test_tc_be_1305_save_post_twice_single_row_and_auto_creates_default(
 
 
 def test_tc_be_1306_remove_saved_post_missing_collection_id_only_removes_default(
-    db_session: Session,
+    session: Session,  # noqa: F811
 ) -> None:
     """TC-BE-1306 (O12): `removeSavedPost` thiếu `collectionId` chỉ bỏ ở bộ mặc định."""
-    conn = db_session.connection()
+    sync_sequences(session)
+    conn = session.connection()
     owner_id = insert_user(conn)
     other_id = insert_user(conn)
     author_id = insert_user(conn)
     post_id = insert_post(conn, user_id=author_id)
 
-    interaction, collections = _build_services(db_session)
-    repo = CollectionRepository(db_session)
+    interaction, collections = _build_services(session)
+    repo = CollectionRepository(session)
 
     saved_default = interaction.save_post(post_id, None, _principal(owner_id))
     assert saved_default.collection_id is not None
@@ -173,17 +189,18 @@ def test_tc_be_1306_remove_saved_post_missing_collection_id_only_removes_default
 
 
 def test_tc_be_1307_other_collection_not_found_and_default_cannot_rename_or_delete(
-    db_session: Session,
+    session: Session,  # noqa: F811
 ) -> None:
     """TC-BE-1307: bộ người khác → NOT_FOUND; đổi tên/xoá bộ mặc định → FORBIDDEN."""
-    conn = db_session.connection()
+    sync_sequences(session)
+    conn = session.connection()
     owner_id = insert_user(conn)
     other_id = insert_user(conn)
     author_id = insert_user(conn)
     post_id = insert_post(conn, user_id=author_id)
 
-    interaction, collections = _build_services(db_session)
-    repo = CollectionRepository(db_session)
+    interaction, collections = _build_services(session)
+    repo = CollectionRepository(session)
 
     saved = interaction.save_post(post_id, None, _principal(owner_id))
     assert saved.collection_id is not None
@@ -224,12 +241,13 @@ def test_tc_be_1307_other_collection_not_found_and_default_cannot_rename_or_dele
 
 
 def test_tc_be_1308_duplicate_collection_name_returns_validation_failed(
-    db_session: Session,
+    session: Session,  # noqa: F811
 ) -> None:
     """TC-BE-1308: hai bộ cùng tên (chuẩn hoá) → `VALIDATION_FAILED` `DUPLICATE`."""
-    conn = db_session.connection()
+    sync_sequences(session)
+    conn = session.connection()
     owner_id = insert_user(conn)
-    _, collections = _build_services(db_session)
+    _, collections = _build_services(session)
 
     created = collections.create("  Quán   Phở  ", _principal(owner_id))
     assert created.name == "Quán   Phở"
@@ -248,42 +266,55 @@ def test_tc_be_1308_duplicate_collection_name_returns_validation_failed(
 
 
 def test_collection_items_cursor_pagination_block_filter_and_batch_summary(
-    db_connection: Connection,
-    db_session: Session,
+    session: Session,  # noqa: F811
 ) -> None:
     """`collectionItems` phân trang `(added_at, post_id)`, lọc chặn/ẩn, build `PostSummary`."""
-    owner_id = insert_user(db_connection)
-    author_id = insert_user(db_connection, display_name="Tác giả A")
-    blocked_author = insert_user(db_connection, display_name="Bị chặn")
-    insert_block(db_connection, blocker_id=owner_id, blocked_id=blocked_author)
+    sync_sequences(session)
+    conn = session.connection()
+    owner_id = insert_user(conn)
+    author_id = insert_user(conn, display_name="Tác giả A")
+    blocked_author = insert_user(conn, display_name="Bị chặn")
+    insert_block(conn, blocker_id=owner_id, blocked_id=blocked_author)
 
     base_time = datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
     visible_posts = [
         insert_post(
-            db_connection,
+            conn,
             user_id=author_id,
             caption=f"Bài {idx}",
             created_at=base_time + timedelta(minutes=idx),
         )
         for idx in range(5)
     ]
-    blocked_post = insert_post(db_connection, user_id=blocked_author, caption="Ẩn do chặn")
-    hidden_post = insert_post(db_connection, user_id=author_id, caption="Ẩn", is_hidden=True)
+    for idx, pid in enumerate(visible_posts):
+        seed_author_post(
+            session,
+            post_id=pid,
+            author_id=author_id,
+            caption=f"Bài {idx}",
+            created_at=base_time + timedelta(minutes=idx),
+        )
+    blocked_post = insert_post(conn, user_id=blocked_author, caption="Ẩn do chặn")
+    seed_author_post(session, post_id=blocked_post, author_id=blocked_author, caption="Ẩn do chặn")
+    hidden_post = insert_post(conn, user_id=author_id, caption="Ẩn", is_hidden=True)
+    seed_author_post(
+        session, post_id=hidden_post, author_id=author_id, caption="Ẩn", is_hidden=True
+    )
 
-    _, collections = _build_services(db_session)
+    _, collections = _build_services(session)
     col = collections.create("Bộ kiểm phân trang", _principal(owner_id))
 
     # Chèn trực tiếp với `added_at` xác định (có hai bài trùng giây để kiểm tie-break `post_id`).
     for idx, pid in enumerate([*visible_posts, blocked_post, hidden_post]):
         added_at = base_time + timedelta(seconds=idx if idx < 3 else 3)
-        db_session.execute(
+        session.execute(
             text(
                 "INSERT INTO collection_items (collection_id, post_id, added_at)"
                 " VALUES (:cid, :pid, :added_at)"
             ),
             {"cid": col.id, "pid": pid, "added_at": added_at},
         )
-    db_session.flush()
+    session.flush()
 
     # Kiểm `saved_collection` trả đúng bộ chứa bài.
     found = collections.saved_collection(visible_posts[0], _principal(owner_id))
@@ -293,7 +324,7 @@ def test_collection_items_cursor_pagination_block_filter_and_batch_summary(
     # Phân trang hết 5 bài hiển thị (2 + 2 + 1), không có bài ẩn hay bị chặn.
     collected_ids: list[int] = []
     cursor: str | None = None
-    with count_queries(db_connection) as first_page_log:
+    with count_queries(conn) as first_page_log:
         page1 = collections.list_collection_items(
             col.id, PageRequest(first=2, after=cursor), _principal(owner_id)
         )
@@ -326,33 +357,42 @@ def test_collection_items_cursor_pagination_block_filter_and_batch_summary(
 
 
 def test_social_schema_collection_queries_and_mutations_execute_sync(
-    db_session: Session,
+    session: Session,  # noqa: F811
 ) -> None:
     """Kiểm luồng GraphQL đầy đủ cho collection qua `build_social_schema().execute_sync`."""
     from dataclasses import dataclass
 
-    from tomateto.presentation.graphql.context import RequestContext, SessionVerifier
-    from tomateto.presentation.graphql.social.social_schema import build_social_schema
+    from tomateto.service_kit.graphql_context import RequestContext, SessionVerifier
+    from tomateto.services.social.presentation.graphql.social_schema import build_social_schema
 
     @dataclass
     class _Scope:
         session: Session
         session_verifier: SessionVerifier
+        post_visibility: PostVisibility
+        post_cards_lookup: PostCardsLookup
 
     class _UnusedVerifier:
         def verify_session(self, raw_token: str) -> Principal:
             raise AssertionError("Không dùng trong test này")
 
-    conn = db_session.connection()
+    sync_sequences(session)
+    conn = session.connection()
     owner_id = insert_user(conn, display_name="Chủ bộ")
     author_id = insert_user(conn, display_name="Tác giả món")
     post_id = insert_post(conn, user_id=author_id, caption="Bánh mì nóng giòn")
+    seed_author_post(session, post_id=post_id, author_id=author_id, caption="Bánh mì nóng giòn")
 
     schema = build_social_schema()
     clock = FixedClock(datetime(2026, 11, 29, 12, 0, tzinfo=UTC))
     ctx = RequestContext(
         _principal(owner_id),
-        _Scope(session=db_session, session_verifier=_UnusedVerifier()),
+        _Scope(
+            session=session,
+            session_verifier=_UnusedVerifier(),
+            post_visibility=DbPostVisibility(session),
+            post_cards_lookup=DbPostCardsLookup(session),
+        ),
         clock,
     )
 

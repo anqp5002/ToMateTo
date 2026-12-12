@@ -1,0 +1,10 @@
+{
+  "id": "11111111-1111-4111-8111-000000000006",
+  "type": "PostDeleted",
+  "version": 1,
+  "occurredAt": "2026-12-10T08:10:00Z",
+  "producer": "content",
+  "data": {
+    "postId": "501"
+  }
+}

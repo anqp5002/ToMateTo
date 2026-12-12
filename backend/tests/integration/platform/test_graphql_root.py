@@ -10,11 +10,15 @@ from pytest import MonkeyPatch
 from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
 
-from tomateto._stubs.clock import Clock
-from tomateto.business.identity.config import IdentityConfig
-from tomateto.business.identity.session_token_service import SessionTokenService
-from tomateto.dataaccess.identity.account_repository import AccountRepository
 from tomateto.main import app
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.consumer_runner import ConsumerRunner
+from tomateto.service_kit.relay import OutboxRelay
+from tomateto.service_kit.stream import InMemoryStreamTransport
+from tomateto.services.discovery.consumers.handlers import register_consumers
+from tomateto.services.identity.business.config import IdentityConfig
+from tomateto.services.identity.business.session_token_service import SessionTokenService
+from tomateto.services.identity.dataaccess.account_repository import AccountRepository
 
 
 def _png() -> bytes:
@@ -96,6 +100,18 @@ def test_one_graphql_endpoint_serves_all_s9_groups(
         assert like == {"postId": post_id, "liked": True, "likeCount": 1}
         profile = gql("query($id:ID!){profile(userId:$id){id visibleFields}}", {"id": owner_id})
         assert profile["profile"]["id"] == str(owner_id)
+
+        # Deliver outbox events (PostCreated, PostLiked) to Discovery's read model.
+        transport = InMemoryStreamTransport()
+        relay = OutboxRelay(app.state.graphql_session_factory, transport)
+        discovery_runner = ConsumerRunner(
+            consumer="discovery-relay",
+            session_factory=app.state.graphql_session_factory,
+            transport=transport,
+        )
+        register_consumers(discovery_runner)
+        assert relay.run_once() == 2
+        assert discovery_runner.run_once() == 2
 
         # Discovery (signed in, so the wired BlockFilter is used) + Assistant.
         search = gql(

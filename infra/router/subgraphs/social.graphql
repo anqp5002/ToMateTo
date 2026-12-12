@@ -1,0 +1,130 @@
+schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@external", "@key"]) {
+  query: Query
+  mutation: Mutation
+}
+
+type Collection {
+  id: ID!
+  name: String!
+  isDefault: Boolean!
+  itemCount: Int!
+}
+
+type CollectionConnection {
+  edges: [CollectionEdge!]!
+  pageInfo: PageInfo!
+}
+
+type CollectionEdge {
+  cursor: String!
+  node: Collection!
+}
+
+input CollectionInput {
+  name: String!
+}
+
+scalar Cursor
+
+"""Date with time (isoformat)"""
+scalar DateTime
+
+type LikeState {
+  postId: ID!
+  liked: Boolean!
+  likeCount: Int!
+}
+
+type Mutation {
+  setLike(postId: ID!, liked: Boolean!): LikeState!
+  savePost(postId: ID!, collectionId: ID = null): SaveState!
+  removeSavedPost(postId: ID!, collectionId: ID = null): SaveState!
+  createCollection(input: CollectionInput!): Collection!
+  renameCollection(input: RenameCollectionInput!): Collection!
+  deleteCollection(collectionId: ID!): SuccessPayload!
+}
+
+type PageInfo {
+  endCursor: Cursor
+  hasNextPage: Boolean!
+}
+
+input PageInput {
+  first: Int = 10
+  after: Cursor = null
+}
+
+extend type Post @key(fields: "id") {
+  id: ID! @external
+  likeCount: Int!
+  isLikedByViewer: Boolean
+  isSavedByViewer: Boolean
+}
+
+type PostSummary {
+  postId: ID!
+  authorId: ID!
+  authorDisplayName: String
+  captionExcerpt: String
+  firstImageUrl: String
+  likeCount: Int!
+  commentCount: Int!
+  likedByMe: Boolean!
+  savedByMe: Boolean!
+  createdAt: DateTime!
+}
+
+type PostSummaryConnection {
+  edges: [PostSummaryEdge!]!
+  pageInfo: PageInfo!
+}
+
+type PostSummaryEdge {
+  cursor: String!
+  node: PostSummary!
+}
+
+type Profile {
+  id: ID!
+  username: String
+  displayName: String
+  bio: String
+  avatarUrl: String
+  visibleFields: [String!]!
+  postCount: Int
+  followerCount: Int
+  followingCount: Int
+  isFollowing: Boolean
+}
+
+type Query {
+  _entities(representations: [_Any!]!): [_Entity]!
+  _service: _Service!
+  profile(userId: ID!): Profile!
+  profilePosts(userId: ID!, page: PageInput = null): PostSummaryConnection!
+  myCollections(page: PageInput = null): CollectionConnection!
+  collectionItems(collectionId: ID!, page: PageInput = null): PostSummaryConnection!
+  savedCollection(postId: ID!): Collection
+}
+
+input RenameCollectionInput {
+  collectionId: ID!
+  name: String!
+}
+
+type SaveState {
+  saved: Boolean!
+  collectionId: ID
+}
+
+type SuccessPayload {
+  success: Boolean!
+}
+
+scalar _Any
+
+union _Entity = Post
+
+type _Service {
+  sdl: String!
+}
