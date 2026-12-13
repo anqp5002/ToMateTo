@@ -24,7 +24,6 @@ from tomateto.presentation.graphql.schema import schema
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.errors import ErrorMapper
 from tomateto.service_kit.errors import SharedDomainError as DomainError
-from tomateto.service_kit.principal import TEST_KEY
 from tomateto.services.content.business.contracts import ContentWritePolicy
 from tomateto.services.content.integration.media_storage import LocalMediaStorage
 from tomateto.services.content.internal_api import router as content_internal_router
@@ -40,7 +39,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.identity_config = IdentityConfig.from_env()
     raw_internal_key = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").strip()
     application.state.internal_principal_key = (
-        raw_internal_key.encode("utf-8") if raw_internal_key else TEST_KEY
+        raw_internal_key.encode("utf-8") if raw_internal_key else None
     )
     configure_graphql(application)
     application.state.content_write_policy = ContentWritePolicy()

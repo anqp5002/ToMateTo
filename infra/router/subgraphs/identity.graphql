@@ -1,0 +1,22 @@
+schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key"]) {
+  query: Query
+}
+
+type PublicUser @key(fields: "id") {
+  id: ID!
+  displayName: String
+  avatarUrl: String
+}
+
+type Query {
+  _entities(representations: [_Any!]!): [_Entity]!
+  _service: _Service!
+}
+
+scalar _Any
+
+union _Entity = PublicUser
+
+type _Service {
+  sdl: String!
+}

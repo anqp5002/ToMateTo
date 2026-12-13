@@ -13,7 +13,7 @@ import redis
 from tomateto.service_kit.events import Event
 
 DEFAULT_REDIS_URL: Final = "redis://127.0.0.1:56379/0"
-DEFAULT_STREAM_PREFIX: Final = "tomateto:events:"
+DEFAULT_STREAM_PREFIX: Final = "events:"
 
 
 def stream_name_for(event_type: str, prefix: str = DEFAULT_STREAM_PREFIX) -> str:
@@ -144,7 +144,7 @@ class RedisStreamTransport:
     def publish(self, event: Event) -> str:
         stream = stream_name_for(event.type, self._prefix)
         payload = json.dumps(event.to_dict(), separators=(",", ":"))
-        raw_id = self._client.xadd(stream, {"payload": payload})
+        raw_id = self._client.xadd(stream, {"event": payload})
         return _decode_text(raw_id)
 
     def ensure_group(self, stream: str, group: str) -> None:
@@ -227,9 +227,9 @@ def _parse_xreadgroup(raw_batches: object) -> list[StreamMessage]:
             fields = record[1]
             if not isinstance(fields, dict):
                 continue
-            raw_payload = fields.get("payload")
+            raw_payload = fields.get("event")
             if raw_payload is None:
-                raw_payload = fields.get(b"payload")
+                raw_payload = fields.get(b"event")
             if raw_payload is None:
                 continue
             parsed = json.loads(_decode_text(raw_payload))

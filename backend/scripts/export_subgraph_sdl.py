@@ -1,4 +1,4 @@
-"""Export Strawberry Federation SDL files for content and social subgraphs.
+"""Export Strawberry Federation SDL files for all 4 subgraphs.
 
 Usage (from repository root):
     python backend/scripts/export_subgraph_sdl.py
@@ -21,11 +21,15 @@ if str(SRC_ROOT) not in sys.path:
 
 def _subgraph_exporters() -> dict[str, Callable[[], str]]:
     from tomateto.services.content.federation import export_sdl as export_content_sdl
+    from tomateto.services.discovery.federation import export_sdl as export_discovery_sdl
+    from tomateto.services.identity.federation import export_sdl as export_identity_sdl
     from tomateto.services.social.federation import export_sdl as export_social_sdl
 
     return {
+        "identity": export_identity_sdl,
         "content": export_content_sdl,
         "social": export_social_sdl,
+        "discovery": export_discovery_sdl,
     }
 
 

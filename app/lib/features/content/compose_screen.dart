@@ -8,6 +8,7 @@ import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
 import '../../shared/widgets/labeled_field.dart';
+import '../../shared/widgets/service_unavailable_banner.dart';
 import '../compose/post_editor_controller.dart';
 import 'content_tokens.dart';
 
@@ -308,6 +309,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
                         switch (image.failure?.kind) {
                           FailureKind.validation => 'Ảnh không hợp lệ.',
                           FailureKind.unauthenticated => 'Cần đăng nhập lại.',
+                          FailureKind.serviceUnavailable =>
+                            ServiceUnavailableBanner.defaultMessage,
                           _ => 'Tải ảnh lỗi.',
                         },
                         maxLines: 1,
@@ -547,22 +550,27 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 ),
               ] else if (controller.failure != null) ...[
                 const SizedBox(height: AppTokens.space16),
-                Container(
-                  padding: const EdgeInsets.all(AppTokens.space12),
-                  decoration: BoxDecoration(
-                    color: AppTokens.errorBackground,
-                    borderRadius: BorderRadius.circular(
-                      AppTokens.controlRadius,
+                if (controller.failure!.kind == FailureKind.serviceUnavailable)
+                  ServiceUnavailableBanner(
+                    onRetry: submitDisabled ? null : submit,
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(AppTokens.space12),
+                    decoration: BoxDecoration(
+                      color: AppTokens.errorBackground,
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.controlRadius,
+                      ),
+                    ),
+                    child: const Text(
+                      'Chưa đăng được bài. Vui lòng kiểm tra dữ liệu và thử lại.',
+                      style: TextStyle(
+                        fontSize: AppTokens.body,
+                        color: AppTokens.error,
+                      ),
                     ),
                   ),
-                  child: const Text(
-                    'Chưa đăng được bài. Vui lòng kiểm tra dữ liệu và thử lại.',
-                    style: TextStyle(
-                      fontSize: AppTokens.body,
-                      color: AppTokens.error,
-                    ),
-                  ),
-                ),
               ],
               const SizedBox(height: AppTokens.space16),
               Wrap(

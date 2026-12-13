@@ -1,5 +1,5 @@
-# Apollo Router configuration for ToMateTo (Sprint A scaffold).
-# Subgraph descriptors: ./subgraphs/content.yaml, ./subgraphs/social.yaml
+# Apollo Router configuration for ToMateTo (Sprint B — 4 subgraphs).
+# Subgraph descriptors: ./subgraphs/{identity,content,social,discovery}.yaml
 supergraph:
   listen: 0.0.0.0:4000
   introspection: true
@@ -11,6 +11,8 @@ headers:
           named: x-request-id
       - propagate:
           named: x-principal
+      - propagate:
+          named: x-auth-error
       - propagate:
           named: authorization
 

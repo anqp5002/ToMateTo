@@ -9,6 +9,7 @@ import '../../core/result/result.dart';
 import '../../core/state/list_state.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/async_feedback.dart';
+import '../../shared/widgets/service_unavailable_banner.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
 
@@ -305,10 +306,12 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         messenger?.showSnackBar(
           SnackBar(
             content: Text(
-              SocialErrorMessages.forCollectionMutation(
-                failure,
-                isDeleteDefault: widget.controller.collection.isDefault,
-              ),
+              failure.kind == FailureKind.serviceUnavailable
+                  ? ServiceUnavailableBanner.defaultMessage
+                  : SocialErrorMessages.forCollectionMutation(
+                      failure,
+                      isDeleteDefault: widget.controller.collection.isDefault,
+                    ),
             ),
             backgroundColor: AppTokens.error,
           ),
@@ -328,7 +331,11 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     if (failure != null) {
       messenger?.showSnackBar(
         SnackBar(
-          content: Text(SocialErrorMessages.forSave(failure)),
+          content: Text(
+            failure.kind == FailureKind.serviceUnavailable
+                ? ServiceUnavailableBanner.defaultMessage
+                : SocialErrorMessages.forSave(failure),
+          ),
           backgroundColor: AppTokens.error,
         ),
       );
@@ -401,6 +408,19 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                     child: const Text('Đăng nhập'),
                   ),
                 ],
+              ),
+            ),
+          );
+        }
+        if (failure?.kind == FailureKind.serviceUnavailable) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppTokens.space16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: ServiceUnavailableBanner(
+                  onRetry: widget.controller.load,
+                ),
               ),
             ),
           );
@@ -496,7 +516,9 @@ final class _RenameCollectionDialogState
       case Failure<CollectionSummary>(:final failure):
         setState(() {
           _submitting = false;
-          _errorText = SocialErrorMessages.forCollectionMutation(failure);
+          _errorText = failure.kind == FailureKind.serviceUnavailable
+              ? ServiceUnavailableBanner.defaultMessage
+              : SocialErrorMessages.forCollectionMutation(failure);
         });
     }
   }

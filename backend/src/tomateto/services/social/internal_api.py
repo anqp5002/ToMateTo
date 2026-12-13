@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from tomateto.service_kit.db import make_engine, resolve_database_url, session_factory
 from tomateto.service_kit.errors import UNAUTHENTICATED
-from tomateto.service_kit.principal import TEST_KEY, verify
+from tomateto.service_kit.principal import verify
 from tomateto.services.social.business.block_cache import BlockCache, InMemoryBlockCache
 from tomateto.services.social.dataaccess.block_repository import BlockRepository
 
@@ -24,10 +24,12 @@ def _resolve_signing_key(request: Request) -> bytes:
     configured = getattr(state, "internal_principal_key", None) if state is not None else None
     if isinstance(configured, bytes | bytearray) and configured:
         return bytes(configured)
-    env_raw = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").encode("utf-8")
+    if isinstance(configured, str) and configured.strip():
+        return configured.strip().encode("utf-8")
+    env_raw = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").strip()
     if env_raw:
-        return env_raw
-    return TEST_KEY
+        return env_raw.encode("utf-8")
+    raise HTTPException(status_code=503, detail="INTERNAL_PRINCIPAL_KEY is not configured.")
 
 
 def _resolve_block_cache(request: Request) -> BlockCache:

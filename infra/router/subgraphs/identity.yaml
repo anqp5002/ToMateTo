@@ -1,0 +1,4 @@
+name: identity
+routing_url: http://identity:8000/graphql
+schema:
+  file: ./identity.graphql

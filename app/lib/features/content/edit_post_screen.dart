@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/failure/app_failure.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_chip.dart';
 import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
+import '../../shared/widgets/service_unavailable_banner.dart';
 import '../compose/post_editor_controller.dart';
 import 'compose_screen.dart';
 import 'content_tokens.dart';
@@ -237,7 +239,10 @@ class _EditPostScreenState extends State<EditPostScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            image.failureMessage,
+                            image.failure?.kind ==
+                                    FailureKind.serviceUnavailable
+                                ? ServiceUnavailableBanner.defaultMessage
+                                : image.failureMessage,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -400,20 +405,26 @@ class _EditPostScreenState extends State<EditPostScreen> {
               ),
             ] else if (activeController?.failure != null) ...[
               const SizedBox(height: AppTokens.space16),
-              Container(
-                padding: const EdgeInsets.all(AppTokens.space12),
-                decoration: BoxDecoration(
-                  color: AppTokens.errorBackground,
-                  borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-                ),
-                child: const Text(
-                  'Chưa lưu được thay đổi. Vui lòng kiểm tra dữ liệu và thử lại.',
-                  style: TextStyle(
-                    fontSize: AppTokens.body,
-                    color: AppTokens.error,
+              if (activeController!.failure!.kind ==
+                  FailureKind.serviceUnavailable)
+                ServiceUnavailableBanner(onRetry: saveDisabled ? null : submit)
+              else
+                Container(
+                  padding: const EdgeInsets.all(AppTokens.space12),
+                  decoration: BoxDecoration(
+                    color: AppTokens.errorBackground,
+                    borderRadius: BorderRadius.circular(
+                      AppTokens.controlRadius,
+                    ),
+                  ),
+                  child: const Text(
+                    'Chưa lưu được thay đổi. Vui lòng kiểm tra dữ liệu và thử lại.',
+                    style: TextStyle(
+                      fontSize: AppTokens.body,
+                      color: AppTokens.error,
+                    ),
                   ),
                 ),
-              ),
             ],
             const SizedBox(height: AppTokens.space16),
             Wrap(

@@ -102,7 +102,7 @@ class _FakeSession:
 
 
 def test_stream_name_uses_type_suffix() -> None:
-    assert stream_name_for("PostLiked") == "tomateto:events:PostLiked"
+    assert stream_name_for("PostLiked") == "events:PostLiked"
 
 
 def test_outbox_relay_publishes_three_rows_and_skips_published_on_rerun() -> None:

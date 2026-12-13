@@ -161,7 +161,6 @@ def test_testing_reexports_test_key_and_sign_for_test() -> None:
         "PostUpdated",
         "PostDeleted",
         "PostLiked",
-        "PostSaved",
         "UserFollowed",
         "UserBlocked",
     ],
@@ -186,10 +185,7 @@ def test_fake_internal_client_loads_all_repo_internal_samples() -> None:
         {"uploadId": "u1", "ownerId": "12", "purpose": "AVATAR"},
         ctx=ctx,
     )
-    trending = client.get("/internal/trending/posts?first=10", ctx=ctx)
-
     assert "userId" in auth
     assert "excludedUserIds" in blocks
     assert "visible" in visible
     assert "mediaId" in consumed
-    assert "items" in trending

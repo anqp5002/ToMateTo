@@ -19,7 +19,7 @@ from tomateto.service_kit.errors import (
     ValidationError,
 )
 from tomateto.service_kit.pagination import StubPageRequest as PageRequest
-from tomateto.service_kit.principal import TEST_KEY, Principal, verify
+from tomateto.service_kit.principal import Principal, verify
 from tomateto.services.discovery.business.config import AssistantConfig
 from tomateto.services.discovery.business.trending_service import TrendingService
 from tomateto.services.discovery.contracts import BlockLookup
@@ -31,10 +31,12 @@ def _resolve_signing_key(request: Request) -> bytes:
     state_key = getattr(request.app.state, "internal_principal_key", None)
     if isinstance(state_key, bytes) and state_key:
         return state_key
-    env_key = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").encode("utf-8")
+    if isinstance(state_key, str) and state_key.strip():
+        return state_key.strip().encode("utf-8")
+    env_key = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").strip()
     if env_key:
-        return env_key
-    return TEST_KEY
+        return env_key.encode("utf-8")
+    raise HTTPException(status_code=503, detail="INTERNAL_PRINCIPAL_KEY is not configured.")
 
 
 def _verify_internal_principal(request: Request) -> Principal | None:

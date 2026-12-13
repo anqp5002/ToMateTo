@@ -18,6 +18,7 @@ from tomateto.service_kit.internal_client import InternalClient, _resolve_reques
 from tomateto.service_kit.principal import TEST_KEY, sign_for_test
 
 _TEMPLATE_SEGMENT = re.compile(r"^\{[^/]+\}$")
+_PLACEHOLDER_SEGMENTS = frozenset({"id", "userId", "postId"})
 
 
 def _default_contracts_dir() -> Path:
@@ -177,7 +178,7 @@ def _segments_match(pattern: list[str], target: list[str]) -> bool:
     if len(pattern) != len(target):
         return False
     return all(
-        pat == tgt or _TEMPLATE_SEGMENT.match(pat) is not None
+        pat == tgt or _TEMPLATE_SEGMENT.match(pat) is not None or pat in _PLACEHOLDER_SEGMENTS
         for pat, tgt in zip(pattern, target, strict=True)
     )
 

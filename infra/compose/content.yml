@@ -1,0 +1,106 @@
+# Content service + orphan media cleanup worker + outbox relay + consumers.
+# Run with base: docker compose -f infra/compose/base.yml -f infra/compose/content.yml up -d
+
+x-backend-build: &backend-build
+  context: ../..
+  dockerfile: backend/Dockerfile
+
+x-content-env: &content-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tomateto}:${POSTGRES_PASSWORD:-tomateto}@postgres:5432/${POSTGRES_DB:-tomateto}
+  REDIS_URL: redis://redis:6379/0
+  SERVICE_SCHEMA: content
+  CONTENT_DB_SCHEMA: content
+  UPLOAD_DIR: /srv/uploads
+  MEDIA_ROOT: /srv/uploads/media
+  INTERNAL_PRINCIPAL_KEY: ${INTERNAL_PRINCIPAL_KEY:-tomateto-dev-internal-key}
+  SOCIAL_SERVICE_URL: ${SOCIAL_SERVICE_URL:-http://social:8000}
+  DISCOVERY_SERVICE_URL: ${DISCOVERY_SERVICE_URL:-http://discovery:8000}
+
+services:
+  content:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      <<: *content-env
+    ports:
+      - "127.0.0.1:${CONTENT_PORT:-8002}:8000"
+    volumes:
+      - uploads:/srv/uploads
+    command:
+      [
+        "sh",
+        "-c",
+        "alembic -c db/migrations/content/alembic.ini upgrade head && exec uvicorn tomateto.services.content.app:app --host 0.0.0.0 --port 8000 --workers 1",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=3)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  content-cleanup-worker:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *content-env
+    volumes:
+      - uploads:/srv/uploads
+    command:
+      [
+        "sh",
+        "-c",
+        "while true; do python -m tomateto.services.content.bootstrap.run_cleanup || true; sleep ${CONTENT_CLEANUP_INTERVAL_S:-3600}; done",
+      ]
+    depends_on:
+      content:
+        condition: service_healthy
+
+  content-relay:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *content-env
+    command: ["python", "-m", "tomateto.service_kit.run_relay", "--schema", "content"]
+    depends_on:
+      content:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  content-consumers:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *content-env
+    command:
+      [
+        "python",
+        "-m",
+        "tomateto.service_kit.run_consumers",
+        "--service",
+        "content",
+        "--schema",
+        "content",
+      ]
+    depends_on:
+      content:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  uploads:

@@ -53,7 +53,9 @@ def _load_schema(event_type: str) -> dict[str, object]:
     return cast(
         dict[str, object],
         json.loads(
-            (CONTRACTS_DIR / "events" / f"{event_type}.v1.schema.json").read_text(encoding="utf-8")
+            (CONTRACTS_DIR / "events" / "schema" / f"{event_type}.v1.schema.json").read_text(
+                encoding="utf-8"
+            )
         ),
     )
 
@@ -148,16 +150,9 @@ def test_outbox_post_lifecycle_events_match_contract_schemas(
     created_data = rows[0]["data"]
     assert created_data["postId"] == str(created.id)
     assert created_data["authorId"] == "1"
-    assert created_data["dishId"] == str(created.dish_id)
     assert created_data["dishName"] == "Bún bò Huế"
     assert created_data["firstImageUrl"] == f"/media/{uploaded.id}"
-    assert created_data["restaurant"] == {
-        "id": str(created.restaurant_id),
-        "name": "Quán A",
-        "address": "123 Cầu Giấy",
-        "latitude": 21.03,
-        "longitude": 105.79,
-    }
+    assert created_data["restaurantId"] == str(created.restaurant_id)
     assert rows[1]["data"]["tags"] == ["cay"]
     assert rows[1]["data"]["caption"] == "Nước dùng thơm ngon"
     assert rows[2]["data"] == {"postId": str(created.id)}
