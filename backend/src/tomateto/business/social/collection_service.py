@@ -17,14 +17,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.errors import (
-    AuthorizationError,
-    FieldError,
-    NotFoundError,
-    ValidationError,
-)
-from tomateto._stubs.pagination import CursorCodec, PageRequest
-from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
 from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummary, PostSummaryBuilder
@@ -35,6 +27,14 @@ from tomateto.domain.social.collection import Collection
 from tomateto.domain.social.collection_item import CollectionItem
 from tomateto.domain.value.principal import Principal
 from tomateto.domain.value.resource_ref import ResourceRef
+from tomateto.service_kit.domain_errors import (
+    AuthorizationError,
+    FieldError,
+    NotFoundError,
+    ValidationError,
+)
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
+from tomateto.service_kit.transaction import TransactionManager
 
 #: Thông điệp cố định khi cố xoá bộ mặc định (SPEC S9 mục 2.4).
 DELETE_DEFAULT_COLLECTION_MESSAGE = "Không thể xoá bộ sưu tập mặc định."

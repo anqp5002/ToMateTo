@@ -5,7 +5,6 @@ from __future__ import annotations
 import strawberry
 from strawberry.types import Info
 
-from tomateto._stubs.pagination import CursorCodec, PageRequest
 from tomateto.presentation.graphql.context import RequestContext
 from tomateto.presentation.graphql.social.collection_mutation_resolver import (
     build_collection_service,
@@ -22,6 +21,7 @@ from tomateto.presentation.graphql.social.social_types import (
     to_graphql_collection,
     to_graphql_post_summary,
 )
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 
 
 @strawberry.type

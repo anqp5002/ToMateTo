@@ -1,7 +1,7 @@
 """Domain errors map to stable GraphQL codes without leaking internal errors."""
 
-from tomateto._stubs.errors import FieldError, ValidationError
-from tomateto.presentation.graphql.errors import ErrorMapper
+from tomateto.service_kit.domain_errors import FieldError, ValidationError
+from tomateto.service_kit.errors import ErrorMapper
 
 
 def test_domain_field_errors_are_exposed_safely() -> None:

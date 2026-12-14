@@ -7,11 +7,14 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 from tests.support.factories import insert_dish, insert_post, insert_user
 
-from tomateto._stubs.errors import ValidationError
-from tomateto._stubs.pagination import PageRequest
-from tomateto.business.discovery.search_service import DiscoverySearchService
-from tomateto.business.discovery.trending_service import TrendingJobSkippedError, TrendingService
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
+from tomateto.service_kit.domain_errors import ValidationError
+from tomateto.service_kit.pagination import PageRequest
+from tomateto.services.discovery.business.discovery.search_service import DiscoverySearchService
+from tomateto.services.discovery.business.discovery.trending_service import (
+    TrendingJobSkippedError,
+    TrendingService,
+)
+from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository
 
 
 def test_search_validation_empty_and_normalized_dish(db_session: Session) -> None:
@@ -86,7 +89,10 @@ def test_trending_counts_distinct_saves_and_ignores_hidden_posts(db_session: Ses
 
     from sqlalchemy import select
 
-    from tomateto.domain.discovery.trending import TrendingDishSnapshot, TrendingPostSnapshot
+    from tomateto.services.discovery.domain.discovery.trending import (
+        TrendingDishSnapshot,
+        TrendingPostSnapshot,
+    )
 
     now = datetime.now(tz=UTC)
     author = insert_user(db_session.connection())
@@ -184,7 +190,9 @@ def test_two_trending_publications_same_time_have_one_winner(db_engine: Engine) 
 
 
 def test_load_restaurant_details_uses_only_requested_ids(db_session: Session) -> None:
-    from tomateto.dataaccess.discovery.search_details import SearchDetailsRepository
+    from tomateto.services.discovery.dataaccess.discovery.search_details import (
+        SearchDetailsRepository,
+    )
 
     first = db_session.scalar(
         text("INSERT INTO restaurants(name, name_normalized) VALUES (:name, :name) RETURNING id"),

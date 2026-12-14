@@ -8,13 +8,13 @@ import pytest
 from starlette.requests import Request
 
 from tests.fakes.fake_session_verifier import FakeSessionVerifier
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import AuthorizationError
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.identity.identity_service import IdentityService
 from tomateto.business.identity.session_token_service import SessionTokenService
 from tomateto.domain.identity.user import User
 from tomateto.presentation.graphql.context import ContextFactory, SessionVerifier, require_principal
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.domain_errors import AuthorizationError
 
 
 class AccountSpy:

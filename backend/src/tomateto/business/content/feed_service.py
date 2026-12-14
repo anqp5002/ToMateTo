@@ -7,9 +7,15 @@ from sqlalchemy.orm import Session
 from tomateto.business.content.contracts import invalid, validate_bigint
 from tomateto.dataaccess.content.post_projection import PostProjection, PostView
 from tomateto.dataaccess.content.post_repo import PostRepository
-from tomateto.shared.exceptions import DomainError
-from tomateto.shared.identity import Principal
-from tomateto.shared.pagination import CursorCodec, Edge, LatestCursor, PageRequest, RepositoryPage
+from tomateto.service_kit.domain_errors import DomainError
+from tomateto.service_kit.identity import Principal
+from tomateto.service_kit.pagination import (
+    CursorCodec,
+    Edge,
+    LatestCursor,
+    PageRequest,
+    RepositoryPage,
+)
 
 
 class FeedQueryService:
@@ -61,9 +67,9 @@ class FeedQueryService:
         validate_bigint(post_id, "id")
         record = PostRepository(self.session).find_by_id(post_id)
         if record is None:
-            raise DomainError("NOT_FOUND")
+            raise DomainError(code="NOT_FOUND")
         viewer = principal.user_id if principal else None
         view = PostProjection(self.session).read([post_id], viewer).get(post_id)
         if view is None:
-            raise DomainError("NOT_AVAILABLE")
+            raise DomainError(code="NOT_AVAILABLE")
         return view

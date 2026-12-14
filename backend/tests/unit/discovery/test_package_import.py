@@ -19,11 +19,11 @@ def _check_package(package: str, classes: dict[str, str]) -> None:
     ("package", "classes"),
     [
         (
-            "tomateto.domain.assistant",
+            "tomateto.services.discovery.domain.assistant",
             {"ChatSession": "chat_sessions", "ChatMessage": "chat_messages"},
         ),
         (
-            "tomateto.domain.discovery",
+            "tomateto.services.discovery.domain.discovery",
             {
                 "TrendingRun": "trending_runs",
                 "TrendingPostSnapshot": "trending_post_snapshots",

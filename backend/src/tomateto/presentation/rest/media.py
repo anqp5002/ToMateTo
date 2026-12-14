@@ -13,8 +13,8 @@ from tomateto.business.content.contracts import invalid
 from tomateto.business.content.media_service import MediaService
 from tomateto.dataaccess.schema import media_assets
 from tomateto.integration.media_storage import MAX_UPLOAD_BYTES
-from tomateto.shared.exceptions import DomainError
-from tomateto.shared.identity import Principal
+from tomateto.service_kit.domain_errors import DomainError
+from tomateto.service_kit.identity import Principal
 
 router = APIRouter()
 
@@ -34,7 +34,7 @@ async def upload(request: Request) -> JSONResponse:
 
     viewer = await run_in_threadpool(authenticate)
     if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
-        raise DomainError("UNSUPPORTED_MEDIA_TYPE")
+        raise DomainError(code="UNSUPPORTED_MEDIA_TYPE")
     async with request.form(max_files=1, max_fields=1) as form:
         file, purpose = form.get("file"), form.get("purpose")
         if not isinstance(file, UploadFile) or not isinstance(purpose, str):
@@ -69,7 +69,7 @@ def media(asset_id: UUID, request: Request) -> FileResponse:
         asset = session.execute(select(media_assets).where(media_assets.c.id == asset_id))
         row = asset.mappings().first()
         if row is None or row["state"] not in {"PENDING", "ATTACHED"}:
-            raise DomainError("NOT_AVAILABLE")
+            raise DomainError(code="NOT_AVAILABLE")
         permitted = row["owner_id"] == viewer_id
         if not permitted and row["state"] == "ATTACHED":
             permitted = bool(
@@ -91,13 +91,13 @@ def media(asset_id: UUID, request: Request) -> FileResponse:
                 ).scalar_one()
             )
         if not permitted:
-            raise DomainError("NOT_AVAILABLE")
+            raise DomainError(code="NOT_AVAILABLE")
         try:
             path = request.app.state.media_storage.path(row["storage_key"])
         except ValueError:
-            raise DomainError("NOT_AVAILABLE") from None
+            raise DomainError(code="NOT_AVAILABLE") from None
         if not path.is_file():
-            raise DomainError("NOT_AVAILABLE")
+            raise DomainError(code="NOT_AVAILABLE")
         return FileResponse(
             path,
             media_type=row["mime_type"],

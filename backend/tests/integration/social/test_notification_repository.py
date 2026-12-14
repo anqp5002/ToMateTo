@@ -15,9 +15,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
-from tomateto._stubs.pagination import PageRequest
 from tomateto.dataaccess.social.notification_repository import NotificationRepository
 from tomateto.domain.social.notification import Notification, NotificationType
+from tomateto.service_kit.pagination import PageRequest
 
 BASE_TIME = datetime(2026, 11, 17, 8, 0, 0, tzinfo=UTC)
 

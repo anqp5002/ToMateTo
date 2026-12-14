@@ -10,11 +10,11 @@ from pytest import MonkeyPatch
 from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
 
-from tomateto._stubs.clock import Clock
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.identity.session_token_service import SessionTokenService
 from tomateto.dataaccess.identity.account_repository import AccountRepository
 from tomateto.main import app
+from tomateto.service_kit.clock import Clock
 
 
 def _png() -> bytes:

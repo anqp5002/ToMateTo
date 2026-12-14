@@ -4,8 +4,8 @@ from datetime import timedelta
 
 import pytest
 
-from tomateto._stubs.clock import FixedClock
 from tomateto.domain.identity.password_reset import PasswordReset
+from tomateto.service_kit.clock import FixedClock
 
 
 def test_fifth_wrong_otp_invalidates_request(clock: FixedClock) -> None:

@@ -20,7 +20,8 @@ backend/
 │   ├── shared/           Config, Clock, TransactionManager
 │   ├── worker/           J1: BackgroundJobRunner, lịch, khoá job
 │   ├── bootstrap/        AppContainer, RequestScope, WorkerScope
-│   └── _stubs/           bản giả chờ nhóm khác thay (xoá khi bản thật vào)
+│   ├── service_kit/      hợp đồng và adapter hạ tầng dùng chung
+│   └── services/discovery/  Discovery và Assistant của Sprint A
 └── tests/
     ├── conftest.py       MỘT conftest dùng chung (CSDL PostgreSQL thật, fixture chung)
     ├── support/          ddl.py (đọc docs/thiet_ke/6.4-B_ddl.md), factories, đếm truy vấn
@@ -74,7 +75,7 @@ backend/
 | `Config`, `Clock`, `TransactionManager`, phân trang dùng chung | `tomateto/shared/` |
 | J1 `BackgroundJobRunner`, lịch, khoá job | `tomateto/worker/` (job của nhóm khác chỉ đăng ký vào đây, logic job đặt trong `business/`) |
 | `AppContainer`, `RequestScope`, `WorkerScope` | `tomateto/bootstrap/` |
-| Bản giả chờ thay | `tomateto/_stubs/`, xoá khi bản thật vào |
+| Hạ tầng dùng chung và bản giả kiểm thử | `tomateto/service_kit/` |
 | Test | `tests/unit/<module>/`, `tests/integration/<module>/` |
 
 ## Quy tắc chung
@@ -107,3 +108,24 @@ ruff format --check .
 mypy .
 pytest -q
 ```
+
+## Sprint A của Discovery
+
+- `tomateto.services.discovery.graphql_parts` xuất các query và mutation cho app chung.
+  `tomateto.services.discovery.app:app` xuất subgraph độc lập. Dùng
+  `python -m tomateto.services.discovery.router_sdl` để xuất SDL cho router.
+- Khi khởi động subgraph trên môi trường tích hợp, cấu hình `DATABASE_URL` cho CSDL
+  đã chạy migration, `INTERNAL_PRINCIPAL_KEY` cho chữ ký nội bộ và
+  `DISCOVERY_SOCIAL_URL` cho API lọc chặn. Trong giai đoạn router chuyển tiếp Bearer,
+  bật `DISCOVERY_IDENTITY_URL` để Discovery xác minh token qua Identity.
+  Khi router đã ký `x-principal`, bỏ `DISCOVERY_IDENTITY_URL` để chỉ nhận header đã ký.
+  Dùng `sign_for_test()` trong môi trường kiểm thử.
+- Subgraph tìm bài từ bản chiếu `public.search_documents` và trả ID để Content
+  cung cấp các trường của `Post` qua federation. App chung vẫn đọc nguồn hiện hữu.
+  Danh mục món, quán và những nguồn còn dùng cho xu hướng, trợ lý cùng ở `public`
+  trong Sprint A. Xem `contracts/THAC_MAC.md` để đối chiếu các điểm ghép Sprint B.
+- Bộ nhận sự kiện dùng `consume_event(session, event)`. Dòng đánh dấu sự kiện đã xử lý
+  ở `public.processed_events`, cùng giao dịch với bản chiếu và theo từng consumer.
+  Producer ghi vào `public.outbox`. Relay và vòng lặp nhận Redis thuộc phần ghép của An.
+- Từ gốc repo chạy `make check-service-kit check-discovery check-contract`.
+  `check-discovery` cần PostgreSQL và chạy cả kiểm tra ranh giới import.

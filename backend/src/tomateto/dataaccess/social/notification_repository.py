@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.pagination import CursorCodec, PageRequest
 from tomateto.domain.social.notification import Notification
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 
 
 @dataclass(frozen=True, slots=True)

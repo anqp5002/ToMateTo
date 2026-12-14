@@ -6,12 +6,12 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_post, insert_user
-from tomateto._stubs.clock import Clock
 from tomateto.dataaccess.social.follow_repository import FollowRepository
 from tomateto.dataaccess.social.like_repository import LikeRepository
 from tomateto.domain.value.principal import Principal
 from tomateto.presentation.graphql.context import RequestContext, RequestScope
 from tomateto.presentation.graphql.social.social_schema import build_social_schema
+from tomateto.service_kit.clock import Clock
 
 
 @dataclass

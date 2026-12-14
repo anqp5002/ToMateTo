@@ -10,8 +10,6 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_user
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import AuthorizationError
 from tomateto.bootstrap.identity_scope import build_identity_service
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.business.identity.session_token_service import SessionTokenService
@@ -23,6 +21,8 @@ from tomateto.domain.identity.password_reset import PasswordReset
 from tomateto.domain.identity.revoked_token import RevokedToken
 from tomateto.domain.identity.user import User
 from tomateto.domain.identity.user_device import UserDevice
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.domain_errors import AuthorizationError
 
 
 def user_record(email: str | None = None) -> User:

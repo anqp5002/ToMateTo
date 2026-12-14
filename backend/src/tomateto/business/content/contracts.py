@@ -6,8 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from tomateto.shared.exceptions import AuthorizationError, FieldError, ValidationError
-from tomateto.shared.identity import Principal
+from tomateto.service_kit.domain_errors import AuthorizationError, FieldError, ValidationError
+from tomateto.service_kit.identity import Principal
 
 Price = Literal["UNDER_50K", "FROM_50K_TO_100K", "FROM_100K_TO_200K", "ABOVE_200K"]
 
@@ -66,10 +66,11 @@ class ContentWritePolicy:
         self, principal: Principal | None, action: str, owner_id: int | None = None
     ) -> int:
         if principal is None:
-            raise AuthorizationError("UNAUTHENTICATED")
+            raise AuthorizationError(code="UNAUTHENTICATED")
         if owner_id is not None and owner_id != principal.user_id:
             raise AuthorizationError(
-                "FORBIDDEN", field_errors=[FieldError("id", "OWNER_REQUIRED", "Owner required")]
+                code="FORBIDDEN",
+                field_errors=[FieldError("id", "OWNER_REQUIRED", "Owner required")],
             )
         return principal.user_id
 

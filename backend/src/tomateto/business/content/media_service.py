@@ -9,9 +9,9 @@ from tomateto.business.content.contracts import MediaStorage, TimeSource, WriteP
 from tomateto.dataaccess.content.media_upload_repo import MediaUploadRepository
 from tomateto.domain.content.records import MediaAssetRecord
 from tomateto.integration.media_storage import process_image
-from tomateto.shared.exceptions import IntegrationError
-from tomateto.shared.identity import Principal
-from tomateto.shared.transaction import TransactionManager
+from tomateto.service_kit.domain_errors import IntegrationError
+from tomateto.service_kit.identity import Principal
+from tomateto.service_kit.transaction import TransactionManager
 
 
 class MediaService:

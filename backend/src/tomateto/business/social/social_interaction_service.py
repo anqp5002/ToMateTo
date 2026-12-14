@@ -15,9 +15,6 @@ from dataclasses import dataclass
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.errors import UNAUTHENTICATED, AuthorizationError, NotFoundError
-from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
 from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.social.block_filter import BlockFilter
@@ -28,6 +25,9 @@ from tomateto.domain.enum.write_action import WriteAction
 from tomateto.domain.social.notification import Notification, NotificationType
 from tomateto.domain.value.principal import Principal
 from tomateto.domain.value.resource_ref import ResourceRef
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.domain_errors import UNAUTHENTICATED, AuthorizationError, NotFoundError
+from tomateto.service_kit.transaction import TransactionManager
 
 
 @dataclass(frozen=True, slots=True)

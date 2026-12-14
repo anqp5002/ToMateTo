@@ -15,18 +15,6 @@ from sqlalchemy.orm import Session
 
 from tests.support.factories import insert_block, insert_post, insert_user
 from tests.support.query_counter import count_queries
-from tomateto._stubs.clock import FixedClock
-from tomateto._stubs.errors import (
-    FORBIDDEN,
-    NOT_FOUND,
-    UNAUTHENTICATED,
-    VALIDATION_FAILED,
-    AuthorizationError,
-    NotFoundError,
-    ValidationError,
-)
-from tomateto._stubs.pagination import PageRequest
-from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
 from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummaryBuilder
@@ -41,6 +29,18 @@ from tomateto.dataaccess.social.collection_repository import CollectionRepositor
 from tomateto.dataaccess.social.like_repository import LikeRepository
 from tomateto.dataaccess.social.notification_repository import NotificationRepository
 from tomateto.domain.value.principal import Principal
+from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.domain_errors import (
+    FORBIDDEN,
+    NOT_FOUND,
+    UNAUTHENTICATED,
+    VALIDATION_FAILED,
+    AuthorizationError,
+    NotFoundError,
+    ValidationError,
+)
+from tomateto.service_kit.pagination import PageRequest
+from tomateto.service_kit.transaction import TransactionManager
 
 
 def _principal(user_id: int) -> Principal:

@@ -1,5 +1,6 @@
 import uuid
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
@@ -7,6 +8,8 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, create_engine, inspect, text
+
+from db.scripts.verify_schema import SPRINT_A_TABLES, verify_schema
 from tomateto.dataaccess.content.models import (
     Dish,
     MediaAsset,
@@ -16,8 +19,6 @@ from tomateto.dataaccess.content.models import (
     Restaurant,
 )
 from tomateto.dataaccess.schema import metadata
-
-from db.scripts.verify_schema import verify_schema
 
 
 def test_schema_contract(engine: Engine) -> None:
@@ -44,9 +45,17 @@ def test_schema_contract(engine: Engine) -> None:
 
 
 def test_model_catalog_drift(engine: Engine) -> None:
+    def include_name(name: str | None, type_: str, parent_names: Any) -> bool:
+        return type_ != "table" or name not in SPRINT_A_TABLES
+
     with engine.connect() as connection:
         context = MigrationContext.configure(
-            connection, opts={"compare_type": True, "compare_server_default": True}
+            connection,
+            opts={
+                "compare_type": True,
+                "compare_server_default": True,
+                "include_name": include_name,
+            },
         )
         assert compare_metadata(context, metadata) == []
 
@@ -66,6 +75,15 @@ def test_upgrade_downgrade_upgrade_uses_separate_database(
         config.set_main_option("script_location", str(root / "migrations"))
         command.upgrade(config, "head")
         assert verify_schema(temporary)["tables"] == 25
+        inspector = inspect(temporary)
+        assert SPRINT_A_TABLES <= set(inspector.get_table_names(schema="public"))
+        assert "discovery" not in inspector.get_schema_names()
+        assert inspector.get_pk_constraint("processed_events", schema="public")[
+            "constrained_columns"
+        ] == ["event_id", "consumer"]
+        assert "producer" in {
+            col["name"] for col in inspector.get_columns("outbox", schema="public")
+        }
         command.downgrade(config, "base")
         assert inspect(temporary).get_table_names() == ["alembic_version"]
         with temporary.connect() as connection:

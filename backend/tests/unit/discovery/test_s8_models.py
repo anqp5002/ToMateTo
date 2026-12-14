@@ -5,9 +5,9 @@ from typing import cast
 from sqlalchemy import CheckConstraint, Table
 from sqlalchemy.dialects.postgresql import JSONB
 
-from tomateto.domain.assistant.chat import ChatMessage, ChatSession
 from tomateto.domain.base import Base
-from tomateto.domain.discovery.trending import (
+from tomateto.services.discovery.domain.assistant.chat import ChatMessage, ChatSession
+from tomateto.services.discovery.domain.discovery.trending import (
     TrendingDishSnapshot,
     TrendingPostSnapshot,
     TrendingRun,

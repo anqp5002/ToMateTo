@@ -7,13 +7,13 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from tests.support.factories import insert_dish, insert_post, insert_user
 
-from tomateto._stubs.pagination import PageRequest
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
-from tomateto.dataaccess.discovery.trending_repository import (
+from tomateto.service_kit.pagination import PageRequest
+from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository
+from tomateto.services.discovery.dataaccess.discovery.trending_repository import (
     SnapshotScore,
     TrendingSnapshotRepository,
 )
-from tomateto.domain.discovery.trending import (
+from tomateto.services.discovery.domain.discovery.trending import (
     TrendingDishSnapshot,
     TrendingPostSnapshot,
     TrendingRun,
@@ -70,7 +70,7 @@ def test_search_excludes_blocked_before_page_limit(db_session: Session) -> None:
 def test_search_pages_keep_rank_and_query_scope(db_session: Session) -> None:
     import pytest
 
-    from tomateto._stubs.errors import ValidationError
+    from tomateto.service_kit.domain_errors import ValidationError
 
     insert_dish(db_session.connection(), name="Pho paging one")
     insert_dish(db_session.connection(), name="Pho paging two")

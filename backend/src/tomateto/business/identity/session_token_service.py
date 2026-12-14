@@ -6,11 +6,11 @@ from uuid import UUID, uuid4
 
 import jwt
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.errors import UNAUTHENTICATED, AuthorizationError
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.domain.identity.user import User
 from tomateto.domain.value.principal import SessionClaims, SessionToken
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.domain_errors import UNAUTHENTICATED, AuthorizationError
 
 
 def unauthenticated() -> AuthorizationError:

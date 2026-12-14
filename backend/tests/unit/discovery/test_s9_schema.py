@@ -1,6 +1,6 @@
 """The S9 modules compose into one GraphQL schema without a second app."""
 
-from tomateto.presentation.graphql.discovery.schema import schema
+from tomateto.presentation.graphql.schema import schema
 
 
 def test_s9_schema_combines_trending_and_assistant_operations() -> None:

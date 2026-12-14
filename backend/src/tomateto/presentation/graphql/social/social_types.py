@@ -7,7 +7,6 @@ from typing import cast
 import strawberry
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.errors import FieldError, ValidationError
 from tomateto.business.post.post_summary_builder import PostSummary as PostSummaryData
 from tomateto.domain.social.collection import Collection as CollectionEntity
 from tomateto.presentation.graphql.context import RequestContext
@@ -18,6 +17,7 @@ from tomateto.presentation.graphql.social.post_types import (
     PostSummaryConnection,
     PostSummaryEdge,
 )
+from tomateto.service_kit.domain_errors import FieldError, ValidationError
 
 __all__ = [
     "Collection",

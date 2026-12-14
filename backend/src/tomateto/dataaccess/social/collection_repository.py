@@ -18,10 +18,10 @@ from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.pagination import CursorCodec, PageRequest
 from tomateto.domain.social._reference_tables import posts_table
 from tomateto.domain.social.collection import Collection
 from tomateto.domain.social.collection_item import CollectionItem
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 
 #: Tên hiển thị của bộ mặc định (T14, 5.3-B).
 DEFAULT_COLLECTION_NAME = "Đã lưu"

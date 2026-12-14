@@ -7,14 +7,19 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 from tests.support.factories import insert_dish, insert_post, insert_user
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.errors import IntegrationError, NotFoundError
-from tomateto.business.assistant.assistant_service import AssistantService
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
-from tomateto.domain.assistant.chat import ChatMessage
 from tomateto.domain.value.principal import Principal
-from tomateto.integration.ai_adapter import AiAdapter, AiAdapterFake, AiCompletion, PromptContext
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.domain_errors import IntegrationError, NotFoundError
+from tomateto.services.discovery.business.assistant.assistant_service import AssistantService
+from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository
+from tomateto.services.discovery.domain.assistant.chat import ChatMessage
+from tomateto.services.discovery.integration.ai_adapter import (
+    AiAdapter,
+    AiAdapterFake,
+    AiCompletion,
+    PromptContext,
+)
 
 
 class AdapterOutsideTransaction(AiAdapterFake):
@@ -98,7 +103,7 @@ def test_late_ai_result_cannot_replace_newer_service_reply(db_engine: Engine) ->
     from sqlalchemy import text
     from sqlalchemy.orm import sessionmaker
 
-    from tomateto.dataaccess.assistant.chat_repository import (
+    from tomateto.services.discovery.dataaccess.assistant.chat_repository import (
         AssistantConversationRepository,
         ReplyResult,
     )

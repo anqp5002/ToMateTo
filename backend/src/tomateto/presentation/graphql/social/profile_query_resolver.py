@@ -3,7 +3,6 @@
 import strawberry
 from strawberry.types import Info
 
-from tomateto._stubs.pagination import CursorCodec, PageRequest
 from tomateto.business.social.profile_query_service import ProfileQueryService
 from tomateto.presentation.graphql.context import RequestContext
 from tomateto.presentation.graphql.social.block_filter_context import block_filter_for
@@ -16,6 +15,7 @@ from tomateto.presentation.graphql.social.post_types import (
     Profile,
 )
 from tomateto.presentation.graphql.social.social_types import parse_int_id
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 
 
 def _service(context: RequestContext) -> ProfileQueryService:

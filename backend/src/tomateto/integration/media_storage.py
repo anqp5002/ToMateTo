@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from tomateto.business.content.contracts import invalid
-from tomateto.shared.exceptions import DomainError
+from tomateto.service_kit.domain_errors import DomainError
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
@@ -22,7 +22,7 @@ class ProcessedImage:
 
 def process_image(content: bytes) -> ProcessedImage:
     if len(content) > MAX_UPLOAD_BYTES:
-        raise DomainError("PAYLOAD_TOO_LARGE")
+        raise DomainError(code="PAYLOAD_TOO_LARGE")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)

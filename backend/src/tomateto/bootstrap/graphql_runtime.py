@@ -9,26 +9,28 @@ from typing import Any, Protocol, cast
 from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
-from tomateto._stubs.clock import Clock
-from tomateto._stubs.db import make_engine, session_factory
-from tomateto._stubs.errors import AuthorizationError, IntegrationError
 from tomateto.bootstrap.identity_scope import build_identity_service
 from tomateto.bootstrap.search_post_cards import build_search_post_cards
-from tomateto.business.assistant.assistant_service import AssistantService
-from tomateto.business.assistant.config import AssistantConfig
-from tomateto.business.discovery.search_service import DiscoverySearchService
-from tomateto.business.discovery.search_view import SearchPostCards, SearchViewService
-from tomateto.business.discovery.trending_service import TrendingService
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
-from tomateto.dataaccess.discovery.search_details import SearchDetailsRepository
-from tomateto.dataaccess.discovery.search_repository import SearchRepository
-from tomateto.integration.ai_adapter import AiAdapter
 from tomateto.presentation.graphql.context import ContextFactory, RequestContext, SessionVerifier
-from tomateto.presentation.graphql.discovery.search import SearchDependencies
-from tomateto.presentation.graphql.discovery.trending import TrendingDependencies
 from tomateto.presentation.graphql.social.block_filter_context import block_filter_for
-from tomateto.shared import exceptions as shared_errors
-from tomateto.shared.identity import Principal as ContentPrincipal
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.db import make_engine, session_factory
+from tomateto.service_kit.domain_errors import IntegrationError
+from tomateto.service_kit.identity import Principal
+from tomateto.services.discovery.business.assistant.assistant_service import AssistantService
+from tomateto.services.discovery.business.assistant.config import AssistantConfig
+from tomateto.services.discovery.business.discovery.search_service import DiscoverySearchService
+from tomateto.services.discovery.business.discovery.search_view import (
+    SearchPostCards,
+    SearchViewService,
+)
+from tomateto.services.discovery.business.discovery.trending_service import TrendingService
+from tomateto.services.discovery.dataaccess.discovery.search_details import SearchDetailsRepository
+from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository
+from tomateto.services.discovery.graphql.discovery.search import SearchDependencies
+from tomateto.services.discovery.graphql.discovery.trending import TrendingDependencies
+from tomateto.services.discovery.integration.ai_adapter import AiAdapter
 
 
 @dataclass
@@ -83,26 +85,21 @@ def session_factory_for(application: object) -> Callable[[], Session]:
     return cast(Callable[[], Session], factory)
 
 
-def content_principal(request: Request, session: Session) -> ContentPrincipal | None:
+def content_principal(request: Request, session: Session) -> Principal | None:
     """Verify the bearer token for REST media routes using the shared error tree."""
     state = request.app.state
     try:
         verifier = build_identity_service(
             session, state.identity_config, cast(Clock, state.graphql_clock)
         )
-        principal = (
+        return (
             ContextFactory(cast(Clock, state.graphql_clock))
             .build(request, GraphQLScope(session, verifier))
             .principal
         )
-    except AuthorizationError as error:
-        raise shared_errors.AuthorizationError(error.code) from None
     finally:
         # End the verifier read transaction before service-owned writes.
         session.rollback()
-    if principal is None:
-        return None
-    return ContentPrincipal(principal.user_id, str(principal.jti), principal.version)
 
 
 def request_context(request: Request) -> Iterator[RequestContext]:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import strawberry
 from strawberry.types import Info
 
-from tomateto._stubs.transaction import TransactionManager
 from tomateto.business.policy.write_authorization_policy import WriteAuthorizationPolicy
 from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummaryBuilder
@@ -24,6 +23,7 @@ from tomateto.presentation.graphql.social.social_types import (
     session_from_context,
     to_graphql_collection,
 )
+from tomateto.service_kit.transaction import TransactionManager
 
 
 def build_collection_service(context: RequestContext) -> CollectionService:
