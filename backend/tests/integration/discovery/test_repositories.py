@@ -7,7 +7,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from tests.support.factories import insert_dish, insert_post, insert_user
 
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository
 from tomateto.services.discovery.dataaccess.discovery.trending_repository import (
     SnapshotScore,

@@ -5,9 +5,8 @@ from typing import Protocol
 
 from tomateto.contract.search import Post
 from tomateto.service_kit.domain_errors import IntegrationError, SystemError
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import Edge, PageRequest, RepositoryPage
 from tomateto.services.discovery.business.discovery.search_service import DiscoverySearchService
-from tomateto.services.discovery.dataaccess.discovery.page import Edge, RepositoryPage
 from tomateto.services.discovery.dataaccess.discovery.search_details import (
     RestaurantDetail,
     SearchDetailsRepository,

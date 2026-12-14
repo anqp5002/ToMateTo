@@ -1,6 +1,4 @@
-"""STUB điểm nối 4 — vai BE (`Clock`) sẽ thay.
-
-Nguồn thời gian duy nhất, tz-aware UTC (DOC 6.1-A BE §5.7). Test dịch vụ dùng
+"""Nguồn thời gian duy nhất, tz-aware UTC (DOC 6.1-A BE §5.7). Test dịch vụ dùng
 `FixedClock` thay vì ngủ thật.
 """
 

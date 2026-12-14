@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from tomateto.domain.social._reference_tables import posts_table
 from tomateto.domain.social.collection import Collection
 from tomateto.domain.social.collection_item import CollectionItem
-from tomateto.service_kit.legacy_pagination import CursorCodec, PageRequest
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 
 #: Tên hiển thị của bộ mặc định (T14, 5.3-B).
 DEFAULT_COLLECTION_NAME = "Đã lưu"

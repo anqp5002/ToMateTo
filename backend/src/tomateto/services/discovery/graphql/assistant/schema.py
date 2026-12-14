@@ -11,7 +11,7 @@ from tomateto.contract.discovery_common import Cursor, PageInfo, PageInput, Reci
 from tomateto.presentation.graphql.context import RequestContext
 from tomateto.service_kit.domain_errors import ValidationError
 from tomateto.service_kit.errors import ErrorMapper
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 from tomateto.services.discovery.business.assistant.assistant_service import (
     AssistantReplyData,
     AssistantService,

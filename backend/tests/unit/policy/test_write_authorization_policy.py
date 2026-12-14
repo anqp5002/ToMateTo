@@ -11,7 +11,7 @@ from tomateto.business.policy.write_authorization_policy import WriteAuthorizati
 from tomateto.domain.enum.write_action import WriteAction
 from tomateto.domain.value.resource_ref import ResourceRef
 from tomateto.service_kit.domain_errors import UNAUTHENTICATED, AuthorizationError
-from tomateto.service_kit.identity_types import Principal
+from tomateto.service_kit.identity import Principal
 
 OWNER_ID = 7
 OTHER_ID = 99

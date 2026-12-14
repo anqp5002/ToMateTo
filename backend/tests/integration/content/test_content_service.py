@@ -1,6 +1,7 @@
 """Service-level S9 tests for feed single-pass projection, validation bounds, and contracts."""
 
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError as PydanticValidationError
@@ -13,7 +14,7 @@ from tomateto.business.content.post_service import PostLifecycleService
 from tomateto.dataaccess.content.post_repo import PostRepository
 from tomateto.dataaccess.schema import posts, user_blocks
 from tomateto.domain.content.paging import PageRequest as RepositoryPageRequest
-from tomateto.service_kit.exceptions import ValidationError
+from tomateto.service_kit.domain_errors import ValidationError
 from tomateto.service_kit.identity import Principal
 from tomateto.service_kit.pagination import PageRequest
 
@@ -47,7 +48,7 @@ def test_latest_feed_skips_redundant_post_repo_hydration(
     monkeypatch.setattr(PostRepository, "list_by_author", fail_repo_author)
 
     service = PostLifecycleService(session, ContentWritePolicy(), FrozenClock())
-    created = service.create_post(Principal(1, "jti-1", 0), PostInput(dish_name="Cơm tấm"))
+    created = service.create_post(Principal(1, uuid4(), 0), PostInput(dish_name="Cơm tấm"))
     feed_service = FeedQueryService(session)
 
     global_page = feed_service.latest(PageRequest.of(10), None)
@@ -72,7 +73,7 @@ def test_bigint_bounds_rejected_on_get_post_and_create_post(session: Session, ba
     post_service = PostLifecycleService(session, ContentWritePolicy(), FrozenClock())
     with pytest.raises(ValidationError) as exc_create:
         post_service.create_post(
-            Principal(1, "jti-1", 0), PostInput(dish_name="Phở", restaurant_id=bad_id)
+            Principal(1, uuid4(), 0), PostInput(dish_name="Phở", restaurant_id=bad_id)
         )
     assert exc_create.value.field_errors[0].field == "restaurantId"
 
@@ -81,9 +82,9 @@ def test_post_repository_find_viewable_filters_hidden_excluded_and_two_way_block
     session: Session,
 ) -> None:
     service = PostLifecycleService(session, ContentWritePolicy(), FrozenClock())
-    visible_post = service.create_post(Principal(1, "jti-1", 0), PostInput(dish_name="Bún bò"))
-    post_by_2 = service.create_post(Principal(2, "jti-2", 0), PostInput(dish_name="Phở gà"))
-    hidden_post = service.create_post(Principal(1, "jti-1", 0), PostInput(dish_name="Bún riêu"))
+    visible_post = service.create_post(Principal(1, uuid4(), 0), PostInput(dish_name="Bún bò"))
+    post_by_2 = service.create_post(Principal(2, uuid4(), 0), PostInput(dish_name="Phở gà"))
+    hidden_post = service.create_post(Principal(1, uuid4(), 0), PostInput(dish_name="Bún riêu"))
     session.execute(update(posts).where(posts.c.id == hidden_post.id).values(is_hidden=True))
 
     repo = PostRepository(session)
@@ -101,7 +102,7 @@ def test_post_repository_find_viewable_filters_hidden_excluded_and_two_way_block
 
 def test_post_repository_list_by_author_filters_excluded_user_ids(session: Session) -> None:
     service = PostLifecycleService(session, ContentWritePolicy(), FrozenClock())
-    created = service.create_post(Principal(1, "jti-1", 0), PostInput(dish_name="Bánh mì"))
+    created = service.create_post(Principal(1, uuid4(), 0), PostInput(dish_name="Bánh mì"))
 
     repo = PostRepository(session)
     page = RepositoryPageRequest(first=10)
@@ -120,8 +121,8 @@ def test_post_repository_count_visible_by_author_excludes_hidden(session: Sessio
     repo = PostRepository(session)
     baseline = repo.count_visible_by_author(1)
 
-    service.create_post(Principal(1, "jti-1", 0), PostInput(dish_name="Mì Quảng"))
-    hidden_post = service.create_post(Principal(1, "jti-1", 0), PostInput(dish_name="Cao lầu"))
+    service.create_post(Principal(1, uuid4(), 0), PostInput(dish_name="Mì Quảng"))
+    hidden_post = service.create_post(Principal(1, uuid4(), 0), PostInput(dish_name="Cao lầu"))
     session.execute(update(posts).where(posts.c.id == hidden_post.id).values(is_hidden=True))
 
     assert repo.count_visible_by_author(1) == baseline + 1

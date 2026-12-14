@@ -1,19 +1,15 @@
-"""STUB điểm nối 4 — vai BE (`TransactionManager`) sẽ thay.
+"""One service-owned transaction and its isolated after-commit callbacks."""
 
-Một ranh giới giao dịch cho một use case (DOC 6.1-A BE §5.7): chạy callback,
-commit, rồi mới chạy các việc `after_commit`; rollback thì bỏ hết việc sau commit.
-"""
-
-from __future__ import annotations
-
+import logging
 from collections.abc import Callable
 from typing import Protocol, TypeVar
 
 T = TypeVar("T")
+logger = logging.getLogger(__name__)
 
 
 class SessionLike(Protocol):
-    """Phần `Session` mà bản giả này cần; `Session` thật thỏa mãn cấu trúc."""
+    """Giao diện tối thiểu cho phiên SQLAlchemy và phiên giả khi kiểm thử."""
 
     def commit(self) -> None: ...
 
@@ -21,27 +17,34 @@ class SessionLike(Protocol):
 
 
 class TransactionManager:
-    """Bọc một callback trong transaction và giữ danh sách việc chạy sau commit."""
-
     def __init__(self, session: SessionLike) -> None:
-        self._session = session
-        self._after_commit: list[Callable[[], None]] = []
-
-    def run(self, callback: Callable[[], T]) -> T:
-        """Chạy `callback`; commit khi thành công, rollback và ném lại khi lỗi."""
-        try:
-            result = callback()
-            self._session.commit()
-        except BaseException:
-            self._session.rollback()
-            self._after_commit.clear()
-            raise
-
-        pending, self._after_commit = self._after_commit, []
-        for task in pending:
-            task()
-        return result
+        self.session = session
+        self._callbacks: list[Callable[[], None]] = []
+        self._running = False
 
     def after_commit(self, callback: Callable[[], None]) -> None:
-        """Đăng ký việc chạy sau commit; bị bỏ nếu transaction rollback."""
-        self._after_commit.append(callback)
+        if not self._running:
+            raise RuntimeError("After-commit work must be registered inside run().")
+        self._callbacks.append(callback)
+
+    def run(self, callback: Callable[[], T]) -> T:
+        if self._running:
+            raise RuntimeError("Nested transaction boundaries are not supported.")
+        self._running = True
+        try:
+            result = callback()
+            self.session.commit()
+        except BaseException:
+            self._callbacks.clear()
+            self.session.rollback()
+            raise
+        finally:
+            self._running = False
+        callbacks, self._callbacks = self._callbacks, []
+        for after_commit in callbacks:
+            try:
+                after_commit()
+            except Exception:
+                # Callback failures cannot undo committed data or expose provider details.
+                logger.warning("after_commit_failed", extra={"event": "after_commit_failed"})
+        return result

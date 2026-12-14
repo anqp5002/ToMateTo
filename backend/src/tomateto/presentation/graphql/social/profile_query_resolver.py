@@ -15,7 +15,7 @@ from tomateto.presentation.graphql.social.post_types import (
     Profile,
 )
 from tomateto.presentation.graphql.social.social_types import parse_int_id
-from tomateto.service_kit.legacy_pagination import CursorCodec, PageRequest
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 
 
 def _service(context: RequestContext) -> ProfileQueryService:

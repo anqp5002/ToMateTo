@@ -10,10 +10,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from tomateto.service_kit.domain_errors import FieldError, ValidationError
-from tomateto.service_kit.legacy_pagination import PageRequest
-from tomateto.services.discovery.dataaccess.discovery.page import RepositoryPage
-from tomateto.services.discovery.dataaccess.discovery.ranked_cursor import (
-    RankedCursorCodec,
+from tomateto.service_kit.pagination import (
+    CursorCodec,
+    PageRequest,
+    RepositoryPage,
     SearchCursor,
 )
 
@@ -104,7 +104,7 @@ class NearbyCandidate:
 class SearchRepository:
     def __init__(self, session: Session, *, use_post_projection: bool = False) -> None:
         self._session = session
-        self._codec = RankedCursorCodec()
+        self._codec = CursorCodec()
         self._post_candidates = _PROJECTED_POSTS if use_post_projection else _CANDIDATE_POSTS
 
     def search(

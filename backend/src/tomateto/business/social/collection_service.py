@@ -33,7 +33,7 @@ from tomateto.service_kit.domain_errors import (
     NotFoundError,
     ValidationError,
 )
-from tomateto.service_kit.legacy_pagination import CursorCodec, PageRequest
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 from tomateto.service_kit.transaction import TransactionManager
 
 #: Thông điệp cố định khi cố xoá bộ mặc định (SPEC S9 mục 2.4).

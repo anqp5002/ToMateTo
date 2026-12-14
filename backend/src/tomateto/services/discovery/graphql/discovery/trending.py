@@ -10,7 +10,7 @@ from strawberry.types import Info
 from tomateto.contract.discovery_common import Cursor, Dish, PageInfo, PageInput
 from tomateto.presentation.graphql.context import RequestContext
 from tomateto.service_kit.errors import ErrorMapper
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 from tomateto.services.discovery.business.discovery.trending_service import TrendingService
 
 

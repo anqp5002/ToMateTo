@@ -8,11 +8,8 @@ from strawberry.fastapi import BaseContext
 from tomateto.domain.value.principal import Principal
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.domain_errors import AuthorizationError, DomainError
+from tomateto.service_kit.identity import SessionVerifier as SessionVerifier
 from tomateto.service_kit.principal import unauthenticated
-
-
-class SessionVerifier(Protocol):
-    def verify_session(self, raw_token: str) -> Principal: ...
 
 
 class RequestScope(Protocol):

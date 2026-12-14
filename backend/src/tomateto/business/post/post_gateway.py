@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from tomateto.dataaccess.content.post_projection import PostProjection, PostView
 from tomateto.dataaccess.content.post_repo import PostRepository
-from tomateto.service_kit.legacy_pagination import CursorCodec, PageRequest
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 
 
 @dataclass(frozen=True, slots=True)

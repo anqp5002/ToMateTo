@@ -1,4 +1,7 @@
+import base64
+import hmac
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -10,7 +13,13 @@ from tomateto.service_kit.domain_errors import AuthorizationError, DomainError, 
 from tomateto.service_kit.errors import ErrorMapper
 from tomateto.service_kit.events import InMemoryBus
 from tomateto.service_kit.internal_client import FakeInternalClient, InternalClient
-from tomateto.service_kit.principal import TEST_KEY, sign, sign_for_test, verify
+from tomateto.service_kit.principal import (
+    TEST_KEY,
+    principal_from_claims,
+    sign,
+    sign_for_test,
+    verify,
+)
 from tomateto.services.discovery.app import InternalSessionVerifier
 
 
@@ -46,6 +55,19 @@ def test_principal_authenticates_content_and_rejects_bad_signatures() -> None:
         assert caught.value.code == "UNAUTHENTICATED"
     with pytest.raises(AuthorizationError):
         verify(header, b"wrong-key")
+
+
+def test_identity_response_becomes_the_signed_header_used_by_content_and_social() -> None:
+    jti = str(UUID(int=1))
+    principal = principal_from_claims({"userId": "12", "jti": jti, "version": 3})
+    payload = b'{"jti":"00000000-0000-0000-0000-000000000001","userId":12,"version":3}'
+    encoded = base64.urlsafe_b64encode(payload).rstrip(b"=")
+    digest = base64.urlsafe_b64encode(hmac.digest(TEST_KEY, encoded, "sha256")).rstrip(b"=")
+    header = (encoded + b"." + digest).decode()
+    assert sign(principal, TEST_KEY) == header
+    assert verify(header, TEST_KEY) == principal
+    with pytest.raises(AuthorizationError):
+        verify(header, b"")
 
 
 def test_internal_client_forwards_headers_retries_get_and_maps_errors(

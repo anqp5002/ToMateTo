@@ -1,12 +1,11 @@
-"""STUB điểm nối 4 — vai BE (ErrorMapper) sẽ thay.
-
-Cây ngoại lệ miền theo DOC 7.2-A §2: một `DomainError` mang mã hợp đồng, thông
+"""Cây ngoại lệ miền theo DOC 7.2-A §2: một `DomainError` mang mã hợp đồng, thông
 điệp an toàn và `field_errors` tùy chọn; sáu lớp con ứng với sáu nhóm lỗi.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import ClassVar, Final
 
@@ -38,6 +37,23 @@ API_ERROR_CODES: Final[frozenset[str]] = frozenset(
 )
 
 
+# HTTP upload có thêm hai mã ngoài tập mã GraphQL.
+SAFE_MESSAGES: Final = {
+    "VALIDATION_FAILED": "Vui lòng kiểm tra lại dữ liệu đã nhập.",
+    "UNAUTHENTICATED": "Phiên đã hết. Vui lòng đăng nhập lại.",
+    "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
+    "NOT_AVAILABLE": "Nội dung này không còn khả dụng.",
+    "NOT_FOUND": "Nội dung này không còn khả dụng.",
+    "ALREADY_EXISTS": "Nội dung đã tồn tại.",
+    "CONFLICT": "Nội dung đã thay đổi. Vui lòng tải lại.",
+    "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng thử lại sau.",
+    "INTEGRATION_UNAVAILABLE": "Dịch vụ đang bận. Vui lòng thử lại sau.",
+    "INTERNAL_ERROR": "Hệ thống đang gặp sự cố. Vui lòng thử lại sau.",
+    "PAYLOAD_TOO_LARGE": "Ảnh vượt 10 MB. Vui lòng chọn ảnh nhỏ hơn.",
+    "UNSUPPORTED_MEDIA_TYPE": "Không thể tải ảnh. Vui lòng thử lại.",
+}
+
+
 @dataclass(frozen=True, slots=True)
 class FieldError:
     """Một phần tử `extensions.fieldErrors` (DOC 5.2-A §6)."""
@@ -45,6 +61,9 @@ class FieldError:
     field: str
     code: str
     message: str
+
+    def as_dict(self) -> dict[str, str]:
+        return asdict(self)
 
 
 class DomainError(Exception):
@@ -54,19 +73,23 @@ class DomainError(Exception):
 
     def __init__(
         self,
-        message: str,
+        message: str | None = None,
         *,
         code: str | None = None,
-        field_errors: tuple[FieldError, ...] = (),
+        field_errors: Sequence[FieldError] = (),
+        retry_after_seconds: int | None = None,
         detail_code: str | None = None,
     ) -> None:
         resolved = code or self.default_code
-        if resolved not in API_ERROR_CODES:
+        if resolved not in SAFE_MESSAGES:
             raise ValueError(f"Mã lỗi không thuộc hợp đồng API: {resolved!r}")
-        super().__init__(message)
-        self.message = message
+        if retry_after_seconds is not None and retry_after_seconds < 0:
+            raise ValueError("Retry delay must be nonnegative.")
+        self.message = message or SAFE_MESSAGES[resolved]
+        super().__init__(self.message)
+        self.retry_after_seconds = retry_after_seconds
         self.code = resolved
-        self.field_errors = field_errors
+        self.field_errors = tuple(field_errors)
         self.detail_code = detail_code
         self.timestamp = datetime.now(tz=UTC)
 

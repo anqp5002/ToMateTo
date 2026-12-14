@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from tests.support.factories import insert_dish, insert_post, insert_user
 
 from tomateto.service_kit.domain_errors import ValidationError
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 from tomateto.services.discovery.business.discovery.search_service import DiscoverySearchService
 from tomateto.services.discovery.business.discovery.trending_service import (
     TrendingJobSkippedError,
