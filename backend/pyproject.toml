@@ -69,6 +69,10 @@ ignore = []
 "tests/**" = ["S101"]  # test dùng assert
 "../db/tests/**" = ["S101"]  # test dùng assert
 
+[[tool.mypy.overrides]]
+module = ["jsonschema", "jsonschema.*"]
+ignore_missing_imports = true
+
 [tool.ruff.format]
 quote-style = "double"
 
