@@ -6,7 +6,7 @@ import json
 from datetime import datetime
 
 from tomateto.service_kit.domain_errors import FieldError, ValidationError
-from tomateto.service_kit.legacy_pagination import CursorCodec, CursorPayload
+from tomateto.service_kit.pagination import CursorCodec, CursorPayload
 
 
 class AssistantCursorCodec:

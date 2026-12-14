@@ -11,7 +11,7 @@ from tomateto.contract.discovery_common import Cursor, Dish, PageInfo, PageInput
 from tomateto.contract.search import Restaurant, SearchType
 from tomateto.presentation.graphql.context import RequestContext
 from tomateto.service_kit.errors import ErrorMapper
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 from tomateto.services.discovery.business.discovery.search_service import DiscoverySearchService
 from tomateto.services.discovery.dataaccess.discovery.search_details import SearchDetailsRepository
 from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchRepository

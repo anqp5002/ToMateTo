@@ -39,7 +39,7 @@ from tomateto.service_kit.domain_errors import (
     NotFoundError,
     ValidationError,
 )
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 from tomateto.service_kit.transaction import TransactionManager
 
 

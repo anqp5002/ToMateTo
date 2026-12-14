@@ -8,10 +8,10 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from tomateto.service_kit.domain_errors import ValidationError
-from tomateto.service_kit.legacy_pagination import PageRequest
-from tomateto.services.discovery.dataaccess.discovery.page import RepositoryPage
-from tomateto.services.discovery.dataaccess.discovery.ranked_cursor import (
-    RankedCursorCodec,
+from tomateto.service_kit.pagination import (
+    CursorCodec,
+    PageRequest,
+    RepositoryPage,
     TrendingCursor,
 )
 from tomateto.services.discovery.domain.discovery.trending import (
@@ -82,7 +82,7 @@ class TrendingDish:
 class TrendingSnapshotRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
-        self._codec = RankedCursorCodec()
+        self._codec = CursorCodec()
 
     def compute_scores(self, end_at: datetime) -> list[ScoredPost]:
         """Read all inputs in one database snapshot for the seven-day scores."""

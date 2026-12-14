@@ -129,10 +129,13 @@ def _post(session: Session, event: Event) -> None:
 def _profile(session: Session, event: Event) -> None:
     payload = event.data
     inactive = event.type == "UserDeactivated"
+    # A visibility change must also remove previously public profile data.
+    public = payload.get("publicProfileFields", [])
+    show_name = event.type == "UserRegistered" or "displayName" in public
     values = {
         "user_id": int(payload["userId"]),
-        "display_name": payload.get("displayName"),
-        "avatar_url": payload.get("avatarUrl"),
+        "display_name": payload.get("displayName") if show_name and not inactive else None,
+        "avatar_url": payload.get("avatarUrl") if "avatarUrl" in public and not inactive else None,
         "public_fields": payload.get("publicProfileFields"),
         "is_deactivated": inactive,
     }

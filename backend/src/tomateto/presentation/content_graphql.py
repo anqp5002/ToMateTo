@@ -1,7 +1,7 @@
 """Content GraphQL operations, now composed into the shared root schema.
 
 Resolvers read the common `RequestContext`: session from `context.scope.session`,
-viewer from `context.principal` (adapted to `shared.identity.Principal`), and
+viewer from `context.principal`, and
 the write policy/clock from `request.app.state` when the app provides them.
 Field names, return types and business logic stay unchanged.
 """
@@ -36,15 +36,13 @@ from tomateto.presentation.graphql.common_types import (
     Restaurant,
 )
 from tomateto.presentation.graphql.context import RequestContext
-from tomateto.service_kit.content_clock import Clock
-from tomateto.service_kit.errors import ErrorMapper
-from tomateto.service_kit.exceptions import (
-    AuthorizationError,
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.domain_errors import (
     DomainError,
     FieldError,
     ValidationError,
 )
-from tomateto.service_kit.identity import Principal
+from tomateto.service_kit.errors import ErrorMapper
 from tomateto.service_kit.pagination import PageRequest, RepositoryPage
 
 T = TypeVar("T")
@@ -110,19 +108,10 @@ def _clock(context: RequestContext) -> TimeSource:
     return cast(TimeSource, getattr(state, "content_clock", None) or Clock())
 
 
-def _viewer(context: RequestContext) -> Principal | None:
-    """Adapter `domain.value.principal.Principal` -> `shared.identity.Principal`."""
-    viewer = context.principal
-    if viewer is None:
-        return None
-    return Principal(viewer.user_id, str(viewer.jti), viewer.version)
-
-
 def _verify(context: RequestContext) -> None:
     """Raise the deferred token error when the root schema did not short-circuit."""
-    error = getattr(context, "auth_error", None)
-    if error is not None:
-        raise AuthorizationError(getattr(error, "code", "UNAUTHENTICATED"))
+    if context.auth_error is not None:
+        raise context.auth_error
 
 
 def post_type(view: PostView) -> Post:
@@ -221,9 +210,9 @@ class ContentQuery:
             context = info.context
             _verify(context)
             if mode != FeedMode.LATEST:
-                raise DomainError("INTEGRATION_UNAVAILABLE")
+                raise DomainError(code="INTEGRATION_UNAVAILABLE")
             return connection(
-                FeedQueryService(_session(context)).latest(request_page(page), _viewer(context))
+                FeedQueryService(_session(context)).latest(request_page(page), context.principal)
             )
 
         return mapped(execute)
@@ -240,7 +229,7 @@ class ContentQuery:
             if not (1 <= post_id <= _MAX_BIGINT):
                 raise invalid("id")
             return post_type(
-                FeedQueryService(_session(context)).get_post(post_id, _viewer(context))
+                FeedQueryService(_session(context)).get_post(post_id, context.principal)
             )
 
         return mapped(execute)
@@ -253,7 +242,7 @@ class ContentMutation:
         def execute() -> Post:
             context = info.context
             _verify(context)
-            viewer = _viewer(context)
+            viewer = context.principal
             saved = PostLifecycleService(
                 _session(context), _write_policy(context), _clock(context)
             ).create_post(viewer, input_value(input))

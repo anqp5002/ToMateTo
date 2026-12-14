@@ -1,4 +1,4 @@
-"""Kiểm bản giả điểm nối (SPEC S8 r2 §3) và `Base` — không cần CSDL."""
+"""Kiểm các thành phần dùng chung của `service_kit` — không cần CSDL."""
 
 from __future__ import annotations
 
@@ -24,8 +24,9 @@ from tomateto.service_kit.domain_errors import (
     SystemError,
     ValidationError,
 )
-from tomateto.service_kit.identity_types import Principal, SessionClaims
-from tomateto.service_kit.legacy_pagination import CursorCodec, PageRequest
+from tomateto.service_kit.errors import ErrorMapper
+from tomateto.service_kit.identity import Principal, SessionClaims
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 from tomateto.service_kit.transaction import TransactionManager
 
 INSTANT: Final = datetime(2026, 11, 17, 3, 4, 5, 123456, tzinfo=UTC)
@@ -78,6 +79,29 @@ def test_ma_loi_ngoai_hop_dong_bi_tu_choi() -> None:
         DomainError("x", code="SOMETHING_ELSE")
 
 
+@pytest.mark.parametrize(
+    ("code", "status"), [("PAYLOAD_TOO_LARGE", 413), ("UNSUPPORTED_MEDIA_TYPE", 415)]
+)
+def test_upload_errors_preserve_http_status(code: str, status: int) -> None:
+    error = DomainError(code=code)
+    mapper = ErrorMapper()
+    assert mapper.to_http_status(error) == status
+    assert mapper.to_http_body(error) == {"error": {"code": code, "message": error.message}}
+
+
+def test_retry_metadata_is_consistent_for_graphql_and_http() -> None:
+    mapper = ErrorMapper()
+    error = BusinessRuleError(
+        code="RATE_LIMITED", detail_code="UPLOAD_LIMIT", retry_after_seconds=0
+    )
+    expected = {"code": "RATE_LIMITED", "detailCode": "UPLOAD_LIMIT", "retryAfterSeconds": 0}
+    assert mapper.to_graphql_error(error).extensions == expected
+    assert mapper.to_http_status(error) == 429
+    assert mapper.to_http_body(error)["error"] == {"message": error.message, **expected}
+    with pytest.raises(ValueError, match="nonnegative"):
+        BusinessRuleError(code="RATE_LIMITED", retry_after_seconds=-1)
+
+
 def test_page_request_default_va_gioi_han() -> None:
     default = PageRequest.default()
     assert default.first == 10
@@ -85,6 +109,8 @@ def test_page_request_default_va_gioi_han() -> None:
     assert PageRequest.from_input(None).first == 10
     assert PageRequest.from_input(50).first == 50
     assert PageRequest.from_input(51).first == 50
+    assert PageRequest.of(51, "next") == PageRequest.from_input(51, "next")
+    assert PageRequest.of(None, "") == default
 
 
 @pytest.mark.parametrize("first", [0, -1])
@@ -101,6 +127,19 @@ def test_page_request_khoi_tao_truc_tiep_kiem_1_den_50() -> None:
         PageRequest(first=0)
     with pytest.raises(ValidationError):
         PageRequest(first=51)
+
+
+def test_old_timestamp_cursor_cannot_be_reused_as_a_scoped_cursor() -> None:
+    old = base64.urlsafe_b64encode(b"2026-11-17T03:04:05.123456+00:00|7").decode().rstrip("=")
+    assert CursorCodec.encode(INSTANT, 7) == old
+    assert CursorCodec.decode(old).id == 7
+    with pytest.raises(ValidationError):
+        CursorCodec.decode(old, "LATEST", scope="feed:1")
+    latest = CursorCodec().encode_latest(INSTANT, 7, scope="feed:1")
+    with pytest.raises(ValidationError):
+        CursorCodec.decode(latest)
+    with pytest.raises(ValidationError):
+        CursorCodec.decode(latest, "LATEST", scope="feed:2")
 
 
 def test_cursor_khu_hoi_giu_created_at_va_id() -> None:
@@ -170,6 +209,36 @@ def test_transaction_manager_bo_after_commit_khi_rollback() -> None:
     # Việc sau commit đã bị xóa: lượt sau thành công không chạy lại callback cũ.
     assert manager.run(lambda: "ok") == "ok"
     assert session.events == ["work", "rollback", "commit"]
+
+
+def test_callback_failure_does_not_undo_commit_or_stop_other_callbacks(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = FakeSession()
+    manager = TransactionManager(session)
+
+    def fail() -> None:
+        raise RuntimeError("private details")
+
+    def work() -> int:
+        manager.after_commit(fail)
+        manager.after_commit(lambda: session.events.append("next"))
+        return 7
+
+    assert manager.run(work) == 7
+    assert session.events == ["commit", "next"]
+    assert "after_commit_failed" in caplog.text
+    assert "private details" not in caplog.text
+
+
+def test_nested_and_orphaned_transaction_callbacks_are_rejected() -> None:
+    session = FakeSession()
+    manager = TransactionManager(session)
+    with pytest.raises(RuntimeError, match="inside run"):
+        manager.after_commit(lambda: None)
+    with pytest.raises(RuntimeError, match="Nested"):
+        manager.run(lambda: manager.run(lambda: None))
+    assert session.events == ["rollback"]
 
 
 def test_clock_tra_thoi_diem_utc_va_fixed_clock() -> None:

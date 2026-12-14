@@ -12,7 +12,7 @@ from tomateto.dataaccess.social.follow_repository import FollowRepository
 from tomateto.domain.identity.user import User
 from tomateto.domain.value.principal import Principal
 from tomateto.service_kit.domain_errors import NotFoundError
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 
 
 @dataclass(frozen=True, slots=True)

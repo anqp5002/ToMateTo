@@ -23,11 +23,11 @@ from tomateto.bootstrap.graphql_runtime import configure_graphql, request_contex
 from tomateto.business.content.contracts import ContentWritePolicy
 from tomateto.business.identity.config import IdentityConfig
 from tomateto.integration.media_storage import LocalMediaStorage
-from tomateto.presentation.errors import ErrorMapper
 from tomateto.presentation.graphql.schema import schema
 from tomateto.presentation.rest.media import router as media_router
-from tomateto.service_kit.content_clock import Clock
-from tomateto.service_kit.exceptions import DomainError
+from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.domain_errors import DomainError
+from tomateto.service_kit.errors import ErrorMapper
 
 
 @asynccontextmanager
@@ -79,7 +79,7 @@ async def request_id(request: Request, call_next: Any) -> Any:
         and response.headers.get("content-type", "").startswith("text/plain")
     ):
         response = JSONResponse(
-            mapper.to_http_body(DomainError("VALIDATION_FAILED")), status_code=400
+            mapper.to_http_body(DomainError(code="VALIDATION_FAILED")), status_code=400
         )
     response.headers["X-Request-Id"] = request.state.request_id
     return response
@@ -94,16 +94,18 @@ async def domain_error(request: Request, error: DomainError) -> JSONResponse:
 async def request_validation_error(request: Request, error: RequestValidationError) -> Any:
     if not request.url.path.startswith("/media/"):
         return await request_validation_exception_handler(request, error)
-    return JSONResponse(mapper.to_http_body(DomainError("VALIDATION_FAILED")), status_code=400)
+    return JSONResponse(mapper.to_http_body(DomainError(code="VALIDATION_FAILED")), status_code=400)
 
 
 @app.exception_handler(HTTPException)
 async def http_error(request: Request, error: HTTPException) -> Any:
     if request.url.path == "/graphql" and error.status_code == 400:
-        return JSONResponse(mapper.to_http_body(DomainError("VALIDATION_FAILED")), status_code=400)
+        return JSONResponse(
+            mapper.to_http_body(DomainError(code="VALIDATION_FAILED")), status_code=400
+        )
     if not request.url.path.startswith("/media/"):
         return await http_exception_handler(request, error)
-    safe = DomainError("VALIDATION_FAILED" if error.status_code == 400 else "NOT_FOUND")
+    safe = DomainError(code="VALIDATION_FAILED" if error.status_code == 400 else "NOT_FOUND")
     return JSONResponse(mapper.to_http_body(safe), status_code=error.status_code)
 
 

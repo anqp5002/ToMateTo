@@ -46,7 +46,7 @@ def test_history_and_delete_stay_with_owner(db_session: Session) -> None:
     import pytest
 
     from tomateto.service_kit.domain_errors import ValidationError
-    from tomateto.service_kit.legacy_pagination import PageRequest
+    from tomateto.service_kit.pagination import PageRequest
 
     owner = insert_user(db_session.connection())
     other = insert_user(db_session.connection())

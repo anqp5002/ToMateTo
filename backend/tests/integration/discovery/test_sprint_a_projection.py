@@ -129,6 +129,23 @@ def test_consumer_projects_and_handles_duplicates_out_of_order(
         assert db_session.scalar(select(column)) is not None
 
 
+def test_visibility_update_clears_private_profile_fields(
+    db_session: Session, projection_tables: None
+) -> None:
+    event = InMemoryBus.load_sample("UserProfileUpdated")
+    assert consume_event(db_session, event)
+    assert db_session.scalar(select(profiles.c.display_name)) == event.data["displayName"]
+    hidden = replace(
+        event,
+        id=uuid4(),
+        occurred_at=event.occurred_at + timedelta(seconds=1),
+        data={**event.data, "publicProfileFields": []},
+    )
+    assert consume_event(db_session, hidden)
+    row = db_session.execute(select(profiles.c.display_name, profiles.c.avatar_url)).one()
+    assert tuple(row) == (None, None)
+
+
 def test_subgraph_search_reads_projected_posts_and_checks_signed_identity(
     db_connection: Connection,
     db_session: Session,

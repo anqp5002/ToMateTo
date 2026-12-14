@@ -15,7 +15,7 @@ Phần S8 cung cấp dữ liệu tài khoản, các helper bảo mật và cổn
 | `ContextFactory` | Đọc Bearer header một lần, gọi verifier rồi gắn `Principal` vào context của request |
 | `require_principal` | Chặn resolver yêu cầu đăng nhập khi context là khách |
 
-`Principal` được định nghĩa tại `tomateto/domain/value/principal.py`, gồm `user_id: int`, `jti: UUID`, `version: int`. `tomateto.service_kit.identity_types` dùng chung lớp này với policy Social.
+`Principal` được định nghĩa tại `tomateto/domain/value/principal.py`, gồm `user_id: int`, `jti: UUID`, `version: int`. `tomateto.service_kit.identity` dùng chung lớp này với policy Social.
 
 ## Luồng kiểm phiên
 

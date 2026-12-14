@@ -3,8 +3,7 @@
 from unicodedata import normalize
 
 from tomateto.service_kit.domain_errors import FieldError, ValidationError
-from tomateto.service_kit.legacy_pagination import PageRequest
-from tomateto.services.discovery.dataaccess.discovery.page import RepositoryPage
+from tomateto.service_kit.pagination import PageRequest, RepositoryPage
 from tomateto.services.discovery.dataaccess.discovery.search_repository import (
     SearchHit,
     SearchKind,

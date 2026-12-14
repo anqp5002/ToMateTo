@@ -9,12 +9,23 @@ cách an toàn nhất rồi làm tiếp, không chờ. Mốc ghép (ngày 5, ng�
 
 ## Đang mở
 
+- [14/12/2026] [Duy] Nhánh Sprint A của Đức (`b214ccc`) và PR #67 cùng tạo
+  `outbox`, `processed_events`, `search_documents` từ revision `e0c5233f8e90`,
+  với cấu trúc khác nhau → giữ riêng hai nhánh → An, Đức và Duy chốt một chuỗi
+  migration và đối chiếu các cột với relay, consumer trước khi ghép.
 - [08/12/2026] [Duy] Bảng kiểu trong `subgraphs.md` còn `viewerHasLiked` và
   `viewerHasSaved` → giữ `isLikedByViewer` và `isSavedByViewer` theo mục Đã chốt 9
   → An cập nhật bảng khi ghép.
-- [08/12/2026] [Duy] Wire format của `x-principal` → service-kit dùng
-  `base64url(JSON).hex(HMAC-SHA256)`, ký phần Base64URL → An và Hiếu dùng chung
-  hàm ký/xác minh và `INTERNAL_PRINCIPAL_KEY` khi ghép.
+- [14/12/2026] [Duy] `x-principal` dùng cùng định dạng với Content/Social của Đức
+  (Base64URL không padding cho JSON và chữ ký HMAC-SHA256, `userId` dạng số).
+  API xác minh của Hiếu vẫn trả ID dạng chuỗi theo hợp đồng → An đối chiếu với router.
+- [14/12/2026] [Duy] Sprint A của Đức gửi `restaurant` và `dishId` trong sự kiện
+  bài đăng, còn #64 dùng `restaurantId`. Discovery giữ mẫu #64 → Đức dùng cùng
+  payload đã sửa ở Sprint B cho mốc ghép A. Consumer dùng `handler.consumer_name`
+  theo mục 1, tránh truyền thêm tham số `consumer=` vào `handle_once`.
+- [14/12/2026] [Duy] Khi ẩn tên, Identity gửi `displayName: null` trong
+  `UserProfileUpdated` trong khi schema #64 yêu cầu chuỗi → Discovery xoá dữ liệu
+  không còn công khai, An và Hiếu thống nhất biểu diễn tên ẩn ở phía phát và schema.
 - [08/12/2026] [Duy] Relay cần thứ tự đọc outbox → kit có cột `sequence` tăng dần
   và xuất phong bì v1 qua `Event.to_payload()` → An đối chiếu truy vấn relay khi ghép.
 - [08/12/2026] [Duy] Event bài v1 đủ dựng bản chiếu tìm bài, chưa có danh mục

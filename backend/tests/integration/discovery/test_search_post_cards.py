@@ -14,7 +14,7 @@ from tomateto.bootstrap.search_post_cards import (
 from tomateto.domain.value.principal import Principal
 from tomateto.presentation.graphql.context import RequestContext
 from tomateto.service_kit.clock import Clock
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 from tomateto.services.discovery.business.discovery.search_service import DiscoverySearchService
 from tomateto.services.discovery.business.discovery.search_view import SearchViewService
 from tomateto.services.discovery.dataaccess.discovery.search_details import SearchDetailsRepository

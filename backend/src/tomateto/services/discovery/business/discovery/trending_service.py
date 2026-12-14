@@ -8,13 +8,13 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from tomateto.service_kit.domain_errors import FieldError, ValidationError
-from tomateto.service_kit.legacy_pagination import PageRequest
-from tomateto.service_kit.transaction import TransactionManager
-from tomateto.services.discovery.dataaccess.discovery.page import RepositoryPage
-from tomateto.services.discovery.dataaccess.discovery.ranked_cursor import (
-    RankedCursorCodec,
+from tomateto.service_kit.pagination import (
+    CursorCodec,
+    PageRequest,
+    RepositoryPage,
     TrendingCursor,
 )
+from tomateto.service_kit.transaction import TransactionManager
 from tomateto.services.discovery.dataaccess.discovery.trending_repository import (
     SnapshotScore,
     TrendingDish,
@@ -37,7 +37,7 @@ class TrendingService:
     def __init__(self, session: Session, *, tags_enabled: bool = False) -> None:
         self._repository = TrendingSnapshotRepository(session)
         self._transaction = TransactionManager(session)
-        self._codec = RankedCursorCodec()
+        self._codec = CursorCodec()
         # The T23 scoring proposal remains disabled until Q15 is agreed.
         self._tags_enabled = tags_enabled
 

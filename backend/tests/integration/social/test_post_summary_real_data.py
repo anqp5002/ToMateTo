@@ -11,7 +11,7 @@ from tomateto.business.post.post_gateway import SocialPostRepository
 from tomateto.business.post.post_summary_builder import PostSummaryBuilder
 from tomateto.business.social.profile_query_service import ProfileQueryService
 from tomateto.domain.value.principal import Principal
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 
 
 def _asset(connection: Connection, *, owner_id: int, suffix: str) -> str:

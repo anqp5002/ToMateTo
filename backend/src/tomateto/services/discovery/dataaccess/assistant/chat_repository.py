@@ -12,9 +12,8 @@ from sqlalchemy.orm import Session
 
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.domain_errors import NotFoundError, ValidationError
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest, RepositoryPage
 from tomateto.services.discovery.dataaccess.assistant.cursor import AssistantCursorCodec
-from tomateto.services.discovery.dataaccess.discovery.page import RepositoryPage
 from tomateto.services.discovery.domain.assistant.chat import ChatMessage, ChatSession
 
 

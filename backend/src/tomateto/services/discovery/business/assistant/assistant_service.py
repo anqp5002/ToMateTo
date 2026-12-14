@@ -18,7 +18,7 @@ from tomateto.service_kit.domain_errors import (
     NotFoundError,
     ValidationError,
 )
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest, RepositoryPage
 from tomateto.service_kit.transaction import TransactionManager
 from tomateto.services.discovery.business.discovery.geo import distance_meters
 from tomateto.services.discovery.dataaccess.assistant.chat_repository import (
@@ -27,7 +27,6 @@ from tomateto.services.discovery.dataaccess.assistant.chat_repository import (
     ReplyResult,
     SessionSummary,
 )
-from tomateto.services.discovery.dataaccess.discovery.page import RepositoryPage
 from tomateto.services.discovery.dataaccess.discovery.search_repository import NearbyCandidate
 from tomateto.services.discovery.domain.assistant.chat import ChatMessage
 from tomateto.services.discovery.integration.ai_adapter import (

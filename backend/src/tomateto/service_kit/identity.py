@@ -1,16 +1,11 @@
 """Session verification contract implemented by the Identity group."""
 
-from dataclasses import dataclass
 from typing import Protocol
 
-from tomateto.service_kit.exceptions import AuthorizationError
+from tomateto.domain.value.principal import Principal, SessionClaims
+from tomateto.service_kit.domain_errors import AuthorizationError
 
-
-@dataclass(frozen=True)
-class Principal:
-    user_id: int
-    jti: str
-    token_version: int
+__all__ = ["Principal", "SessionClaims", "SessionVerifier", "UnavailableSessionVerifier"]
 
 
 class SessionVerifier(Protocol):
@@ -23,4 +18,4 @@ class UnavailableSessionVerifier:
     """Fail closed until the Identity group's verifier is wired at startup."""
 
     def verify_session(self, raw_token: str) -> Principal:
-        raise AuthorizationError("UNAUTHENTICATED")
+        raise AuthorizationError(code="UNAUTHENTICATED")

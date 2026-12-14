@@ -19,7 +19,7 @@ from tomateto.dataaccess.social.collection_repository import (
     CollectionRepository,
     normalize_name,
 )
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 
 
 def _insert_item(session: Session, *, collection_id: int, post_id: int, added_at: datetime) -> None:

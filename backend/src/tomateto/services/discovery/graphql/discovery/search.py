@@ -17,7 +17,7 @@ from tomateto.contract.search import (
 )
 from tomateto.presentation.graphql.context import RequestContext
 from tomateto.service_kit.errors import ErrorMapper
-from tomateto.service_kit.legacy_pagination import PageRequest
+from tomateto.service_kit.pagination import PageRequest
 from tomateto.services.discovery.business.discovery.search_view import SearchViewService
 from tomateto.services.discovery.dataaccess.discovery.search_repository import SearchKind
 

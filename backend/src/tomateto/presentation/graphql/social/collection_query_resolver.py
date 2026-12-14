@@ -21,7 +21,7 @@ from tomateto.presentation.graphql.social.social_types import (
     to_graphql_collection,
     to_graphql_post_summary,
 )
-from tomateto.service_kit.legacy_pagination import CursorCodec, PageRequest
+from tomateto.service_kit.pagination import CursorCodec, PageRequest
 
 
 @strawberry.type
