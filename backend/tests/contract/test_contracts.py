@@ -1,7 +1,6 @@
 """Check the Sprint A contract against the core, subgraph and Flutter source."""
 
 import json
-import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,6 +18,7 @@ from graphql import (
 from graphql.utilities import find_breaking_changes
 from jsonschema import Draft202012Validator, FormatChecker
 
+from tests.contract.flutter_operations import flutter_operations
 from tomateto.presentation.graphql.schema import schema as core_schema
 from tomateto.service_kit.events import InMemoryBus
 from tomateto.services.discovery.app import schema as discovery_schema
@@ -38,10 +38,6 @@ EVENT_TYPES = (
     "UserBlocked",
     "UserFollowed",
 )
-_DART_STRING = re.compile(
-    r"(?P<raw>r)?(?P<quote>'''|\"\"\"|'|\")(?P<value>.*?)(?P=quote)", re.DOTALL
-)
-_OPERATION = re.compile(r"^(?:query|mutation|subscription)(?=\s|\(|\{)")
 
 
 @pytest.mark.parametrize("event_type", EVENT_TYPES)
@@ -56,36 +52,8 @@ def test_event_samples_match_contract(event_type: str) -> None:
     validator.validate(InMemoryBus.load_sample(event_type).to_payload())
 
 
-def _flutter_operations() -> dict[str, str]:
-    operations: dict[str, str] = {}
-    for file in sorted((REPO / "app/lib").rglob("*.dart")):
-        source = file.read_text(encoding="utf-8")
-        constants = dict(re.findall(r"const\s+String\s+(\w+)\s*=\s*'''([^']*)'''", source))
-        strings = list(_DART_STRING.finditer(source))
-        index = 0
-        while index < len(strings):
-            token = strings[index]
-            value = token["value"].strip()
-            index += 1
-            if not _OPERATION.match(value):
-                continue
-            end = token.end()
-            while index < len(strings) and source[end : strings[index].start()].isspace():
-                value += strings[index]["value"]
-                end = strings[index].end()
-                index += 1
-            if token["raw"] is None:
-                value = re.sub(
-                    r"(?<!\\)\$(\w+)", lambda match, values=constants: values[match[1]], value
-                )
-                value = value.replace(r"\$", "$")
-            line = source.count("\n", 0, token.start()) + 1
-            operations[f"{file.relative_to(REPO).as_posix()}:{line}"] = value
-    return operations
-
-
 def test_flutter_operations_validate_against_core() -> None:
-    operations = _flutter_operations()
+    operations = flutter_operations(REPO / "app/lib")
     assert operations, "No Flutter operations found in app/lib"
     schema = build_schema(core_schema.as_str())
     errors = {

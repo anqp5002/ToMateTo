@@ -14,3 +14,24 @@ source_modules =
     tomateto.service_kit
 forbidden_modules =
     tomateto.services
+
+[importlinter:contract:single-service-kit]
+name = All domains use the canonical service kit modules
+type = forbidden
+source_modules =
+    tomateto.bootstrap
+    tomateto.business
+    tomateto.contract
+    tomateto.dataaccess
+    tomateto.domain
+    tomateto.integration
+    tomateto.main
+    tomateto.presentation
+    tomateto.services
+    tomateto.worker
+forbidden_modules =
+    tomateto.service_kit.exceptions
+    tomateto.service_kit.legacy_pagination
+    tomateto.service_kit.content_clock
+    tomateto.service_kit.content_transaction
+    tomateto.service_kit.identity_types
