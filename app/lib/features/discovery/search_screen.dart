@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../core/transport/graphql_transport.dart';
-import '../../core/transport/transport_response.dart';
+import '../../core/result/result.dart';
+import 'search_repository.dart';
 
 class DiscoverySearchScreen extends StatefulWidget {
-  const DiscoverySearchScreen({super.key, required this.transport});
+  const DiscoverySearchScreen({super.key, required this.repository});
 
-  final GraphQLTransport transport;
+  final DiscoverySearchRepository repository;
 
   @override
   State<DiscoverySearchScreen> createState() => _DiscoverySearchScreenState();
@@ -27,48 +27,16 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
       _failed = false;
       _results = null;
     });
-    final TransportResponse response = await widget.transport.query(
-      r'''query DiscoverySearch($query: String!) {
-        search(query: $query) {
-          edges { node {
-            dish { name }
-            restaurant { name }
-            post { dishName }
-          } }
-        }
-      }''',
-      variables: {'query': query},
-    );
+    final result = await widget.repository.search(query);
     if (!mounted || request != _request) return;
-    final Object? connection = response.data?['search'];
-    final Object? edges = connection is JsonMap ? connection['edges'] : null;
     setState(() {
       _loading = false;
-      _failed = !response.isSuccess || edges is! List<Object?>;
-      if (!_failed && edges is List<Object?>) {
-        _results = edges
-            .whereType<JsonMap>()
-            .map((edge) => edge['node'])
-            .whereType<JsonMap>()
-            .map(_name)
-            .whereType<String>()
-            .toList();
-      }
+      _results = switch (result) {
+        Success<List<String>>(:final value) => value,
+        Failure<List<String>>() => null,
+      };
+      _failed = _results == null;
     });
-  }
-
-  String? _name(JsonMap node) {
-    for (final (String key, String name) in [
-      ('dish', 'name'),
-      ('restaurant', 'name'),
-      ('post', 'dishName'),
-    ]) {
-      final Object? value = node[key];
-      if (value is JsonMap && value[name] is String) {
-        return value[name] as String;
-      }
-    }
-    return null;
   }
 
   @override

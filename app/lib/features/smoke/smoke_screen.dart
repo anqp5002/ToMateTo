@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import '../../core/state/list_state.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/async_feedback.dart';
+import '../discovery/search_screen.dart';
 import 'smoke_controller.dart';
 
 final class SmokeScreen extends StatelessWidget {
-  const SmokeScreen({required this.controller, this.onSearch, super.key});
+  const SmokeScreen({required this.controller, super.key});
 
   final SmokeController controller;
-  final VoidCallback? onSearch;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -26,9 +26,13 @@ final class SmokeScreen extends StatelessWidget {
         appBar: AppBar(
           title: const Text('ToMateTo'),
           actions: [
-            if (onSearch != null)
+            if (controller.search case final search?)
               IconButton(
-                onPressed: onSearch,
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DiscoverySearchScreen(repository: search),
+                  ),
+                ),
                 icon: const Icon(Icons.search),
                 tooltip: 'Tìm kiếm',
               ),

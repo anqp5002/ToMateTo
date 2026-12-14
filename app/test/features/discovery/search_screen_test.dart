@@ -6,9 +6,20 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tomateto/core/session/session_store.dart';
 import 'package:tomateto/core/transport/graphql_transport.dart';
-import 'package:tomateto/main.dart';
+import 'package:tomateto/features/smoke/smoke_controller.dart';
+import 'package:tomateto/features/smoke/smoke_repository.dart';
+import 'package:tomateto/features/smoke/smoke_screen.dart';
 
 void main() {
+  testWidgets('hides search until the app has a transport', (tester) async {
+    final controller = SmokeController(null);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: SmokeScreen(controller: controller)),
+    );
+    expect(find.byTooltip('Tìm kiếm'), findsNothing);
+  });
+
   testWidgets(
     'opens search from the app and keeps the indexing notice on empty results',
     (WidgetTester tester) async {
@@ -22,7 +33,11 @@ void main() {
         }),
         session: MemorySessionStore(),
       );
-      await tester.pumpWidget(ToMateToApp(transport: transport));
+      final controller = SmokeController(SmokeRepository(transport));
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: SmokeScreen(controller: controller)),
+      );
       await tester.tap(find.byTooltip('Tìm kiếm'));
       await tester.pumpAndSettle();
       const String notice = 'Bài mới có thể mất vài giây để xuất hiện.';
