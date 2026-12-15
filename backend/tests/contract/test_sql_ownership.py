@@ -11,7 +11,15 @@ SERVICES_ROOT = Path(__file__).resolve().parents[2] / "src" / "tomateto" / "serv
 # Table ownership per service (KE_HOACH_MICROSERVICE_CHI_TIET.md §I.2).
 SERVICE_TABLES: dict[str, frozenset[str]] = {
     "identity": frozenset(
-        {"users", "password_resets", "revoked_tokens", "outbox", "processed_events"}
+        {
+            "users",
+            "password_resets",
+            "revoked_tokens",
+            "pending_registrations",
+            "refresh_sessions",
+            "outbox",
+            "processed_events",
+        }
     ),
     "content": frozenset(
         {

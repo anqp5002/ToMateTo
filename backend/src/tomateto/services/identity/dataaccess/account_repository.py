@@ -21,6 +21,12 @@ class AccountRepository:
             select(User).where(User.email_normalized == email.strip().casefold())
         )
 
+    def find_by_login(self, identifier: str) -> User | None:
+        normalized = identifier.strip().casefold()
+        if "@" in normalized:
+            return self.find_by_email(normalized)
+        return self._session.scalar(select(User).where(User.username_normalized == normalized))
+
     def save(self, user: User) -> None:
         self._session.add(user)
         self._session.flush()

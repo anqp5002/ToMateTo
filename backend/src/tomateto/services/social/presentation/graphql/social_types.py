@@ -8,6 +8,7 @@ from typing import Any, TypeVar, cast
 import strawberry
 from sqlalchemy.orm import Session
 
+from tomateto.service_kit.common_types import SuccessPayload as SuccessPayload
 from tomateto.service_kit.errors import FieldError, ValidationError
 from tomateto.service_kit.graphql_context import RequestContext
 from tomateto.services.social.business.post_summary_builder import (
@@ -84,11 +85,6 @@ class CollectionEdge:
 class CollectionConnection:
     edges: list[CollectionEdge]
     page_info: PageInfo
-
-
-@strawberry.type
-class SuccessPayload:
-    success: bool
 
 
 @strawberry.input

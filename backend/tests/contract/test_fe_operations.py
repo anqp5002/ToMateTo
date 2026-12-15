@@ -125,6 +125,17 @@ def test_all_fe_operations_are_valid_against_root_schema() -> None:
         "DeleteCollection",
         *(["<anonymous>"] * 6),
         "DiscoverySearch",
+        "RegistrationUsername",
+        "Login",
+        "Register",
+        "VerifyRegistration",
+        "RefreshSession",
+        "Logout",
+        "LogoutWithRefresh",
+        "RequestPasswordReset",
+        "ResendResetOtp",
+        "VerifyPasswordResetOtp",
+        "ResetPassword",
     ]
     assert sorted(op.name for op in operations) == sorted(expected)
 

@@ -30,14 +30,14 @@ from tomateto.services.content.integration.media_storage import LocalMediaStorag
 from tomateto.services.content.internal_api import router as content_internal_router
 from tomateto.services.content.presentation.rest.media import router as media_router
 from tomateto.services.discovery.internal_api import router as discovery_internal_router
-from tomateto.services.identity.business.config import IdentityConfig
 from tomateto.services.identity.internal_api import router as identity_internal_router
+from tomateto.services.identity.runtime import configure_identity
 from tomateto.services.social.internal_api import router as social_internal_router
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    application.state.identity_config = IdentityConfig.from_env()
+    configure_identity(application)
     raw_internal_key = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").strip()
     application.state.internal_principal_key = (
         raw_internal_key.encode("utf-8") if raw_internal_key else TEST_KEY
