@@ -65,14 +65,18 @@ def session(engine: Engine) -> Iterator[Session]:
         value.execute(insert(dishes).values(id=1, name="Phở bò", name_normalized="pho bo"))
         value.execute(
             text(
+                # setval survives rollback. Keep the previous high-water mark
+                # for seeded rows that reappear after the fixture rolls back.
                 "SELECT setval(pg_get_serial_sequence('users', 'id'), "
-                "COALESCE((SELECT MAX(id) FROM users), 1))"
+                "GREATEST((SELECT MAX(id) FROM users), 1, "
+                "pg_sequence_last_value(pg_get_serial_sequence('users', 'id')::regclass)))"
             )
         )
         value.execute(
             text(
                 "SELECT setval(pg_get_serial_sequence('dishes', 'id'), "
-                "COALESCE((SELECT MAX(id) FROM dishes), 1))"
+                "GREATEST((SELECT MAX(id) FROM dishes), 1, "
+                "pg_sequence_last_value(pg_get_serial_sequence('dishes', 'id')::regclass)))"
             )
         )
         try:
