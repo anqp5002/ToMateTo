@@ -23,3 +23,8 @@ Mọi điểm khác biệt với `KE_HOACH_MICROSERVICE_CHI_TIET.md` phát hiệ
 - `backend/tests/conftest.py` dựng schema từ `backend/tests/support/ddl.py` (25 bảng DOC 6.4-B).
 - `db/testing.py` dựng schema bằng Alembic (`0001` + `0002`).
 - **Quyết định:** Không sửa `ddl.py`. Mọi test chạm bảng mới (`outbox`, `processed_events`, read model) dùng fixture Alembic của `db.testing`.
+
+## 6. Chốt hợp đồng Sprint A — Phương án B (Issue #72)
+- **`PostCreated` / `PostUpdated`:** giữ `dishId` (bắt buộc) và `restaurant` (object `{id, name, address, latitude, longitude}` hoặc `null`) để tương thích trực tiếp với consumer của `social` (`author_posts.dish_id`) và `discovery` (`rm_dishes`, `rm_restaurants`, `search_documents`).
+- **`UserProfileUpdated`:** giữ `avatarMediaId` và `coverMediaId` dạng UUID hoặc `null` (không suy ngược từ `avatarUrl`); chuẩn hóa mẫu JSON và schema kiểm chặt định dạng UUID (thay giá trị `"m1"` trước đó bằng UUID hợp lệ).
+- **`service_kit`:** giữ nguyên bộ `service_kit` hiện hành trên `main` ở Sprint A, không chép đè nguyên PR #64.
