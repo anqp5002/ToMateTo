@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from time import monotonic
 from typing import Any
 from uuid import uuid4
 
@@ -31,6 +32,7 @@ class InternalClient:
             base_url=self._base_url,
             timeout=timeout_s,
             transport=transport,
+            trust_env=False,
         )
 
     def close(self) -> None:
@@ -59,10 +61,25 @@ class InternalClient:
         json_body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         headers = self._build_headers(ctx)
-        try:
-            response = self._client.request(method, path, headers=headers, json=json_body)
-        except httpx.HTTPError as exc:
-            raise IntegrationError("Dịch vụ nội bộ không khả dụng.") from exc
+        # Retry a transient read once within the original budget. A write may
+        # already have committed even if its response never reached the caller.
+        deadline = monotonic() + self._timeout_s
+        for attempt in range(2):
+            remaining = self._timeout_s if attempt == 0 else deadline - monotonic()
+            if remaining <= 0:
+                raise IntegrationError("Dịch vụ nội bộ không khả dụng.")
+            can_retry = method == "GET" and attempt == 0
+            try:
+                response = self._client.request(
+                    method, path, headers=headers, json=json_body, timeout=remaining
+                )
+            except httpx.HTTPError as exc:
+                if can_retry and isinstance(exc, httpx.TransportError):
+                    continue
+                raise IntegrationError("Dịch vụ nội bộ không khả dụng.") from exc
+            if can_retry and response.status_code in {502, 503, 504}:
+                continue
+            break
 
         if response.status_code >= 400:
             body: dict[str, Any] = {}

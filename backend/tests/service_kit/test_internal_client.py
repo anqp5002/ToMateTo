@@ -173,3 +173,59 @@ def test_internal_client_maps_http_error_statuses(
     if status_code == 422:
         assert isinstance(err, ValidationError)
         assert err.field_errors[0].code == "IMAGE_PURPOSE"
+
+
+@pytest.mark.parametrize("failure", [502, 503, 504, None])
+def test_retry_transient_get_once_with_same_context_and_remaining_budget(
+    monkeypatch: pytest.MonkeyPatch, failure: int | None
+) -> None:
+    captured: list[httpx.Request] = []
+    monkeypatch.setattr("tomateto.service_kit.internal_client.monotonic", iter([1.0, 1.2]).__next__)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if len(captured) == 1:
+            if failure is None:
+                raise httpx.ConnectError("disconnected", request=request)
+            return httpx.Response(failure)
+        return httpx.Response(200, json={"excludedUserIds": []})
+
+    with InternalClient(
+        "http://social.internal", signing_key=TEST_KEY, transport=httpx.MockTransport(handler)
+    ) as client:
+        assert client.get("/internal/blocks/12", ctx=_make_ctx(request_id=None)) == {
+            "excludedUserIds": []
+        }
+
+    first, second = captured
+    assert first.headers["x-request-id"] == second.headers["x-request-id"]
+    assert first.headers["x-principal"] == second.headers["x-principal"]
+    assert first.extensions["timeout"]["read"] == pytest.approx(0.3)
+    assert second.extensions["timeout"]["read"] == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize(
+    ("method", "status", "elapsed", "expected_calls"),
+    [("GET", 503, 0.31, 1), ("GET", 503, 0.05, 2), ("POST", 503, 0.01, 1), ("GET", 404, 0.01, 1)],
+)
+def test_retry_limits(
+    monkeypatch: pytest.MonkeyPatch, method: str, status: int, elapsed: float, expected_calls: int
+) -> None:
+    captured: list[httpx.Request] = []
+    monkeypatch.setattr(
+        "tomateto.service_kit.internal_client.monotonic", iter([0.0, elapsed]).__next__
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(status, json={})
+
+    with InternalClient(
+        "http://content.internal", signing_key=TEST_KEY, transport=httpx.MockTransport(handler)
+    ) as client:
+        with pytest.raises(NotFoundError if status == 404 else IntegrationError):
+            if method == "POST":
+                client.post("/internal/media/consume", {}, ctx=_make_ctx())
+            else:
+                client.get("/internal/posts/501/visible", ctx=_make_ctx())
+    assert len(captured) == expected_calls
