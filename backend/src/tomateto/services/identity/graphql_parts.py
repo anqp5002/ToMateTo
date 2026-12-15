@@ -1,4 +1,7 @@
-"""GraphQL schema parts exposed by the identity service."""
+"""Identity queries and mutations for the existing GraphQL composition root."""
 
-QUERY: list[type] = []
-MUTATION: list[type] = []
+from tomateto.services.identity.auth import AuthMutation, AuthQuery
+from tomateto.services.identity.recovery import RecoveryMutation
+
+QUERY: list[type] = [AuthQuery]
+MUTATION: list[type] = [AuthMutation, RecoveryMutation]

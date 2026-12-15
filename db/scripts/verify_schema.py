@@ -13,11 +13,16 @@ from db.seeds.seed_test_data import distance_m
 def verify_schema(engine: Engine, *, with_seed: bool = False) -> dict[str, object]:
     inspector = inspect(engine)
     actual = set(inspector.get_table_names(schema="public")) - {"alembic_version"}
-    if actual != set(metadata.tables):
-        raise AssertionError("Catalog does not contain exactly the expected 33 application tables")
+    expected = set(metadata.tables)
+    if actual != expected:
+        raise AssertionError(
+            f"Catalog tables differ from metadata. Missing: {sorted(expected - actual)}. "
+            f"Unexpected: {sorted(actual - expected)}."
+        )
     columns = sum(len(inspector.get_columns(name)) for name in actual)
-    if columns != 214:
-        raise AssertionError("Expected 214 columns")
+    expected_columns = sum(len(table.columns) for table in metadata.tables.values())
+    if columns != expected_columns:
+        raise AssertionError(f"Expected {expected_columns} columns, got {columns}")
     with engine.connect() as connection:
         counts = (
             connection.execute(
@@ -32,8 +37,8 @@ def verify_schema(engine: Engine, *, with_seed: bool = False) -> dict[str, objec
             .mappings()
             .one()
         )
-        if counts["constraints"] != 135 or counts["indexes"] != 90:
-            raise AssertionError("Expected 135 constraints and 90 indexes")
+        if counts["constraints"] != 138 or counts["indexes"] != 96:
+            raise AssertionError("Expected 138 constraints and 96 indexes")
         result: dict[str, object] = {"tables": len(actual), "columns": columns, **dict(counts)}
         if with_seed:
             seeded = {

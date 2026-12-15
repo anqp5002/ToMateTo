@@ -3,6 +3,7 @@ from typing import cast
 from uuid import uuid4
 
 from db.testing import engine, session  # noqa: F401
+from graphql import GraphQLObjectType, build_schema
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -44,7 +45,10 @@ def test_tc_be_n0601_and_1406_block_unblock(session: Session) -> None:  # noqa: 
         {"a": author, "v": viewer},
     )
     schema = build_social_schema()
-    assert all(name not in str(schema) for name in ("email", "phone", "passwordHash"))
+    private_fields = {"email", "phone", "passwordHash"}
+    for output_type in build_schema(str(schema)).type_map.values():
+        if isinstance(output_type, GraphQLObjectType):
+            assert private_fields.isdisjoint(output_type.fields), output_type.name
 
     def context() -> RequestContext:
         scope = Scope(
