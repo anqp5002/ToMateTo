@@ -7,7 +7,9 @@
   "data": {
     "userId": "12",
     "displayName": "An",
-    "avatarUrl": "/media/a.jpg",
+    "avatarMediaId": "22222222-2222-4222-8222-000000000001",
+    "coverMediaId": null,
+    "avatarUrl": "/media/22222222-2222-4222-8222-000000000001",
     "publicProfileFields": ["displayName", "avatarUrl"]
   }
 }

@@ -36,10 +36,11 @@
       "required": [
         "postId",
         "authorId",
+        "dishId",
         "dishName",
         "caption",
         "tags",
-        "restaurantId",
+        "restaurant",
         "firstImageUrl",
         "isHidden",
         "createdAt"
@@ -50,6 +51,10 @@
           "minLength": 1
         },
         "authorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dishId": {
           "type": "string",
           "minLength": 1
         },
@@ -69,11 +74,51 @@
             "type": "string"
           }
         },
-        "restaurantId": {
+        "restaurant": {
           "type": [
-            "string",
+            "object",
             "null"
-          ]
+          ],
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "name",
+            "address",
+            "latitude",
+            "longitude"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "address": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "latitude": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": -90,
+              "maximum": 90
+            },
+            "longitude": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": -180,
+              "maximum": 180
+            }
+          }
         },
         "firstImageUrl": {
           "type": [

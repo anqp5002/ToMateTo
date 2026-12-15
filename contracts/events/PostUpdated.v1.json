@@ -7,10 +7,17 @@
   "data": {
     "postId": "501",
     "authorId": "12",
-    "dishName": "Bánh mì",
-    "caption": "Ngon hơn",
+    "dishId": "8",
+    "dishName": "Bún bò",
+    "caption": "Bún bò Huế đậm vị",
     "tags": ["cay"],
-    "restaurantId": "7",
+    "restaurant": {
+      "id": "7",
+      "name": "Quán A",
+      "address": "123 Cầu Giấy",
+      "latitude": 21.03,
+      "longitude": 105.79
+    },
     "firstImageUrl": "/media/p.jpg",
     "isHidden": false,
     "createdAt": "2026-12-10T07:59:00Z"

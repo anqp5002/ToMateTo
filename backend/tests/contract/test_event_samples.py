@@ -53,3 +53,12 @@ def test_invalid_event_sample_is_rejected_by_schema() -> None:
 
     with pytest.raises(jsonschema.ValidationError):
         Draft202012Validator(type_schema, format_checker=FormatChecker()).validate(bad_sample)
+
+
+def test_user_profile_updated_rejects_non_uuid_media_id() -> None:
+    type_schema = _load_json(SCHEMAS_DIR / "UserProfileUpdated.v1.schema.json")
+    bad_sample = _load_json(EVENTS_DIR / "UserProfileUpdated.v1.json")
+    bad_sample["data"]["avatarMediaId"] = "m1"
+
+    with pytest.raises(jsonschema.ValidationError):
+        Draft202012Validator(type_schema, format_checker=FormatChecker()).validate(bad_sample)

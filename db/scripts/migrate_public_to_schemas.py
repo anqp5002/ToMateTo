@@ -36,6 +36,7 @@ def _copy_table(
     table_name: str,
     columns: tuple[str, ...],
     where_sql: str | None = None,
+    conflict_target: str | None = None,
 ) -> int:
     if target_schema not in SERVICE_SCHEMAS:
         raise ValueError(f"Unsupported target schema: {target_schema!r}")
@@ -45,25 +46,35 @@ def _copy_table(
     col_identifiers = sql.SQL(", ").join(sql.Identifier(col) for col in columns)
     target_ident = sql.Identifier(target_schema, table_name)
     source_ident = sql.Identifier("public", table_name)
+    on_conflict = (
+        sql.SQL("ON CONFLICT ({col}) DO NOTHING").format(col=sql.Identifier(conflict_target))
+        if conflict_target is not None
+        else sql.SQL("ON CONFLICT DO NOTHING")
+    )
 
     if where_sql is None:
         stmt = sql.SQL(
-            "INSERT INTO {target} ({cols}) SELECT {cols} FROM {source} ON CONFLICT DO NOTHING"
-        ).format(target=target_ident, cols=col_identifiers, source=source_ident)
+            "INSERT INTO {target} ({cols}) SELECT {cols} FROM {source} {on_conflict}"
+        ).format(
+            target=target_ident,
+            cols=col_identifiers,
+            source=source_ident,
+            on_conflict=on_conflict,
+        )
     else:
         stmt = sql.SQL(
-            "INSERT INTO {target} ({cols}) SELECT {cols} FROM {source} "
-            "WHERE {cond} ON CONFLICT DO NOTHING"
+            "INSERT INTO {target} ({cols}) SELECT {cols} FROM {source} WHERE {cond} {on_conflict}"
         ).format(
             target=target_ident,
             cols=col_identifiers,
             source=source_ident,
             cond=sql.SQL(where_sql),
+            on_conflict=on_conflict,
         )
 
     raw_conn = connection.connection.driver_connection
     sql_text = stmt.as_string(raw_conn)
-    connection.exec_driver_sql(sql_text)
+    connection.execute(text(sql_text))
     count = connection.execute(
         text(
             sql.SQL("SELECT count(*) FROM {target}").format(target=target_ident).as_string(raw_conn)
@@ -229,6 +240,7 @@ def migrate_content(connection: Connection) -> dict[str, int]:
         target_schema="content",
         table_name="post_images",
         columns=("id", "post_id", "media_id", "position"),
+        conflict_target="id",
     )
     counts["post_tags"] = _copy_table(
         connection,

@@ -15,7 +15,7 @@ from tomateto.service_kit.clock import FixedClock
 from tomateto.service_kit.events import Event
 from tomateto.service_kit.pagination import StubPageRequest as PageRequest
 from tomateto.service_kit.policy import WriteAuthorizationPolicy
-from tomateto.service_kit.principal import Principal
+from tomateto.service_kit.principal import TEST_KEY, Principal
 from tomateto.service_kit.testing import InMemoryBus, sign_for_test
 from tomateto.services.discovery.business.assistant_service import AssistantService
 from tomateto.services.discovery.business.search_service import DiscoverySearchService
@@ -103,7 +103,11 @@ def test_consumers_are_idempotent_across_all_seven_event_types(session: Session)
     assert rm.count_engagement(501, "LIKE") == 0
 
     # 4. PostSaved (saved=True twice -> 1 row; then saved=False -> removed)
-    saved = InMemoryBus.load_sample("PostSaved")
+    saved = _make_event(
+        "PostSaved",
+        {"postId": "501", "saverId": "30", "authorId": "12", "saved": True},
+        producer="social",
+    )
     assert consumer.handle(session, saved) is True
     assert consumer.handle(session, saved) is False
     assert rm.count_engagement(501, "SAVE") == 1
@@ -231,6 +235,7 @@ def test_search_nearby_and_ai_read_from_local_read_models(session: Session) -> N
 
 def test_internal_trending_posts_requires_principal_and_paginates(session: Session) -> None:
     app = FastAPI()
+    app.state.internal_principal_key = TEST_KEY
     app.include_router(discovery_internal_router)
     trending = TrendingService(session)
     app.dependency_overrides[get_trending_service] = lambda: trending

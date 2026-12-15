@@ -15,6 +15,7 @@ from tomateto.dataaccess.schema import (
     media_assets,
     post_images,
     post_tags,
+    restaurants,
     tags,
 )
 from tomateto.service_kit.events import Event, publish
@@ -43,18 +44,18 @@ class ContentEvents:
         post: PostRecord,
         dish_name: str,
         tags_list: Sequence[str] = (),
-        restaurant_id: int | str | None = None,
+        restaurant: dict[str, Any] | None = None,
         first_image_url: str | None = None,
     ) -> dict[str, Any]:
-        """Build `data` for `PostCreated` and `PostUpdated` v1 (PR #64 contract)."""
-        resolved_rest_id = restaurant_id if restaurant_id is not None else post.restaurant_id
+        """Build `data` for `PostCreated` and `PostUpdated` v1 (Issue #72 Option B)."""
         return {
             "postId": str(post.id),
             "authorId": str(post.user_id),
+            "dishId": str(post.dish_id),
             "dishName": dish_name,
             "caption": post.caption,
             "tags": list(tags_list),
-            "restaurantId": str(resolved_rest_id) if resolved_rest_id is not None else None,
+            "restaurant": restaurant,
             "firstImageUrl": first_image_url,
             "isHidden": bool(post.is_hidden),
             "createdAt": _format_utc(post.created_at),
@@ -78,6 +79,30 @@ class ContentEvents:
         ).scalars()
         tags_list = [str(name) for name in tag_rows]
 
+        restaurant_data: dict[str, Any] | None = None
+        if post.restaurant_id is not None:
+            r_row = (
+                session.execute(
+                    select(
+                        restaurants.c.id,
+                        restaurants.c.name,
+                        restaurants.c.address,
+                        restaurants.c.latitude,
+                        restaurants.c.longitude,
+                    ).where(restaurants.c.id == post.restaurant_id)
+                )
+                .mappings()
+                .first()
+            )
+            if r_row is not None:
+                restaurant_data = {
+                    "id": str(r_row["id"]),
+                    "name": str(r_row["name"]),
+                    "address": r_row["address"],
+                    "latitude": r_row["latitude"],
+                    "longitude": r_row["longitude"],
+                }
+
         first_image_url = session.execute(
             select(media_assets.c.url)
             .select_from(
@@ -92,7 +117,7 @@ class ContentEvents:
             post=post,
             dish_name=dish_name,
             tags_list=tags_list,
-            restaurant_id=post.restaurant_id,
+            restaurant=restaurant_data,
             first_image_url=str(first_image_url) if first_image_url is not None else None,
         )
 

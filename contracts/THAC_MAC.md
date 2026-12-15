@@ -9,9 +9,12 @@ cách an toàn nhất rồi làm tiếp, không chờ. Mốc ghép (ngày 5, ng�
 
 ## Đang mở
 
-- [13/12/2026] [Đức] `UserProfileUpdated.v1.json` chỉ có `avatarUrl` (thiếu `avatarMediaId`, `coverMediaId`) để `content` cập nhật bảng `profile_media_grants` cho `GET /media/{asset_id}` → tạm trích `mediaId` từ `avatarUrl` hoặc nhận optional `avatarMediaId`/`coverMediaId` → cần An + Hiếu chốt.
-- [13/12/2026] [Đức] `PostCreated.v1.json` / `PostUpdated.v1.json` chỉ có `restaurantId` (thiếu `dishId` và thông tin quán `name/address/latitude/longitude`) cho read model `rm_dishes`/`rm_restaurants`/`search_documents` của Discovery → tạm xuất đúng schema v1 (`restaurantId`) → cần An + Duy chốt.
 - [13/12/2026] [Đức] `contracts/internal_api.md` có 4 API (chưa có `GET /internal/trending/posts` cho `feed(mode: TRENDING)` và chưa có sự kiện `PostSaved`) → tạm giữ `TrendingLookup` fallback `LATEST` khi không có endpoint và chỉ kiểm 9 sự kiện chuẩn → cần An + Duy chốt ở buổi ghép.
+
+## Đã chốt (15/12/2026 — Issue #72, Phương án B)
+
+- **`PostCreated` / `PostUpdated`:** giữ `dishId` (bắt buộc) và `restaurant` (object `{id, name, address, latitude, longitude}` hoặc `null`) để khớp consumer `social` (`author_posts.dish_id`) và `discovery` (`rm_dishes`, `rm_restaurants`, `search_documents`).
+- **`UserProfileUpdated`:** giữ `avatarMediaId` và `coverMediaId` dạng UUID hoặc `null` (không suy từ `avatarUrl`), cập nhật mẫu và JSON Schema kiểm chặt định dạng UUID.
 
 ## Đã chốt (08/12/2026)
 
