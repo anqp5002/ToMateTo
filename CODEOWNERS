@@ -5,15 +5,15 @@
 /contracts/                                 @anqp5002
 
 # Service Kit & Contract Tests (Duy)
-/backend/src/tomateto/service_kit/          @duy
-/backend/tests/contract/                    @duy
+/backend/src/tomateto/service_kit/          @khanhduy123qwe-ux
+/backend/tests/contract/                    @khanhduy123qwe-ux
 
 # Services & Tests theo từng miền
-/backend/src/tomateto/services/identity/    @hieu
-/backend/tests/identity/                    @hieu
+/backend/src/tomateto/services/identity/    @hieun4759
+/backend/tests/identity/                    @hieun4759
 
-/backend/src/tomateto/services/content/     @ducho6699
-/backend/tests/content/                     @ducho6699
+/backend/src/tomateto/services/content/     @hovanducc
+/backend/tests/content/                     @hovanducc
 
 /backend/src/tomateto/services/social/      @anqp5002
 /backend/tests/social/                      @anqp5002
@@ -21,44 +21,44 @@
 /backend/src/tomateto/services/notification/ @anqp5002
 /backend/tests/notification/                @anqp5002
 
-/backend/src/tomateto/services/discovery/   @duy
-/backend/tests/discovery/                   @duy
+/backend/src/tomateto/services/discovery/   @khanhduy123qwe-ux
+/backend/tests/discovery/                   @khanhduy123qwe-ux
 
 # Core tạm & E2E (An)
 /backend/src/tomateto/main.py               @anqp5002
 /backend/tests/e2e/                         @anqp5002
 
 # Database migrations & roles
-/db/migrations/_mau/                        @ducho6699
-/db/roles.sql                               @ducho6699
-/db/migrations/identity/                    @hieu
-/db/migrations/content/                     @ducho6699
+/db/migrations/_mau/                        @hovanducc
+/db/roles.sql                               @hovanducc
+/db/migrations/identity/                    @hieun4759
+/db/migrations/content/                     @hovanducc
 /db/migrations/social/                      @anqp5002
 /db/migrations/notification/                @anqp5002
-/db/migrations/discovery/                   @duy
+/db/migrations/discovery/                   @khanhduy123qwe-ux
 
 # Hạ tầng Docker Compose & Apollo Router
 /infra/compose/base.yml                     @anqp5002
-/infra/compose/identity.yml                 @hieu
-/infra/compose/content.yml                  @ducho6699
+/infra/compose/identity.yml                 @hieun4759
+/infra/compose/content.yml                  @hovanducc
 /infra/compose/social.yml                   @anqp5002
 /infra/compose/notification.yml             @anqp5002
-/infra/compose/discovery.yml                @duy
+/infra/compose/discovery.yml                @khanhduy123qwe-ux
 
 /infra/router/router.yaml                   @anqp5002
-/infra/router/subgraphs/identity.yaml       @hieu
-/infra/router/subgraphs/content.yaml        @ducho6699
+/infra/router/subgraphs/identity.yaml       @hieun4759
+/infra/router/subgraphs/content.yaml        @hovanducc
 /infra/router/subgraphs/social.yaml         @anqp5002
 /infra/router/subgraphs/notification.yaml   @anqp5002
-/infra/router/subgraphs/discovery.yaml      @duy
+/infra/router/subgraphs/discovery.yaml      @khanhduy123qwe-ux
 
 # Frontend Flutter
-/app/lib/core/                              @hieu
-/app/lib/features/auth/                     @hieu
-/app/lib/features/content/                  @ducho6699
-/app/lib/features/compose/                  @ducho6699
-/app/lib/features/feed/                     @ducho6699
+/app/lib/core/                              @hieun4759
+/app/lib/features/auth/                     @hieun4759
+/app/lib/features/content/                  @hovanducc
+/app/lib/features/compose/                  @hovanducc
+/app/lib/features/feed/                     @hovanducc
 /app/lib/features/social/                   @anqp5002
 /app/lib/features/profile/                  @anqp5002
 /app/lib/features/notifications/            @anqp5002
-/app/lib/features/discovery/                @duy
+/app/lib/features/discovery/                @khanhduy123qwe-ux
