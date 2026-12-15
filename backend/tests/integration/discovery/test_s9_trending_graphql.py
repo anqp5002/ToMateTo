@@ -23,6 +23,7 @@ from tomateto.presentation.graphql.discovery.trending import TrendingDependencie
 
 @dataclass
 class Scope:
+    session: Session
     session_verifier: SessionVerifier
 
 
@@ -42,7 +43,7 @@ def test_trending_graphql_waiting_and_excludes_blocked_before_page(
     app.state.trending_service_factory = lambda context: TrendingDependencies(
         service, frozenset(BlockRepository(db_session).list_blocked_user_ids(viewer))
     )
-    scope = Scope(build_identity_service(db_session, identity_config, clock))
+    scope = Scope(db_session, build_identity_service(db_session, identity_config, clock))
     context = RequestContext(Principal(viewer, uuid4(), 0), scope, clock)
     context.request = Request({"type": "http", "headers": [], "app": app})
     schema = strawberry.Schema(query=TrendingQuery)

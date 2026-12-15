@@ -28,6 +28,7 @@ from tomateto.presentation.graphql.discovery.search import SearchDependencies
 
 @dataclass
 class Scope:
+    session: Session
     session_verifier: SessionVerifier
 
 
@@ -61,7 +62,7 @@ def test_search_graphql_validates_paginates_and_rejects_unwired_post_cards(
     app.state.search_service_factory = lambda context: SearchDependencies(
         service, frozenset(BlockRepository(db_session).list_blocked_user_ids(viewer))
     )
-    scope = Scope(build_identity_service(db_session, identity_config, clock))
+    scope = Scope(db_session, build_identity_service(db_session, identity_config, clock))
     context = RequestContext(Principal(viewer, uuid4(), 0), scope, clock)
     context.request = Request({"type": "http", "headers": [], "app": app})
     query = """query($after: Cursor) { search(query: "pho search test", type: DISH,

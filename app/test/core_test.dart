@@ -223,6 +223,14 @@ void main() {
   });
 
   group('navigation', () {
+    test('collection list is a valid return destination after login', () {
+      final navigation = NavigationContext();
+      navigation.rememberTarget(InternalTarget.parse('/collections'));
+      expect(navigation.resume(true).path, '/collections');
+      expect(navigation.pendingIntent, isNull);
+      expect(navigation.back().path, '/');
+    });
+
     test('returning as a guest preserves context and pending intent', () {
       final navigation = NavigationContext();
       final target = navigation.openPost('p1');

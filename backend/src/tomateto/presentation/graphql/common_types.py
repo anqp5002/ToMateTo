@@ -54,7 +54,7 @@ class User:
 
     id: strawberry.ID
     display_name: str
-    avatar_url: str | None
+    avatar_url: str | None = None
 
 
 @strawberry.enum

@@ -23,6 +23,7 @@ from tomateto.presentation.graphql.context import RequestContext, SessionVerifie
 
 @dataclass
 class Scope:
+    session: Session
     session_verifier: SessionVerifier
 
 
@@ -40,7 +41,7 @@ def test_assistant_graphql_uses_real_repository_and_maps_auth_error(
         nearby_reader=SearchRepository(db_session),
         excluded_user_ids=frozenset(),
     )
-    scope = Scope(build_identity_service(db_session, identity_config, clock))
+    scope = Scope(db_session, build_identity_service(db_session, identity_config, clock))
     context = RequestContext(Principal(owner, uuid4(), 0), scope, clock)
     context.request = Request({"type": "http", "headers": [], "app": app})
     schema = strawberry.Schema(query=AssistantQuery, mutation=AssistantMutation)

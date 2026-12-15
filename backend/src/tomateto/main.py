@@ -1,10 +1,11 @@
 """Điểm vào FastAPI của ToMateTo backend.
 
 Khởi động kiểm cấu hình Identity bắt buộc; `/health` không chạm CSDL.
-Router GraphQL nghiệp vụ được tích hợp bởi nhóm API.
+Một `/graphql` (schema gốc), route media REST và `/health`.
 """
 
 import os
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -22,6 +23,7 @@ from strawberry.fastapi import GraphQLRouter
 from tomateto.bootstrap.graphql_runtime import configure_graphql, request_context
 from tomateto.business.content.contracts import ContentWritePolicy
 from tomateto.business.identity.config import IdentityConfig
+from tomateto.business.identity.password_policy import PasswordPolicy
 from tomateto.integration.media_storage import LocalMediaStorage
 from tomateto.presentation.errors import ErrorMapper
 from tomateto.presentation.graphql.schema import schema
@@ -40,6 +42,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         Path(os.environ.get("MEDIA_ROOT", "uploads/media"))
     )
     application.state.upload_guard = None
+    # Identity: constant-time login for unknown emails (AuthService needs a dummy hash).
+    application.state.dummy_hash = PasswordPolicy().hash(secrets.token_urlsafe(32))
     try:
         yield
     finally:

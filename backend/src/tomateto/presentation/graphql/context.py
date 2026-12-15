@@ -2,6 +2,7 @@
 
 from typing import Protocol
 
+from sqlalchemy.orm import Session
 from starlette.requests import Request
 from strawberry.fastapi import BaseContext
 
@@ -16,6 +17,9 @@ class SessionVerifier(Protocol):
 
 
 class RequestScope(Protocol):
+    @property
+    def session(self) -> Session: ...
+
     @property
     def session_verifier(self) -> SessionVerifier: ...
 

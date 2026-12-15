@@ -92,7 +92,7 @@ class CreateInput:
 
 
 def _session(context: RequestContext) -> Session:
-    return cast(Session, context.scope.session)  # type: ignore[attr-defined]
+    return context.scope.session
 
 
 def _state(context: RequestContext) -> Any:
