@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/result/result.dart';
 import '../../core/state/list_state.dart';
+import '../discovery/search_repository.dart';
 import 'smoke_repository.dart';
 
 final class SmokeController extends ChangeNotifier {
@@ -10,6 +11,7 @@ final class SmokeController extends ChangeNotifier {
   final SmokeRepository? _repository;
   ListState<bool> _state = ListState<bool>();
 
+  DiscoverySearchRepository? get search => _repository?.search;
   bool get isConfigured => _repository != null;
   ListState<bool> get state => _state;
 
