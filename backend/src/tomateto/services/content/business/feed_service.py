@@ -83,7 +83,7 @@ class FeedQueryService:
             after_time, after_id = cursor.created_at, cursor.item_id
         excluded = self._resolve_excluded(viewer, excluded_user_ids)
         projection = self._projection()
-        items, has_next_page = projection.list_latest_ids(
+        views, has_next_page = projection.read_latest_page(
             page.first,
             viewer,
             author_id=author_id,
@@ -91,21 +91,15 @@ class FeedQueryService:
             after_id=after_id,
             excluded_user_ids=excluded,
         )
-        if not items:
+        if not views:
             return RepositoryPage([], False)
-        views = projection.read(
-            [post_id for post_id, _ in items],
-            viewer,
-            excluded_user_ids=excluded,
-        )
         return RepositoryPage(
             [
                 Edge(
-                    self.codec.encode_latest(created_at, post_id, scope=scope),
-                    views[post_id],
+                    self.codec.encode_latest(view.created_at, view.id, scope=scope),
+                    view,
                 )
-                for post_id, created_at in items
-                if post_id in views
+                for view in views
             ],
             has_next_page,
         )
