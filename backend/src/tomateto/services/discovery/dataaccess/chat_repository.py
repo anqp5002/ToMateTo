@@ -127,6 +127,44 @@ class AssistantConversationRepository:
             for row in rows
         ]
 
+    def referenced_dish_names(self, ids: tuple[int, ...]) -> dict[int, str]:
+        if not ids:
+            return {}
+        rows = self._session.execute(
+            text("SELECT id, name FROM rm_dishes WHERE id = ANY(:ids) ORDER BY id"),
+            {"ids": list(ids)},
+        )
+        return {row.id: row.name for row in rows}
+
+    def referenced_restaurant_names(self, ids: tuple[int, ...]) -> dict[int, str]:
+        if not ids:
+            return {}
+        rows = self._session.execute(
+            text("SELECT id, name FROM rm_restaurants WHERE id = ANY(:ids) ORDER BY id"),
+            {"ids": list(ids)},
+        )
+        return {row.id: row.name for row in rows}
+
+    def draft_labels(self, dish: str, restaurant: str | None) -> tuple[str, str | None] | None:
+        """Resolve each name uniquely in Discovery's local projections."""
+        rows = self._session.execute(
+            text(r"""
+                SELECT d.name AS dish, r.name AS restaurant
+                FROM rm_dishes d LEFT JOIN rm_restaurants r
+                  ON r.name_normalized = lower(public.unaccent(
+                    btrim(regexp_replace(normalize(:restaurant, NFC), '[[:space:]]+', ' ', 'g'))
+                  ))
+                WHERE d.name_normalized = lower(public.unaccent(
+                    btrim(regexp_replace(normalize(:dish, NFC), '[[:space:]]+', ' ', 'g'))
+                ))
+                LIMIT 2
+            """),
+            {"dish": dish, "restaurant": restaurant},
+        ).all()
+        if len(rows) != 1 or (restaurant is not None and rows[0].restaurant is None):
+            return None
+        return rows[0].dish, rows[0].restaurant
+
     def list_history_before(
         self, reply_id: int, session_id: int, owner_id: int, limit: int
     ) -> list[HistoryContextRow]:
@@ -212,6 +250,14 @@ class AssistantConversationRepository:
                 ChatSession.user_id == owner_id,
             )
             .execution_options(populate_existing=True)
+        )
+
+    def find_message_owner(self, message_id: int) -> int | None:
+        """Distinguish missing from forbidden without loading another user's message."""
+        return self._session.scalar(
+            select(ChatSession.user_id)
+            .join(ChatMessage, ChatMessage.session_id == ChatSession.id)
+            .where(ChatMessage.id == message_id)
         )
 
     def list_messages(

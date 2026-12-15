@@ -70,6 +70,12 @@ class SnapshotScore:
 
 
 @dataclass(frozen=True)
+class CatalogDish:
+    dish_id: int
+    name: str
+
+
+@dataclass(frozen=True)
 class TrendingDish:
     dish_id: int
     name: str

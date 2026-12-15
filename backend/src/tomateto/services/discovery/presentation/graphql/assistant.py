@@ -14,6 +14,7 @@ from tomateto.services.discovery.business.assistant_service import (
     AssistantReplyData,
     AssistantService,
 )
+from tomateto.services.discovery.business.post_draft import PostDraftData
 from tomateto.services.discovery.domain.chat import ChatMessage
 from tomateto.services.discovery.presentation.discovery_common import (
     Cursor,
@@ -109,18 +110,23 @@ def _mapped(action: Callable[[], T]) -> T:
 def _id(value: strawberry.ID) -> int:
     try:
         parsed = int(value)
-        if parsed <= 0:
+        if not 0 < parsed < 2**63:
             raise ValueError
         return parsed
     except (ValueError, TypeError):
         raise ValidationError("Mã không hợp lệ.") from None
 
 
-def _service(info: Info[RequestContext, None]) -> AssistantService:
+def _service(
+    info: Info[RequestContext, None], *, owner_data_only: bool = False
+) -> AssistantService:
     request = info.context.request
     if request is None:
         raise RuntimeError("Missing request context.")
-    factory = cast("ServiceFactory", request.app.state.assistant_service_factory)
+    state = request.app.state
+    factory = cast("ServiceFactory", state.assistant_service_factory)
+    if owner_data_only:
+        factory = cast("ServiceFactory", getattr(state, "assistant_owner_service_factory", factory))
     return factory(info.context)
 
 
@@ -137,48 +143,32 @@ def _page(page: PageInput | None) -> PageRequest:
     )
 
 
-def _draft(data: dict[str, object] | None) -> AssistantDraft | None:
-    """Project a stored draft to the GraphQL contract without exposing extra fields."""
-    if data is None:
-        return None
-
-    dish_name = data.get("dishName")
-    caption = data.get("caption")
-    restaurant_name = data.get("restaurantName")
-    if any(
-        value is not None and not isinstance(value, str)
-        for value in (dish_name, caption, restaurant_name)
-    ):
-        return None
-    recipe_data = data.get("recipe")
-    recipe = None
-    if recipe_data is not None:
-        if not isinstance(recipe_data, dict):
-            return None
-        ingredients = recipe_data.get("ingredients")
-        instructions = recipe_data.get("instructions")
-        for value in (ingredients, instructions):
-            if value is not None and (
-                not isinstance(value, list) or not all(isinstance(item, str) for item in value)
-            ):
-                return None
-        recipe = Recipe(ingredients=ingredients, instructions=instructions)
+def _draft(data: PostDraftData) -> AssistantDraft:
+    recipe = (
+        Recipe(
+            ingredients=list(data.ingredients) if data.ingredients is not None else None,
+            instructions=list(data.instructions) if data.instructions is not None else None,
+        )
+        if data.ingredients is not None or data.instructions is not None
+        else None
+    )
     return AssistantDraft(
-        dish_name=cast(str | None, dish_name),
-        caption=cast(str | None, caption),
+        dish_name=data.dish_name,
+        caption=data.caption,
         recipe=recipe,
-        restaurant_name=cast(str | None, restaurant_name),
+        restaurant_name=data.restaurant_name,
     )
 
 
 def _message(row: ChatMessage) -> AssistantMessage:
+    draft = PostDraftData.from_payload(row.post_draft)
     return AssistantMessage(
         id=strawberry.ID(str(row.id)),
         role=row.role,
         content=row.content,
         status=row.status,
         created_at=row.created_at,
-        draft=_draft(row.post_draft),
+        draft=_draft(draft) if draft is not None else None,
     )
 
 
@@ -194,7 +184,11 @@ class AssistantQuery:
     def assistant_sessions(
         self, info: Info[RequestContext, None], page: PageInput | None = None
     ) -> AssistantSessionConnection:
-        result = _mapped(lambda: _service(info).list_sessions(info.context.principal, _page(page)))
+        result = _mapped(
+            lambda: _service(info, owner_data_only=True).list_sessions(
+                info.context.principal, _page(page)
+            )
+        )
         return AssistantSessionConnection(
             edges=[
                 AssistantSessionEdge(
@@ -221,7 +215,7 @@ class AssistantQuery:
         page: PageInput | None = None,
     ) -> AssistantMessageConnection:
         result = _mapped(
-            lambda: _service(info).history(
+            lambda: _service(info, owner_data_only=True).history(
                 _id(session_id) if session_id else None, info.context.principal, _page(page)
             )
         )
@@ -263,4 +257,16 @@ class AssistantMutation:
     ) -> AssistantReply:
         return _reply(
             _mapped(lambda: _service(info).retry(_id(input.message_id), info.context.principal))
+        )
+
+    @strawberry.mutation
+    def use_assistant_draft(
+        self, info: Info[RequestContext, None], message_id: strawberry.ID
+    ) -> AssistantDraft:
+        return _draft(
+            _mapped(
+                lambda: _service(info, owner_data_only=True).create_post_draft(
+                    _id(message_id), info.context.principal
+                )
+            )
         )
