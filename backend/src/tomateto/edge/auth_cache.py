@@ -28,7 +28,7 @@ TOKEN_PREFIX: Final[str] = "auth:token:"  # noqa: S105
 DEFAULT_TOKEN_TTL_S: Final[int] = 300
 DEFAULT_VERSION_TTL_S: Final[int] = 7 * 24 * 60 * 60
 _MAX_BIGINT: Final[int] = 9_223_372_036_854_775_807
-_EXPECTED_JWT_LIFETIME_S: Final[int] = 7 * 24 * 60 * 60
+_JWT_LIFETIMES_S: Final = (15 * 60, 7 * 24 * 60 * 60)
 
 
 class CacheStatus(str, Enum):
@@ -121,7 +121,7 @@ def _parse_jwt_locally(raw_token: str, jwt_secret: str, now_ts: int) -> Principa
             return None
         if type(ver) is not int or ver < 0 or type(iat) is not int or type(exp) is not int:
             return None
-        if iat > now_ts or exp <= now_ts or exp - iat != _EXPECTED_JWT_LIFETIME_S:
+        if iat > now_ts or exp <= now_ts or exp - iat not in _JWT_LIFETIMES_S:
             return None
         return Principal(user_id=user_id, jti=jti, version=ver)
     except (jwt.InvalidTokenError, ValueError, OverflowError, OSError):

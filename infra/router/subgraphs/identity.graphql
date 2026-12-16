@@ -1,5 +1,37 @@
 schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key"]) {
   query: Query
+  mutation: Mutation
+}
+
+type AcceptedPayload {
+  accepted: Boolean!
+  retryAfterSeconds: Int
+}
+
+type AuthPayload {
+  accessToken: String!
+  expiresInSeconds: Int!
+  refreshToken: String!
+  refreshExpiresInSeconds: Int!
+  user: User!
+}
+
+input LoginInput {
+  email: String!
+  password: String!
+  deviceId: String = null
+}
+
+type Mutation {
+  register(input: RegisterInput!): RegistrationPayload!
+  verifyRegistration(input: VerifyRegistrationInput!): AuthPayload!
+  login(input: LoginInput!): AuthPayload!
+  refreshSession(refreshToken: String!): AuthPayload!
+  logout(refreshToken: String = null): SuccessPayload!
+  requestPasswordReset(input: RequestPasswordResetInput!): AcceptedPayload!
+  resendResetOtp(input: ResendResetOtpInput!): AcceptedPayload!
+  verifyPasswordResetOtp(input: VerifyPasswordResetOtpInput!): ResetGrant!
+  resetPassword(input: ResetPasswordInput!): SuccessPayload!
 }
 
 type PublicUser @key(fields: "id") {
@@ -11,6 +43,61 @@ type PublicUser @key(fields: "id") {
 type Query {
   _entities(representations: [_Any!]!): [_Entity]!
   _service: _Service!
+  registrationUsernameAvailable(username: String!): Boolean!
+  viewer: User
+}
+
+input RegisterInput {
+  username: String!
+  email: String!
+  password: String!
+  confirmPassword: String!
+  displayName: String!
+}
+
+type RegistrationPayload {
+  accepted: Boolean!
+  registrationToken: String!
+}
+
+input RequestPasswordResetInput {
+  email: String!
+}
+
+input ResendResetOtpInput {
+  email: String!
+}
+
+type ResetGrant {
+  resetToken: String!
+  expiresInSeconds: Int!
+}
+
+input ResetPasswordInput {
+  resetToken: String!
+  newPassword: String!
+  confirmPassword: String!
+}
+
+type SuccessPayload @federation__shareable {
+  success: Boolean!
+}
+
+type User {
+  id: ID!
+  displayName: String!
+  avatarUrl: String
+}
+
+input VerifyPasswordResetOtpInput {
+  email: String!
+  otp: String!
+}
+
+input VerifyRegistrationInput {
+  email: String!
+  otp: String!
+  registrationToken: String!
 }
 
 scalar _Any

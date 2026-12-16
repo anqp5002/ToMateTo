@@ -12,13 +12,13 @@ from graphql import GraphQLError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from strawberry.dataloader import DataLoader
-from strawberry.printer import print_schema
 from strawberry.tools import merge_types
 from strawberry.types import ExecutionContext, Info
 from strawberry.types.execution import ExecutionResult
 from strawberry.types.graphql import OperationType
 
 from tomateto.service_kit.errors import ErrorMapper
+from tomateto.service_kit.federation_sdl import subgraph_sdl
 from tomateto.service_kit.graphql_context import RequestContext
 from tomateto.services.identity.domain.user import User
 from tomateto.services.identity.graphql_parts import MUTATION as IDENTITY_MUTATION
@@ -259,4 +259,4 @@ schema = IdentityFederationSchema(
 
 def export_sdl() -> str:
     """Return the Strawberry Federation SDL for the identity subgraph."""
-    return print_schema(schema) + "\n"
+    return subgraph_sdl(schema)

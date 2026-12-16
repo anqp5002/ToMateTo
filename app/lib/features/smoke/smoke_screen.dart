@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/state/list_state.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/async_feedback.dart';
+import '../discovery/search_screen.dart';
 import 'smoke_controller.dart';
 
 final class SmokeScreen extends StatelessWidget {
@@ -22,7 +23,21 @@ final class SmokeScreen extends StatelessWidget {
         _ => null,
       };
       return Scaffold(
-        appBar: AppBar(title: const Text('ToMateTo')),
+        appBar: AppBar(
+          title: const Text('ToMateTo'),
+          actions: [
+            if (controller.search case final search?)
+              IconButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DiscoverySearchScreen(repository: search),
+                  ),
+                ),
+                icon: const Icon(Icons.search),
+                tooltip: 'Tìm kiếm',
+              ),
+          ],
+        ),
         body: Padding(
           padding: const EdgeInsets.all(AppTokens.space16),
           child: Column(

@@ -48,9 +48,12 @@ def _make_client(
     return TestClient(app), tokens
 
 
-def test_graphql_parts_are_empty() -> None:
-    assert graphql_parts.QUERY == []
-    assert graphql_parts.MUTATION == []
+def test_graphql_parts_register_the_account_operations() -> None:
+    assert {part.__name__ for part in graphql_parts.QUERY} == {"AuthQuery"}
+    assert {part.__name__ for part in graphql_parts.MUTATION} == {
+        "AuthMutation",
+        "RecoveryMutation",
+    }
 
 
 def test_internal_auth_verify_valid_and_invalid_tokens(

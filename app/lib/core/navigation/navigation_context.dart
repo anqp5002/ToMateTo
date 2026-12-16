@@ -11,6 +11,7 @@ final class InternalTarget {
         uri.hasFragment ||
         !path.startsWith('/') ||
         !(path == '/' ||
+            path == '/collections' ||
             parts != null &&
                 parts.length == 2 &&
                 const {
@@ -38,6 +39,11 @@ final class NavigationContext {
   void remember(InternalTarget target, UserIntent intent) {
     _target = target;
     _pendingIntent = intent;
+  }
+
+  void rememberTarget(InternalTarget target) {
+    _target = target;
+    _pendingIntent = null;
   }
 
   InternalTarget resume(bool authenticated) {

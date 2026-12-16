@@ -147,11 +147,11 @@ def test_four_subgraph_sdls_parse_and_match_committed_files() -> None:
         assert sdl == committed.read_text(encoding="utf-8")
 
 
-def test_all_18_fe_operations_validate_against_composed_supergraph() -> None:
-    """All 18 FE operations (including ``isLikedByViewer``/``isSavedByViewer``) must validate."""
+def test_all_30_fe_operations_validate_against_composed_supergraph() -> None:
+    """All 30 FE operations (including ``isLikedByViewer``/``isSavedByViewer``) must validate."""
     supergraph = compose_supergraph_schema(_subgraph_sdls())
     operations = extract_fe_operations(APP_LIB_DIR)
-    assert len(operations) == 18
+    assert len(operations) == 30
 
     all_sources = "\n".join(op.source for op in operations)
     assert "isLikedByViewer" in all_sources

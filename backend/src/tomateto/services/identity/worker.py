@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -130,7 +131,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parsed = parser.parse_args(list(argv) if argv is not None else None)
 
-    engine = make_engine(resolve_database_url())
+    engine = make_engine(resolve_database_url(os.getenv("DATABASE_URL")))
     factory = build_session_factory(engine)
     try:
         if parsed.job == PURGE_RESET_REQUESTS_JOB:

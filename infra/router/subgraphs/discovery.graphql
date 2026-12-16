@@ -80,7 +80,7 @@ type Mutation {
   retryAssistant(input: AssistantRetryInput!): AssistantReply!
 }
 
-type PageInfo {
+type PageInfo @federation__shareable {
   endCursor: Cursor
   hasNextPage: Boolean!
 }
@@ -103,12 +103,12 @@ type Query {
   assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection!
 }
 
-type Recipe {
+type Recipe @federation__shareable {
   ingredients: [String!]
   instructions: [String!]
 }
 
-type Restaurant {
+type Restaurant @federation__shareable {
   id: ID!
   name: String!
   address: String

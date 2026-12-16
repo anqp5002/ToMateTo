@@ -27,13 +27,16 @@ from tomateto.services.social.dataaccess.collection_repository import Collection
 from tomateto.services.social.dataaccess.like_repository import LikeRepository
 from tomateto.services.social.events import SocialEvents
 
-CONTRACTS_EVENTS_DIR = Path(__file__).resolve().parents[4] / "contracts" / "events"
+CONTRACTS_EVENTS_DIR = Path(__file__).resolve().parents[4] / "contracts" / "events" / "schema"
 
 
 def _validate_against_contract(event_type: str, row: dict[str, Any]) -> None:
-    schema = json.loads(
-        (CONTRACTS_EVENTS_DIR / f"{event_type}.v1.schema.json").read_text(encoding="utf-8")
+    # PostSaved is still local to Social in Sprint B. Keep the Sprint A schema as a
+    # regression fixture until it becomes part of the shared event contracts.
+    directory = (
+        Path(__file__).parent / "fixtures" if event_type == "PostSaved" else CONTRACTS_EVENTS_DIR
     )
+    schema = json.loads((directory / f"{event_type}.v1.schema.json").read_text(encoding="utf-8"))
     raw_id = row["id"]
     event_id = raw_id if isinstance(raw_id, UUID) else UUID(str(raw_id))
     occurred_at = row["occurred_at"]
@@ -82,7 +85,7 @@ def test_set_like_and_save_post_emit_valid_outbox_events(
         session.execute(
             text(
                 "SELECT id, type, version, occurred_at, producer, data "
-                "FROM outbox ORDER BY occurred_at, id"
+                "FROM outbox ORDER BY type, id"
             )
         )
         .mappings()

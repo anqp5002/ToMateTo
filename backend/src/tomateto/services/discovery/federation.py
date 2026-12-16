@@ -6,12 +6,12 @@ from typing import cast
 
 import strawberry
 from strawberry.federation.schema_directives import Key
-from strawberry.printer import print_schema
 from strawberry.tools import merge_types
 from strawberry.types import Info
 
 from tomateto.service_kit.common_types import Cursor, PageInfo, PageInput, Restaurant
 from tomateto.service_kit.errors import ErrorMapper
+from tomateto.service_kit.federation_sdl import subgraph_sdl
 from tomateto.service_kit.graphql_context import RequestContext
 from tomateto.service_kit.http_principal import SubgraphSchema
 from tomateto.service_kit.pagination import StubPageRequest as PageRequest
@@ -154,7 +154,7 @@ schema = SubgraphSchema(
 
 def export_sdl() -> str:
     """Return the Strawberry Federation SDL for the discovery subgraph."""
-    return print_schema(schema) + "\n"
+    return subgraph_sdl(schema)
 
 
 __all__ = [

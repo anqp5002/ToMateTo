@@ -1,41 +1,115 @@
-type Query {
-  search(query: String!, type: SearchType = null, page: PageInput = null): SearchConnection!
-  trending(page: PageInput = null): TrendingConnection!
-  assistantSessions(page: PageInput = null): AssistantSessionConnection!
-  assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection!
-  profile(userId: ID!): Profile!
-  profilePosts(userId: ID!, page: PageInput = null): PostSummaryConnection!
-  myCollections(page: PageInput = null): CollectionConnection!
-  collectionItems(collectionId: ID!, page: PageInput = null): PostSummaryConnection!
-  savedCollection(postId: ID!): Collection
-  feed(mode: FeedMode!, page: PageInput = null): PostConnection!
-  myPosts(page: PageInput = null): PostConnection!
-  post(id: ID!): Post
+type AcceptedPayload {
+  accepted: Boolean!
+  retryAfterSeconds: Int
 }
 
-type SearchConnection {
-  edges: [SearchEdge!]!
+input AskAssistantInput {
+  message: String!
+  sessionId: ID = null
+  location: LocationInput = null
+}
+
+type AssistantDraft {
+  dishName: String
+  caption: String
+  recipe: Recipe
+  restaurantName: String
+}
+
+type AssistantMessage {
+  id: ID!
+  role: String!
+  content: String!
+  status: String!
+  createdAt: DateTime!
+  draft: AssistantDraft
+}
+
+type AssistantMessageConnection {
+  edges: [AssistantMessageEdge!]!
   pageInfo: PageInfo!
 }
 
-type SearchEdge {
+type AssistantMessageEdge {
   cursor: Cursor!
-  node: SearchResult!
+  node: AssistantMessage!
+}
+
+type AssistantReply {
+  sessionId: ID!
+  message: AssistantMessage!
+}
+
+input AssistantRetryInput {
+  messageId: ID!
+}
+
+type AssistantSession {
+  id: ID!
+  createdAt: DateTime!
+  lastMessageAt: DateTime
+}
+
+type AssistantSessionConnection {
+  edges: [AssistantSessionEdge!]!
+  pageInfo: PageInfo!
+}
+
+type AssistantSessionEdge {
+  cursor: Cursor!
+  node: AssistantSession!
+}
+
+type AuthPayload {
+  accessToken: String!
+  expiresInSeconds: Int!
+  refreshToken: String!
+  refreshExpiresInSeconds: Int!
+  user: User!
+}
+
+type Collection {
+  id: ID!
+  name: String!
+  isDefault: Boolean!
+  itemCount: Int!
+}
+
+type CollectionConnection {
+  edges: [CollectionEdge!]!
+  pageInfo: PageInfo!
+}
+
+type CollectionEdge {
+  cursor: String!
+  node: Collection!
+}
+
+input CollectionInput {
+  name: String!
+}
+
+input CreatePostInput {
+  dishName: String!
+  caption: String = null
+  images: [PostImageInput!] = null
+  restaurantId: ID = null
+  restaurantName: String = null
+  address: String = null
+  latitude: Float = null
+  longitude: Float = null
+  priceRange: PriceRange = null
+  feeling: String = null
+  recipe: RecipeInput = null
 }
 
 scalar Cursor
 
-type SearchResult {
-  type: SearchType!
-  dish: Dish
-  restaurant: Restaurant
-  post: Post
-}
+"""Date with time (isoformat)"""
+scalar DateTime
 
-enum SearchType {
-  DISH
-  RESTAURANT
-  POST
+type DeletePayload {
+  success: Boolean!
 }
 
 type Dish {
@@ -43,12 +117,59 @@ type Dish {
   name: String!
 }
 
-type Restaurant {
-  id: ID!
-  name: String!
-  address: String
-  latitude: Float
-  longitude: Float
+enum FeedMode {
+  LATEST
+  TRENDING
+}
+
+type LikeState {
+  postId: ID!
+  liked: Boolean!
+  likeCount: Int!
+}
+
+input LocationInput {
+  latitude: Float!
+  longitude: Float!
+}
+
+input LoginInput {
+  email: String!
+  password: String!
+  deviceId: String = null
+}
+
+type Mutation {
+  register(input: RegisterInput!): RegistrationPayload!
+  verifyRegistration(input: VerifyRegistrationInput!): AuthPayload!
+  login(input: LoginInput!): AuthPayload!
+  refreshSession(refreshToken: String!): AuthPayload!
+  logout(refreshToken: String = null): SuccessPayload!
+  requestPasswordReset(input: RequestPasswordResetInput!): AcceptedPayload!
+  resendResetOtp(input: ResendResetOtpInput!): AcceptedPayload!
+  verifyPasswordResetOtp(input: VerifyPasswordResetOtpInput!): ResetGrant!
+  resetPassword(input: ResetPasswordInput!): SuccessPayload!
+  createPost(input: CreatePostInput!): Post!
+  updatePost(id: ID!, input: UpdatePostInput!): Post!
+  deletePost(id: ID!): DeletePayload!
+  setLike(postId: ID!, liked: Boolean!): LikeState!
+  savePost(postId: ID!, collectionId: ID = null): SaveState!
+  removeSavedPost(postId: ID!, collectionId: ID = null): SaveState!
+  createCollection(input: CollectionInput!): Collection!
+  renameCollection(input: RenameCollectionInput!): Collection!
+  deleteCollection(collectionId: ID!): SuccessPayload!
+  askAssistant(input: AskAssistantInput!): AssistantReply!
+  retryAssistant(input: AssistantRetryInput!): AssistantReply!
+}
+
+type PageInfo {
+  endCursor: Cursor
+  hasNextPage: Boolean!
+}
+
+input PageInput {
+  first: Int = 10
+  after: Cursor = null
 }
 
 type Post {
@@ -71,117 +192,26 @@ type Post {
   updatedAt: DateTime!
 }
 
+type PostConnection {
+  edges: [PostEdge!]!
+  pageInfo: PageInfo!
+}
+
+type PostEdge {
+  cursor: String!
+  node: Post!
+}
+
 type PostImage {
   id: ID!
   url: String!
   position: Int!
 }
 
-type PublicUser {
-  id: ID!
-  displayName: String
-  avatarUrl: String
-}
-
-enum PriceRange {
-  UNDER_50K
-  FROM_50K_TO_100K
-  FROM_100K_TO_200K
-  ABOVE_200K
-}
-
-type Recipe {
-  ingredients: [String!]
-  instructions: [String!]
-}
-
-"""Date with time (isoformat)"""
-scalar DateTime
-
-type PageInfo {
-  endCursor: Cursor
-  hasNextPage: Boolean!
-}
-
-input PageInput {
-  first: Int = 10
-  after: Cursor = null
-}
-
-type TrendingConnection {
-  state: String!
-  edges: [TrendingEdge!]!
-  pageInfo: PageInfo!
-}
-
-type TrendingEdge {
-  cursor: Cursor!
-  node: Dish!
-}
-
-type AssistantSessionConnection {
-  edges: [AssistantSessionEdge!]!
-  pageInfo: PageInfo!
-}
-
-type AssistantSessionEdge {
-  cursor: Cursor!
-  node: AssistantSession!
-}
-
-type AssistantSession {
-  id: ID!
-  createdAt: DateTime!
-  lastMessageAt: DateTime
-}
-
-type AssistantMessageConnection {
-  edges: [AssistantMessageEdge!]!
-  pageInfo: PageInfo!
-}
-
-type AssistantMessageEdge {
-  cursor: Cursor!
-  node: AssistantMessage!
-}
-
-type AssistantMessage {
-  id: ID!
-  role: String!
-  content: String!
-  status: String!
-  createdAt: DateTime!
-  draft: AssistantDraft
-}
-
-type AssistantDraft {
-  dishName: String
-  caption: String
-  recipe: Recipe
-  restaurantName: String
-}
-
-type Profile {
-  id: ID!
-  username: String
-  displayName: String
-  bio: String
-  avatarUrl: String
-  visibleFields: [String!]!
-  postCount: Int
-  followerCount: Int
-  followingCount: Int
-  isFollowing: Boolean
-}
-
-type PostSummaryConnection {
-  edges: [PostSummaryEdge!]!
-  pageInfo: PageInfo!
-}
-
-type PostSummaryEdge {
-  cursor: String!
-  node: PostSummary!
+input PostImageInput {
+  position: Int!
+  imageId: ID = null
+  uploadId: ID = null
 }
 
 type PostSummary {
@@ -197,85 +227,80 @@ type PostSummary {
   createdAt: DateTime!
 }
 
-type CollectionConnection {
-  edges: [CollectionEdge!]!
+type PostSummaryConnection {
+  edges: [PostSummaryEdge!]!
   pageInfo: PageInfo!
 }
 
-type CollectionEdge {
+type PostSummaryEdge {
   cursor: String!
-  node: Collection!
+  node: PostSummary!
 }
 
-type Collection {
+enum PriceRange {
+  UNDER_50K
+  FROM_50K_TO_100K
+  FROM_100K_TO_200K
+  ABOVE_200K
+}
+
+type Profile {
   id: ID!
-  name: String!
-  isDefault: Boolean!
-  itemCount: Int!
+  username: String
+  displayName: String
+  bio: String
+  avatarUrl: String
+  visibleFields: [String!]!
+  postCount: Int
+  followerCount: Int
+  followingCount: Int
+  isFollowing: Boolean
 }
 
-type PostConnection {
-  edges: [PostEdge!]!
-  pageInfo: PageInfo!
+type PublicUser {
+  id: ID!
+  displayName: String
+  avatarUrl: String
 }
 
-type PostEdge {
-  cursor: String!
-  node: Post!
+type Query {
+  registrationUsernameAvailable(username: String!): Boolean!
+  viewer: User
+  feed(mode: FeedMode!, page: PageInput = null): PostConnection!
+  myPosts(page: PageInput = null): PostConnection!
+  post(id: ID!): Post
+  profile(userId: ID!): Profile!
+  profilePosts(userId: ID!, page: PageInput = null): PostSummaryConnection!
+  myCollections(page: PageInput = null): CollectionConnection!
+  collectionItems(collectionId: ID!, page: PageInput = null): PostSummaryConnection!
+  savedCollection(postId: ID!): Collection
+  search(query: String!, type: SearchType = null, page: PageInput = null): SearchConnection!
+  trending(page: PageInput = null): TrendingConnection!
+  assistantSessions(page: PageInput = null): AssistantSessionConnection!
+  assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection!
 }
 
-enum FeedMode {
-  LATEST
-  TRENDING
+type Recipe {
+  ingredients: [String!]
+  instructions: [String!]
 }
 
-type Mutation {
-  askAssistant(input: AskAssistantInput!): AssistantReply!
-  retryAssistant(input: AssistantRetryInput!): AssistantReply!
-  setLike(postId: ID!, liked: Boolean!): LikeState!
-  savePost(postId: ID!, collectionId: ID = null): SaveState!
-  removeSavedPost(postId: ID!, collectionId: ID = null): SaveState!
-  createCollection(input: CollectionInput!): Collection!
-  renameCollection(input: RenameCollectionInput!): Collection!
-  deleteCollection(collectionId: ID!): SuccessPayload!
-  createPost(input: CreatePostInput!): Post!
-  updatePost(id: ID!, input: UpdatePostInput!): Post!
-  deletePost(id: ID!): DeletePayload!
+input RecipeInput {
+  ingredients: [String!] = null
+  instructions: [String!] = null
 }
 
-type AssistantReply {
-  sessionId: ID!
-  message: AssistantMessage!
+input RegisterInput {
+  username: String!
+  email: String!
+  password: String!
+  confirmPassword: String!
+  displayName: String!
 }
 
-input AskAssistantInput {
-  message: String!
-  sessionId: ID = null
-  location: LocationInput = null
-}
-
-input LocationInput {
-  latitude: Float!
-  longitude: Float!
-}
-
-input AssistantRetryInput {
-  messageId: ID!
-}
-
-type LikeState {
-  postId: ID!
-  liked: Boolean!
-  likeCount: Int!
-}
-
-type SaveState {
-  saved: Boolean!
-  collectionId: ID
-}
-
-input CollectionInput {
-  name: String!
+type RegistrationPayload {
+  accepted: Boolean!
+  registrationToken: String!
 }
 
 input RenameCollectionInput {
@@ -283,33 +308,74 @@ input RenameCollectionInput {
   name: String!
 }
 
+input RequestPasswordResetInput {
+  email: String!
+}
+
+input ResendResetOtpInput {
+  email: String!
+}
+
+type ResetGrant {
+  resetToken: String!
+  expiresInSeconds: Int!
+}
+
+input ResetPasswordInput {
+  resetToken: String!
+  newPassword: String!
+  confirmPassword: String!
+}
+
+type Restaurant {
+  id: ID!
+  name: String!
+  address: String
+  latitude: Float
+  longitude: Float
+}
+
+type SaveState {
+  saved: Boolean!
+  collectionId: ID
+}
+
+type SearchConnection {
+  edges: [SearchEdge!]!
+  pageInfo: PageInfo!
+}
+
+type SearchEdge {
+  cursor: Cursor!
+  node: SearchResult!
+}
+
+type SearchResult {
+  type: SearchType!
+  dish: Dish
+  restaurant: Restaurant
+  post: Post
+}
+
+enum SearchType {
+  DISH
+  RESTAURANT
+  POST
+}
+
 type SuccessPayload {
   success: Boolean!
 }
 
-input CreatePostInput {
-  dishName: String!
-  caption: String = null
-  images: [PostImageInput!] = null
-  restaurantId: ID = null
-  restaurantName: String = null
-  address: String = null
-  latitude: Float = null
-  longitude: Float = null
-  priceRange: PriceRange = null
-  feeling: String = null
-  recipe: RecipeInput = null
+type TrendingConnection {
+  state: String!
+  edges: [TrendingEdge!]!
+  pageInfo: PageInfo!
 }
 
-input PostImageInput {
-  position: Int!
-  imageId: ID = null
-  uploadId: ID = null
-}
-
-input RecipeInput {
-  ingredients: [String!] = null
-  instructions: [String!] = null
+type TrendingEdge {
+  cursor: Cursor!
+  node: Dish!
 }
 
 input UpdatePostInput {
@@ -326,6 +392,19 @@ input UpdatePostInput {
   recipe: RecipeInput = null
 }
 
-type DeletePayload {
-  success: Boolean!
+type User {
+  id: ID!
+  displayName: String!
+  avatarUrl: String
+}
+
+input VerifyPasswordResetOtpInput {
+  email: String!
+  otp: String!
+}
+
+input VerifyRegistrationInput {
+  email: String!
+  otp: String!
+  registrationToken: String!
 }

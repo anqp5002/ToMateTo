@@ -78,6 +78,8 @@ def test_like_flow_graphql_outbox_redis_notification_idempotent(
     monkeypatch.setenv("JWT_SECRET", identity_config.jwt_secret)
     monkeypatch.setenv("OTP_PEPPER", identity_config.otp_pepper)
     monkeypatch.setenv("MEDIA_ROOT", str(tmp_path / "media"))
+    # Keep the block lists cached for these test accounts inside this test.
+    monkeypatch.setattr(app.state, "social_block_cache", None, raising=False)
 
     author_id = 1
     liker_id = 2

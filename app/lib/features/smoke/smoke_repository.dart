@@ -2,12 +2,15 @@ import '../../core/failure/app_failure.dart';
 import '../../core/result/result.dart';
 import '../../core/transport/graphql_transport.dart';
 import '../../core/transport/transport_response.dart';
+import '../discovery/search_repository.dart';
 
 /// Temporary read-only repository for the S8 connectivity check.
 final class SmokeRepository {
   const SmokeRepository(this._transport);
 
   final GraphQLTransport _transport;
+
+  DiscoverySearchRepository get search => DiscoverySearchRepository(_transport);
 
   Future<Result<bool>> hasFeedItems() async {
     final TransportResponse response = await _transport.query(

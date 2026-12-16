@@ -44,7 +44,7 @@ type Mutation {
   deleteCollection(collectionId: ID!): SuccessPayload!
 }
 
-type PageInfo {
+type PageInfo @federation__shareable {
   endCursor: Cursor
   hasNextPage: Boolean!
 }
@@ -117,7 +117,7 @@ type SaveState {
   collectionId: ID
 }
 
-type SuccessPayload {
+type SuccessPayload @federation__shareable {
   success: Boolean!
 }
 
