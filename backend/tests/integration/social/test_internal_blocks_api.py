@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from tests.integration.social._helpers import sync_sequences
 from tests.support.factories import insert_block, insert_user
 from tomateto.service_kit.events import Event
-from tomateto.service_kit.principal import sign_for_test
+from tomateto.service_kit.principal import TEST_KEY, sign_for_test
 from tomateto.service_kit.testing import InMemoryBus
 from tomateto.services.social.business.block_cache import InMemoryBlockCache, RedisBlockCache
 from tomateto.services.social.consumers.block_events import register_block_consumers
@@ -33,6 +33,7 @@ def _make_test_app(db_session: Session, cache: InMemoryBlockCache) -> FastAPI:
             join_transaction_mode="create_savepoint",
         )
 
+    app.state.internal_principal_key = TEST_KEY
     app.state.social_session_factory = _session_factory
     app.state.social_block_cache = cache
     return app

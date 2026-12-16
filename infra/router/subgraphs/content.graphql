@@ -37,7 +37,7 @@ type Mutation {
   deletePost(id: ID!): DeletePayload!
 }
 
-type PageInfo {
+type PageInfo @federation__shareable {
   endCursor: Cursor
   hasNextPage: Boolean!
 }
@@ -93,10 +93,8 @@ enum PriceRange {
   ABOVE_200K
 }
 
-type PublicUser {
+type PublicUser @key(fields: "id", resolvable: false) {
   id: ID!
-  displayName: String
-  avatarUrl: String
 }
 
 type Query {
@@ -107,7 +105,7 @@ type Query {
   post(id: ID!): Post
 }
 
-type Recipe {
+type Recipe @federation__shareable {
   ingredients: [String!]
   instructions: [String!]
 }
@@ -117,7 +115,7 @@ input RecipeInput {
   instructions: [String!] = null
 }
 
-type Restaurant {
+type Restaurant @federation__shareable {
   id: ID!
   name: String!
   address: String
@@ -141,7 +139,7 @@ input UpdatePostInput {
 
 scalar _Any
 
-union _Entity = Post
+union _Entity = Post | PublicUser
 
 type _Service {
   sdl: String!

@@ -59,6 +59,11 @@ class User:
     avatar_url: str | None
 
 
+@strawberry.type
+class SuccessPayload:
+    success: bool
+
+
 @strawberry.enum
 class PriceRange(StrEnum):
     UNDER_50K = "UNDER_50K"

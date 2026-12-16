@@ -10,11 +10,12 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from strawberry.fastapi import GraphQLRouter
 
 from tomateto.service_kit.clock import Clock
-from tomateto.service_kit.db import make_engine, session_factory
+from tomateto.service_kit.db import session_factory
 from tomateto.service_kit.errors import UNAUTHENTICATED, AuthorizationError, ErrorMapper
 from tomateto.service_kit.errors import SharedDomainError as DomainError
 from tomateto.service_kit.graphql_context import RequestContext, SessionVerifier
@@ -27,6 +28,7 @@ from tomateto.services.identity.redis_auth_cache import (
     IdentityAuthCache,
     build_identity_auth_cache,
 )
+from tomateto.services.identity.runtime import configure_identity
 
 
 class _DefaultSessionVerifier:
@@ -89,7 +91,9 @@ def _resolve_session_factory(application: FastAPI) -> Callable[[], Session] | No
     url = os.environ.get("DATABASE_URL")
     if not url:
         return None
-    engine = make_engine(url)
+    engine = create_engine(
+        url, pool_pre_ping=True, connect_args={"options": "-c search_path=identity -c timezone=UTC"}
+    )
     state.identity_engine = engine
     created = session_factory(engine)
     state.identity_session_factory = created
@@ -108,6 +112,8 @@ def _build_principal_from_headers(
     principal_header = request.headers.get("x-principal")
     if principal_header is None:
         return None, None
+    if len(request.headers.getlist("x-principal")) != 1 or not principal_header.isascii():
+        return None, AuthorizationError("Phiên đăng nhập không hợp lệ.", code=UNAUTHENTICATED)
     principal = verify(principal_header, signing_key)
     if principal is None:
         return None, AuthorizationError(
@@ -166,10 +172,10 @@ def create_identity_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        if getattr(application.state, "identity_config", None) is None and (
-            os.environ.get("JWT_SECRET") and os.environ.get("OTP_PEPPER")
-        ):
-            application.state.identity_config = IdentityConfig.from_env()
+        if identity_config is not None or (os.getenv("JWT_SECRET") and os.getenv("OTP_PEPPER")):
+            configure_identity(application, identity_config)
+        # GraphQL and /internal/auth/verify must use the same schema even on a cold start.
+        _resolve_session_factory(application)
         try:
             yield
         finally:
@@ -177,6 +183,7 @@ def create_identity_app(
             if engine is not None:
                 engine.dispose()
                 del application.state.identity_engine
+                del application.state.identity_session_factory
 
     application = FastAPI(title="ToMateTo Identity Service", version="0.1.0", lifespan=lifespan)
 

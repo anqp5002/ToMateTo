@@ -108,10 +108,36 @@ def test_all_fe_operations_are_valid_against_root_schema() -> None:
     """Every GraphQL operation in ``app/lib/**`` must parse and validate cleanly."""
     assert APP_LIB_DIR.is_dir(), f"Missing app/lib directory: {APP_LIB_DIR}"
     operations = extract_fe_operations(APP_LIB_DIR)
-    assert len(operations) == 18, (
-        f"Expected 18 FE GraphQL operations, found {len(operations)}: "
-        + ", ".join(f"{op.file}:{op.name}" for op in operations)
-    )
+    # Keep the original 18 operations and the search query from PR #69.
+    # A duplicate must not mask a missing named operation.
+    expected = [
+        "Profile",
+        "ProfilePosts",
+        "FoundationSmoke",
+        "SetLike",
+        "SavePost",
+        "RemoveSavedPost",
+        "MyCollections",
+        "CollectionItems",
+        "SavedCollection",
+        "CreateCollection",
+        "RenameCollection",
+        "DeleteCollection",
+        *(["<anonymous>"] * 6),
+        "DiscoverySearch",
+        "RegistrationUsername",
+        "Login",
+        "Register",
+        "VerifyRegistration",
+        "RefreshSession",
+        "Logout",
+        "LogoutWithRefresh",
+        "RequestPasswordReset",
+        "ResendResetOtp",
+        "VerifyPasswordResetOtp",
+        "ResetPassword",
+    ]
+    assert sorted(op.name for op in operations) == sorted(expected)
 
     failures: list[str] = []
     for op in operations:

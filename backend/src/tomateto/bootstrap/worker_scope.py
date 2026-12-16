@@ -2,6 +2,9 @@
 
 from typing import Protocol
 
+from sqlalchemy.orm import Session
+
+from tomateto.services.identity.maintenance import IdentityMaintenance
 from tomateto.worker._job_stubs import (
     DiscoveryService,
     IdentityService,
@@ -17,8 +20,11 @@ class ClosableSession(Protocol):
 class WorkerScope:
     def __init__(self, session: ClosableSession) -> None:
         self.session = session
-        self.identity_service = IdentityService()
-        self.password_recovery_service = PasswordRecoveryService()
+        maintenance = IdentityMaintenance(session) if isinstance(session, Session) else None
+        self.identity_service = maintenance if maintenance is not None else IdentityService()
+        self.password_recovery_service = (
+            maintenance if maintenance is not None else PasswordRecoveryService()
+        )
         self.post_lifecycle_service = PostLifecycleService()
         self.discovery_service = DiscoveryService()
 

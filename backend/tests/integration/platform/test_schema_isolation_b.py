@@ -33,7 +33,15 @@ ROLES_SQL_PATH = DB_DIR / "roles.sql"
 TEMP_SB_DB = "tomateto_sb_db_test"
 
 EXPECTED_SERVICE_TABLES: dict[str, set[str]] = {
-    "identity": {"users", "password_resets", "revoked_tokens", "outbox", "processed_events"},
+    "identity": {
+        "users",
+        "password_resets",
+        "revoked_tokens",
+        "outbox",
+        "processed_events",
+        "pending_registrations",
+        "refresh_sessions",
+    },
     "content": {
         "media_assets",
         "dishes",
@@ -76,7 +84,11 @@ EXPECTED_SERVICE_TABLES: dict[str, set[str]] = {
 }
 
 EXPECTED_INTRA_FKS: dict[str, set[str]] = {
-    "identity": {"fk_password_resets_user_id", "fk_revoked_tokens_user_id"},
+    "identity": {
+        "fk_password_resets_user_id",
+        "fk_revoked_tokens_user_id",
+        "fk_refresh_sessions_user_id_users",
+    },
     "content": {
         "fk_posts_dish_id",
         "fk_posts_restaurant_id",
@@ -258,18 +270,18 @@ def test_migration_chain_layout_and_offline_ddl(service: str) -> None:
         stdout=down_buf,
     )
     with contextlib.redirect_stdout(down_buf):
-        command.downgrade(down_cfg, f"0001_{service}_schema:base", sql=True)
+        command.downgrade(down_cfg, "head:base", sql=True)
     down_ddl = down_buf.getvalue()
     dropped_tables = set(re.findall(r"DROP TABLE (\w+);", down_ddl))
     assert dropped_tables == EXPECTED_SERVICE_TABLES[service]
 
 
 def test_total_tables_and_fk_counts_match_architecture_plan() -> None:
-    """Verify exact 41 schema tables and 15 intra-service FKs across all 5 services."""
+    """Verify exact 43 schema tables and 16 intra-service FKs across all 5 services."""
     total_tables = sum(len(tbls) for tbls in EXPECTED_SERVICE_TABLES.values())
     total_fks = sum(len(fks) for fks in EXPECTED_INTRA_FKS.values())
-    assert total_tables == 41  # 25 base + 6 read models + 5*outbox + 5*processed_events
-    assert total_fks == 15
+    assert total_tables == 43  # 27 base + 6 read models + 5*outbox + 5*processed_events
+    assert total_fks == 16
     assert len(IDENTITY_TABLES) == 15
 
 
@@ -311,7 +323,9 @@ def test_five_alembic_upgrades_and_role_isolation(isolated_sb_engine: Engine) ->
                 .as_string(raw_conn)
             )
             ver = conn.execute(text(ver_sql)).scalar_one()
-            assert ver == f"0001_{service}_schema"
+            assert ver == (
+                "0002_identity_sessions" if service == "identity" else f"0001_{service}_schema"
+            )
 
             tables = set(
                 conn.execute(
@@ -341,7 +355,7 @@ def test_five_alembic_upgrades_and_role_isolation(isolated_sb_engine: Engine) ->
         ).scalar_one()
         assert cross_fks == 0
 
-        # Confirm all 15 intra-service FKs exist.
+        # Confirm all 16 intra-service FKs exist.
         intra_fks = conn.execute(
             text(
                 "SELECT count(*) FROM pg_constraint c "
@@ -354,7 +368,7 @@ def test_five_alembic_upgrades_and_role_isolation(isolated_sb_engine: Engine) ->
                 "AND src_ns.nspname = dst_ns.nspname"
             )
         ).scalar_one()
-        assert intra_fks == 15
+        assert intra_fks == 16
 
     # Role permission check: svc_social cannot read content.posts or identity.users.
     social_url = isolated_sb_engine.url.set(

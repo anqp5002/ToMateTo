@@ -19,10 +19,10 @@ from db.scripts.verify_schema import verify_schema
 
 def test_schema_contract(engine: Engine) -> None:
     assert verify_schema(engine) == {
-        "tables": 33,
-        "columns": 214,
-        "constraints": 135,
-        "indexes": 90,
+        "tables": 35,
+        "columns": 231,
+        "constraints": 138,
+        "indexes": 96,
     }
     for cls in (Post, PostImage, MediaAsset, Dish, Restaurant, MediaCleanupJob):
         assert cls.__table__.metadata is metadata
@@ -69,7 +69,7 @@ def test_upgrade_downgrade_upgrade_uses_separate_database(
         config = Config(str(root / "alembic.ini"))
         config.set_main_option("script_location", str(root / "migrations"))
         command.upgrade(config, "head")
-        assert verify_schema(temporary)["tables"] == 33
+        assert verify_schema(temporary)["tables"] == 35
         command.downgrade(config, "base")
         assert inspect(temporary).get_table_names() == ["alembic_version"]
         with temporary.connect() as connection:
@@ -86,7 +86,7 @@ def test_upgrade_downgrade_upgrade_uses_separate_database(
                 == 0
             )
         command.upgrade(config, "head")
-        assert verify_schema(temporary)["indexes"] == 90
+        assert verify_schema(temporary)["indexes"] == 96
     finally:
         temporary.dispose()
         with admin.connect() as connection:

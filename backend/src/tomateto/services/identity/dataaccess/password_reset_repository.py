@@ -82,3 +82,6 @@ class PasswordResetRepository:
             .returning(PasswordReset.id)
         )
         return len(list(expired))
+
+    def remove(self, request_id: int) -> None:
+        self._session.execute(delete(PasswordReset).where(PasswordReset.id == request_id))

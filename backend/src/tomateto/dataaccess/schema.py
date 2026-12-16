@@ -1,7 +1,12 @@
-"""Explicit metadata: DOC 6.4-B v1.2 (25 tables) + Sprint A outbox/read models (8 tables)."""
+"""Explicit metadata for the integrated PostgreSQL schema."""
+
+from typing import cast
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql as pg
+
+from tomateto.services.identity.domain.refresh_session import RefreshSession
+from tomateto.services.identity.domain.registration import PendingRegistration
 
 metadata = sa.MetaData()
 
@@ -59,6 +64,10 @@ users = sa.Table(
     ),
     sa.CheckConstraint("token_version >= 0", name="ck_users_token_version"),
 )
+
+# Include the two Identity-owned tables in the shared Alembic catalog.
+cast(sa.Table, PendingRegistration.__table__).to_metadata(metadata)
+cast(sa.Table, RefreshSession.__table__).to_metadata(metadata)
 
 password_resets = sa.Table(
     "password_resets",

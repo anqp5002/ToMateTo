@@ -125,6 +125,38 @@ def migrate_identity(connection: Connection) -> dict[str, int]:
             "updated_at",
         ),
     )
+    counts["pending_registrations"] = _copy_table(
+        connection,
+        target_schema="identity",
+        table_name="pending_registrations",
+        columns=(
+            "email_normalized",
+            "email",
+            "display_name",
+            "username",
+            "password_hash",
+            "otp_hash",
+            "request_hash",
+            "expires_at",
+            "failed_attempts",
+        ),
+    )
+    # Copy the entire rotation history after users, including revoked tokens.
+    counts["refresh_sessions"] = _copy_table(
+        connection,
+        target_schema="identity",
+        table_name="refresh_sessions",
+        columns=(
+            "token_hash",
+            "session_id",
+            "user_id",
+            "token_version",
+            "expires_at",
+            "access_expires_at",
+            "rotated_at",
+            "revoked_at",
+        ),
+    )
     counts["password_resets"] = _copy_table(
         connection,
         target_schema="identity",

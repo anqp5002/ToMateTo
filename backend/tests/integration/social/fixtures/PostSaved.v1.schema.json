@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tomateto.local/contracts/events/PostSaved.v1.schema.json",
+  "title": "PostSaved v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "version", "occurredAt", "producer", "data"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "type": { "type": "string", "const": "PostSaved" },
+    "version": { "type": "integer", "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "producer": { "type": "string", "const": "social" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["postId", "saverId", "authorId", "saved"],
+      "properties": {
+        "postId": { "type": "string", "minLength": 1 },
+        "saverId": { "type": "string", "minLength": 1 },
+        "authorId": { "type": "string", "minLength": 1 },
+        "saved": { "type": "boolean" }
+      }
+    }
+  }
+}

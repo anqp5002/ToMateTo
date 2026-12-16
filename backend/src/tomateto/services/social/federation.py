@@ -6,10 +6,10 @@ from weakref import WeakKeyDictionary
 
 import strawberry
 from strawberry.dataloader import DataLoader
-from strawberry.printer import print_schema
 from strawberry.tools import merge_types
 from strawberry.types import Info
 
+from tomateto.service_kit.federation_sdl import subgraph_sdl
 from tomateto.service_kit.graphql_context import RequestContext
 from tomateto.service_kit.http_principal import SubgraphSchema
 from tomateto.services.social.dataaccess.collection_repository import CollectionRepository
@@ -113,7 +113,7 @@ schema = SubgraphSchema(
 
 def export_sdl() -> str:
     """Return the Strawberry Federation SDL for the social subgraph."""
-    return print_schema(schema) + "\n"
+    return subgraph_sdl(schema)
 
 
 __all__ = ["Mutation", "Post", "Query", "export_sdl", "get_post_engagement_loader", "schema"]

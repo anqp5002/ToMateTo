@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 import strawberry
-from strawberry.printer import print_schema
+from strawberry.federation.schema_directives import Key
 from strawberry.types import Info
 
 from tomateto.service_kit.common_types import (
@@ -13,10 +13,10 @@ from tomateto.service_kit.common_types import (
     PageInput,
     PostImage,
     PriceRange,
-    PublicUser,
     Recipe,
     Restaurant,
 )
+from tomateto.service_kit.federation_sdl import subgraph_sdl
 from tomateto.service_kit.graphql_context import RequestContext
 from tomateto.service_kit.pagination import RepositoryPage
 from tomateto.services.content.business.post_service import PostLifecycleService
@@ -41,6 +41,13 @@ from tomateto.services.content.presentation.content_graphql import (
     mapped,
     request_page,
 )
+
+
+@strawberry.federation.type(keys=[Key(fields="id", resolvable=False)])
+class PublicUser:
+    """Identity resolves public fields according to the user's current visibility settings."""
+
+    id: strawberry.ID
 
 
 @strawberry.federation.type(keys=["id"])
@@ -99,11 +106,7 @@ def to_federated_post(view: PostView) -> Post:
             PostImage(id=strawberry.ID(str(img.id)), url=img.url, position=img.position)
             for img in view.images
         ],
-        author=PublicUser(
-            id=strawberry.ID(str(view.user_id)),
-            display_name=view.author_name,
-            avatar_url=view.avatar_url,
-        ),
+        author=PublicUser(id=strawberry.ID(str(view.user_id))),
         price_range=PriceRange(view.price_range) if view.price_range else None,
         address=view.address,
         restaurant=restaurant,
@@ -260,4 +263,4 @@ schema = strawberry.federation.Schema(
 
 def export_sdl() -> str:
     """Return the Strawberry Federation SDL for the content subgraph."""
-    return print_schema(schema) + "\n"
+    return subgraph_sdl(schema)
