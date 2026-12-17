@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Callable, Iterable
 from threading import Lock
 from typing import Any, cast
@@ -17,7 +16,6 @@ from fastapi.exception_handlers import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from graphql import GraphQLError
-from sqlalchemy import event
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from strawberry.federation import Schema as FederationSchema
@@ -42,8 +40,6 @@ from tomateto.service_kit.principal import TEST_KEY, Principal, verify
 PRINCIPAL_HEADER = "x-principal"
 AUTH_ERROR_HEADER = "x-auth-error"
 REQUEST_ID_HEADER = "x-request-id"
-
-_SAFE_SCHEMA_NAME = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
 class NullSessionVerifier(SessionVerifier):
@@ -236,15 +232,7 @@ def lazy_session_factory(
         if not database_url:
             raise HTTPException(status_code=503, detail="Cơ sở dữ liệu chưa được cấu hình.")
 
-        engine = make_engine(database_url)
-        if schema is not None:
-            if not _SAFE_SCHEMA_NAME.match(schema):
-                raise ValueError(f"Invalid PostgreSQL schema name: {schema!r}")
-
-            @event.listens_for(engine, "connect")
-            def _set_search_path(dbapi_connection: Any, _: Any) -> None:
-                with dbapi_connection.cursor() as cursor:
-                    cursor.execute(f'SET search_path TO "{schema}", public, pg_catalog')
+        engine = make_engine(database_url, schema=schema)
 
         state_factory = session_factory(engine)
         setattr(state, engine_attr, engine)

@@ -17,6 +17,7 @@ import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from db.migrations.discovery import grant_runtime
 from db.scripts.backup_restore_schema import backup_schema, restore_schema, validate_schema
 from db.scripts.migrate_public_to_schemas import SERVICE_SCHEMAS, migrate_all
 from psycopg import sql
@@ -323,9 +324,11 @@ def test_five_alembic_upgrades_and_role_isolation(isolated_sb_engine: Engine) ->
                 .as_string(raw_conn)
             )
             ver = conn.execute(text(ver_sql)).scalar_one()
-            assert ver == (
-                "0002_identity_sessions" if service == "identity" else f"0001_{service}_schema"
-            )
+            heads = {
+                "identity": "0002_identity_sessions",
+                "discovery": "0002_discovery_seeds",
+            }
+            assert ver == heads.get(service, f"0001_{service}_schema")
 
             tables = set(
                 conn.execute(
@@ -385,11 +388,54 @@ def test_five_alembic_upgrades_and_role_isolation(isolated_sb_engine: Engine) ->
         social_conn.rollback()
         assert social_conn.execute("SELECT count(*) FROM social.likes").fetchone() == (0,)
 
+    discovery_url = isolated_sb_engine.url.set(
+        drivername="postgresql",
+        username="svc_discovery",
+        password="".join(["tomateto", "_svc_dev"]),
+    ).render_as_string(hide_password=False)
+    with psycopg.connect(discovery_url, autocommit=True) as discovery_conn:
+        assert discovery_conn.execute("SELECT count(*) FROM discovery.rm_dishes").fetchone() == (0,)
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            discovery_conn.execute("SELECT 1 FROM content.dishes")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            discovery_conn.execute("SELECT 1 FROM identity.users")
+
     # Verify clean downgrade -> base -> upgrade -> head for all 5 services.
     for service in SERVICE_SCHEMAS:
         cfg = _service_alembic_config(service, db_url=db_url)
         command.downgrade(cfg, "base")
         command.upgrade(cfg, "head")
+
+
+def test_discovery_runtime_removes_stale_grants(
+    isolated_sb_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _prepare_roles_and_extensions(isolated_sb_engine)
+    url = isolated_sb_engine.url.render_as_string(hide_password=False)
+    monkeypatch.setenv("DATABASE_URL", url)
+    with isolated_sb_engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE discovery.probe (id int)")
+        conn.exec_driver_sql(
+            "GRANT USAGE, CREATE ON SCHEMA identity, content, social, notification TO svc_discovery"
+        )
+
+    grant_runtime.main()
+    grant_runtime.main()
+    with isolated_sb_engine.begin() as conn:
+        assert conn.scalar(
+            text("SELECT has_table_privilege('svc_discovery', 'discovery.probe', 'SELECT')")
+        )
+        assert not conn.scalar(
+            text(
+                "SELECT bool_or(has_schema_privilege('svc_discovery', oid, 'USAGE, CREATE')) "
+                "FROM pg_namespace WHERE nspname IN ('identity','content','social','notification')"
+            )
+        )
+        # Privileges inherited via PUBLIC cannot be fixed by revoking a direct grant.
+        conn.exec_driver_sql("GRANT USAGE ON SCHEMA social TO PUBLIC")
+
+    with pytest.raises(RuntimeError, match="social"):
+        grant_runtime.main()
 
 
 def _seed_public_and_upgrade(engine: Engine) -> tuple[uuid.UUID, uuid.UUID]:
@@ -614,6 +660,32 @@ def _seed_public_and_upgrade(engine: Engine) -> tuple[uuid.UUID, uuid.UUID]:
         )
 
     return avatar_id, post_img_id
+
+
+def test_discovery_pool_keeps_schema_and_seed_without_posts(isolated_sb_engine: Engine) -> None:
+    from tomateto.service_kit.run_relay import build_schema_session_factory
+
+    _seed_public_and_upgrade(isolated_sb_engine)
+    with isolated_sb_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO public.dishes (name, name_normalized, is_seed) "
+                "VALUES ('Mì', 'mi', true)"
+            )
+        )
+    migrate_all(isolated_sb_engine)
+    engine, factory = build_schema_session_factory(
+        database_url=isolated_sb_engine.url.render_as_string(hide_password=False),
+        schema="discovery",
+    )
+    try:
+        for _ in range(2):
+            with factory() as session:
+                assert session.scalar(text("SELECT current_schema()")) == "discovery"
+                assert session.scalar(text("SELECT name FROM rm_dishes WHERE is_seed")) == "Mì"
+                session.rollback()
+    finally:
+        engine.dispose()
 
 
 def test_migrate_public_to_schemas_preserves_counts_and_sequences(

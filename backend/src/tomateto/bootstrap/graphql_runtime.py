@@ -1,4 +1,4 @@
-"""Request-owned GraphQL dependencies for the S9 discovery operations."""
+"""Request-owned GraphQL dependencies for Discovery operations."""
 
 import os
 from collections.abc import Callable, Iterator
@@ -14,6 +14,7 @@ from tomateto.bootstrap.adapters.content_adapters import (
     SqlAuthorLookup,
     SqlViewerStateLookup,
 )
+from tomateto.bootstrap.adapters.discovery_adapters import SqlSeedCatalog
 from tomateto.bootstrap.adapters.social_adapters import (
     SqlPostCardsLookup,
     SqlPostVisibility,
@@ -29,6 +30,8 @@ from tomateto.service_kit.policy import WriteAuthorizationPolicy
 from tomateto.service_kit.principal import Principal as ContentPrincipal
 from tomateto.services.discovery.business.assistant_service import AssistantService
 from tomateto.services.discovery.business.config import AssistantConfig
+from tomateto.services.discovery.business.nearby_service import NearbyService
+from tomateto.services.discovery.business.random_dish import RandomDishConfig, RandomDishService
 from tomateto.services.discovery.business.search_service import DiscoverySearchService
 from tomateto.services.discovery.business.search_view import SearchViewService
 from tomateto.services.discovery.business.trending_service import TrendingService
@@ -36,6 +39,7 @@ from tomateto.services.discovery.contracts import SearchPostCards
 from tomateto.services.discovery.dataaccess.search_details import SearchDetailsRepository
 from tomateto.services.discovery.dataaccess.search_repository import SearchRepository
 from tomateto.services.discovery.integration.ai_adapter import AiAdapter
+from tomateto.services.discovery.presentation.graphql.random_dish import RandomDishDependencies
 from tomateto.services.discovery.presentation.graphql.search import SearchDependencies
 from tomateto.services.discovery.presentation.graphql.trending import TrendingDependencies
 from tomateto.services.identity.business.config import IdentityConfig
@@ -158,6 +162,7 @@ def configure_graphql(request_app: object) -> None:
     application = cast(FastAPI, request_app)
     state = application.state
     config = AssistantConfig.from_env()
+    random_dish_config = RandomDishConfig.from_env()
     clock = Clock()
     adapter = AiAdapter(
         config.provider_url,
@@ -170,15 +175,31 @@ def configure_graphql(request_app: object) -> None:
     state.graphql_clock = clock
     state.graphql_factory_lock = Lock()
     state.assistant_config = config
-    state.assistant_service_factory = lambda ctx: AssistantService(
-        _session(ctx),
-        clock,
-        adapter,
-        WriteAuthorizationPolicy(),
-        nearby_reader=SearchRepository(_session(ctx)),
-        excluded_user_ids=_excluded(ctx),
+    state.nearby_service_factory = lambda ctx: NearbyService(
+        SearchRepository(_session(ctx)),
         default_location=(config.default_latitude, config.default_longitude),
     )
+    state.random_dish_service_factory = lambda ctx: RandomDishDependencies(
+        RandomDishService(
+            _session(ctx), config=random_dish_config, catalog=SqlSeedCatalog(_session(ctx))
+        ),
+        _excluded(ctx),
+    )
+
+    def assistant_service(context: RequestContext, excluded: frozenset[int]) -> AssistantService:
+        session = _session(context)
+        return AssistantService(
+            session,
+            clock,
+            adapter,
+            WriteAuthorizationPolicy(),
+            nearby_reader=SearchRepository(session),
+            excluded_user_ids=excluded,
+            default_location=(config.default_latitude, config.default_longitude),
+        )
+
+    state.assistant_service_factory = lambda ctx: assistant_service(ctx, _excluded(ctx))
+    state.assistant_owner_service_factory = lambda ctx: assistant_service(ctx, frozenset())
     state.trending_service_factory = lambda ctx: TrendingDependencies(
         TrendingService(_session(ctx), tags_enabled=config.tags_enabled), _excluded(ctx)
     )

@@ -6,11 +6,51 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tomateto/core/session/session_store.dart';
 import 'package:tomateto/core/transport/graphql_transport.dart';
+import 'package:tomateto/features/discovery/search_repository.dart';
+import 'package:tomateto/features/discovery/search_screen.dart';
 import 'package:tomateto/features/smoke/smoke_controller.dart';
 import 'package:tomateto/features/smoke/smoke_repository.dart';
 import 'package:tomateto/features/smoke/smoke_screen.dart';
 
 void main() {
+  testWidgets('retries only the failed search and clears the outage banner', (
+    tester,
+  ) async {
+    var attempts = 0;
+    final transport = GraphQLTransport(
+      endpoint: Uri.parse('https://example.test/graphql'),
+      session: MemorySessionStore(),
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        expect(body['variables'], {'query': 'bun'});
+        attempts++;
+        return http.Response(
+          attempts == 1
+              ? '{"errors":[{"message":"Unavailable","extensions":{"code":"INTEGRATION_UNAVAILABLE"}}]}'
+              : '{"data":{"search":{"edges":[{"node":{"dish":{"name":"Bun bo"}}}]}}}',
+          200,
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DiscoverySearchScreen(
+          repository: DiscoverySearchRepository(transport),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), ' bun ');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('Thử lại'), findsOneWidget);
+    expect(find.text('Chưa có kết quả phù hợp.'), findsNothing);
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.text('Bun bo'), findsOneWidget);
+    expect(find.text('Thử lại'), findsNothing);
+  });
+
   testWidgets('hides search until the app has a transport', (tester) async {
     final controller = SmokeController(null);
     addTearDown(controller.dispose);

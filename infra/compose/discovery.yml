@@ -5,8 +5,12 @@ x-backend-build: &backend-build
   context: ../..
   dockerfile: backend/Dockerfile
 
+# Development default matches db/roles.sql. Override for other deployments.
+x-discovery-password: &discovery-password "${DISCOVERY_DB_PASSWORD:-tomateto_svc_dev}"
+
 x-discovery-env: &discovery-env
-  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tomateto}:${POSTGRES_PASSWORD:-tomateto}@postgres:5432/${POSTGRES_DB:-tomateto}
+  DATABASE_URL: postgresql+psycopg://svc_discovery@postgres:5432/${POSTGRES_DB:-tomateto}
+  PGPASSWORD: *discovery-password
   REDIS_URL: redis://redis:6379/0
   SERVICE_SCHEMA: discovery
   DISCOVERY_DB_SCHEMA: discovery
@@ -14,6 +18,23 @@ x-discovery-env: &discovery-env
   SOCIAL_SERVICE_URL: ${SOCIAL_SERVICE_URL:-http://social:8000}
 
 services:
+  discovery-migrate:
+    build: *backend-build
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tomateto}@postgres:5432/${POSTGRES_DB:-tomateto}
+      PGPASSWORD: "${POSTGRES_PASSWORD:-tomateto}"
+      DISCOVERY_DB_PASSWORD: *discovery-password
+    command:
+      - sh
+      - -c
+      - >-
+        alembic -c db/migrations/discovery/alembic.ini upgrade head &&
+        python -m db.migrations.discovery.grant_runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   discovery:
     build: *backend-build
     restart: unless-stopped
@@ -22,12 +43,7 @@ services:
       <<: *discovery-env
     ports:
       - "127.0.0.1:${DISCOVERY_PORT:-8005}:8000"
-    command:
-      [
-        "sh",
-        "-c",
-        "alembic -c db/migrations/discovery/alembic.ini upgrade head && exec uvicorn tomateto.services.discovery.app:app --host 0.0.0.0 --port 8000 --workers 1",
-      ]
+    command: ["uvicorn", "tomateto.services.discovery.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
     healthcheck:
       test:
         [
@@ -39,8 +55,8 @@ services:
       retries: 6
       start_period: 15s
     depends_on:
-      postgres:
-        condition: service_healthy
+      discovery-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 

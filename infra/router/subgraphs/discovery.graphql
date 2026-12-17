@@ -70,6 +70,12 @@ type Dish {
   name: String!
 }
 
+type DishSuggestion {
+  dish: Dish
+  reason: String
+  state: String!
+}
+
 input LocationInput {
   latitude: Float!
   longitude: Float!
@@ -78,6 +84,20 @@ input LocationInput {
 type Mutation {
   askAssistant(input: AskAssistantInput!): AssistantReply!
   retryAssistant(input: AssistantRetryInput!): AssistantReply!
+  useAssistantDraft(messageId: ID!): AssistantDraft!
+}
+
+type NearbyPlace {
+  id: ID!
+  name: String!
+  latitude: Float
+  longitude: Float
+  distanceMeters: Int!
+}
+
+type NearbyPlacesResult {
+  usedDefaultLocation: Boolean!
+  places: [NearbyPlace!]!
 }
 
 type PageInfo @federation__shareable {
@@ -101,6 +121,8 @@ type Query {
   trending(page: PageInput = null): TrendingConnection!
   assistantSessions(page: PageInput = null): AssistantSessionConnection!
   assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection!
+  nearbyPlaces(location: LocationInput = null): NearbyPlacesResult!
+  randomDish: DishSuggestion
 }
 
 type Recipe @federation__shareable {

@@ -95,7 +95,7 @@ def sign(principal: Principal, key: bytes) -> str:
 
 def verify(header: str | None, key: bytes) -> Principal | None:
     """Verify an `x-principal` header; return `None` when missing or invalid."""
-    if not header or not key:
+    if not header or not key or not header.isascii():
         return None
     parts = header.strip().split(".")
     if len(parts) != 2:
@@ -105,11 +105,7 @@ def verify(header: str | None, key: bytes) -> Principal | None:
         return None
 
     expected_digest = hmac.new(key, payload_b64.encode("ascii"), hashlib.sha256).digest()
-    try:
-        actual_digest = _b64url_decode(sig_b64)
-    except (ValueError, binascii.Error):
-        return None
-    if not hmac.compare_digest(actual_digest, expected_digest):
+    if not hmac.compare_digest(sig_b64, _b64url_encode(expected_digest)):
         return None
 
     try:

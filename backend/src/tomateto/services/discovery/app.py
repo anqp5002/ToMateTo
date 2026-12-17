@@ -31,15 +31,19 @@ from tomateto.service_kit.policy import WriteAuthorizationPolicy
 from tomateto.service_kit.principal import TEST_KEY
 from tomateto.services.discovery.business.assistant_service import AssistantService
 from tomateto.services.discovery.business.config import AssistantConfig
+from tomateto.services.discovery.business.nearby_service import NearbyService
+from tomateto.services.discovery.business.random_dish import RandomDishConfig, RandomDishService
 from tomateto.services.discovery.business.search_service import DiscoverySearchService
 from tomateto.services.discovery.business.search_view import SearchViewService
 from tomateto.services.discovery.business.trending_service import TrendingService
 from tomateto.services.discovery.contracts import BlockLookup, SearchPostCards
 from tomateto.services.discovery.dataaccess.search_details import SearchDetailsRepository
 from tomateto.services.discovery.dataaccess.search_repository import SearchRepository
+from tomateto.services.discovery.dataaccess.trending_repository import TrendingSnapshotRepository
 from tomateto.services.discovery.federation import schema as discovery_federation_schema
 from tomateto.services.discovery.integration.ai_adapter import AiAdapter, AiProvider
 from tomateto.services.discovery.internal_api import router as discovery_internal_router
+from tomateto.services.discovery.presentation.graphql.random_dish import RandomDishDependencies
 from tomateto.services.discovery.presentation.graphql.search import SearchDependencies
 from tomateto.services.discovery.presentation.graphql.trending import TrendingDependencies
 
@@ -257,7 +261,24 @@ def create_app(
         _session(ctx)
     )
 
-    def _assistant_factory(ctx: RequestContext) -> AssistantService:
+    random_config = RandomDishConfig.from_env()
+
+    def _random_dish(ctx: RequestContext) -> RandomDishDependencies:
+        session = _session(ctx)
+        return RandomDishDependencies(
+            RandomDishService(
+                session, config=random_config, catalog=TrendingSnapshotRepository(session)
+            ),
+            _excluded(ctx, application, resolved_key),
+        )
+
+    application.state.random_dish_service_factory = _random_dish
+    application.state.nearby_service_factory = lambda ctx: NearbyService(
+        SearchRepository(_session(ctx)),
+        default_location=(active_config.default_latitude, active_config.default_longitude),
+    )
+
+    def _assistant(ctx: RequestContext, excluded: frozenset[int]) -> AssistantService:
         session = _session(ctx)
         return AssistantService(
             session,
@@ -265,7 +286,7 @@ def create_app(
             adapter,
             WriteAuthorizationPolicy(),
             nearby_reader=SearchRepository(session),
-            excluded_user_ids=_excluded(ctx, application, resolved_key),
+            excluded_user_ids=excluded,
             default_location=(active_config.default_latitude, active_config.default_longitude),
         )
 
@@ -293,7 +314,10 @@ def create_app(
             _excluded(ctx, application, resolved_key),
         )
 
-    application.state.assistant_service_factory = _assistant_factory
+    application.state.assistant_service_factory = lambda ctx: _assistant(
+        ctx, _excluded(ctx, application, resolved_key)
+    )
+    application.state.assistant_owner_service_factory = lambda ctx: _assistant(ctx, frozenset())
     application.state.trending_service_factory = _trending_factory
     application.state.search_service_factory = _search_factory
 
