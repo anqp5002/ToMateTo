@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -17,9 +18,18 @@ def resolve_database_url(url: str | None = None) -> str:
     return url or os.environ.get("DATABASE_URL_TEST") or DEFAULT_TEST_DATABASE_URL
 
 
-def make_engine(url: str | None = None) -> Engine:
+def make_engine(url: str | None = None, *, schema: str | None = None) -> Engine:
     """Tạo engine sync; chưa kết nối cho tới lần dùng đầu tiên."""
-    return create_engine(resolve_database_url(url), pool_pre_ping=True, future=True)
+    # PostgreSQL startup options survive rollbacks when a pooled connection is
+    # returned after a read. SET inside the first transaction does not.
+    options: dict[str, str] = {}
+    if schema is not None:
+        if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
+            raise ValueError(f"Invalid PostgreSQL schema name: {schema!r}")
+        options["options"] = f"-c search_path={schema},public,pg_catalog"
+    return create_engine(
+        resolve_database_url(url), pool_pre_ping=True, future=True, connect_args=options
+    )
 
 
 def session_factory(engine: Engine) -> sessionmaker[Session]:

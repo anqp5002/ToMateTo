@@ -5,12 +5,10 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-import re
 from collections.abc import Callable, Sequence
 from threading import Event as ThreadEvent
-from typing import Any
 
-from sqlalchemy import Engine, event
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from tomateto.service_kit.clock import Clock
@@ -18,7 +16,6 @@ from tomateto.service_kit.db import make_engine, resolve_database_url, session_f
 from tomateto.service_kit.relay import OutboxRelay
 from tomateto.service_kit.stream import RedisStreamTransport, StreamTransport
 
-_SAFE_SCHEMA = re.compile(r"^[a-z_][a-z0-9_]*$")
 logger = logging.getLogger(__name__)
 
 
@@ -29,15 +26,7 @@ def build_schema_session_factory(
 ) -> tuple[Engine, Callable[[], Session]]:
     """Build a SQLAlchemy engine and session factory optionally scoped to `schema`."""
     resolved = database_url or os.environ.get("DATABASE_URL") or resolve_database_url()
-    engine = make_engine(resolved)
-    if schema is not None:
-        if not _SAFE_SCHEMA.match(schema):
-            raise ValueError(f"Invalid PostgreSQL schema name: {schema!r}")
-
-        @event.listens_for(engine, "connect")
-        def _set_search_path(dbapi_connection: Any, _: Any) -> None:
-            with dbapi_connection.cursor() as cursor:
-                cursor.execute(f'SET search_path TO "{schema}", public, pg_catalog')
+    engine = make_engine(resolved, schema=schema)
 
     return engine, session_factory(engine)
 

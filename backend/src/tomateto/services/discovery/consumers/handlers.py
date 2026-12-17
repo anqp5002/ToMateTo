@@ -8,21 +8,37 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from tomateto.service_kit.consumer_runner import ConsumerRunner
 from tomateto.service_kit.events import Event, EventBus, handle_once
 from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
 
 DISCOVERY_CONSUMER = "discovery"
-DISCOVERY_EVENT_TYPES: frozenset[str] = frozenset(
-    {
-        "PostCreated",
-        "PostUpdated",
-        "PostDeleted",
-        "UserProfileUpdated",
-        "UserBlocked",
-        "PostLiked",
-        "PostSaved",
-    }
-)
+_PRODUCERS = {
+    "PostCreated": "content",
+    "PostUpdated": "content",
+    "PostDeleted": "content",
+    "UserProfileUpdated": "identity",
+    "UserBlocked": "social",
+    "PostLiked": "social",
+    "PostSaved": "social",
+}
+DISCOVERY_EVENT_TYPES = frozenset(_PRODUCERS)
+
+
+def _check_contract(event: Event) -> None:
+    if (
+        event.type not in _PRODUCERS
+        or event.version != 1
+        or event.producer != _PRODUCERS[event.type]
+    ):
+        raise ValueError("Unexpected Discovery event contract.")
+
+
+def _require_bool(data: Mapping[str, Any], key: str) -> bool:
+    flag = data.get(key)
+    if not isinstance(flag, bool):
+        raise ValueError(f"Field {key} must be a boolean.")
+    return flag
 
 
 def _require_int(data: Mapping[str, Any], key: str) -> int:
@@ -30,7 +46,7 @@ def _require_int(data: Mapping[str, Any], key: str) -> int:
     if raw is None or isinstance(raw, bool):
         raise ValueError(f"Missing integer field: {key}")
     value = int(raw) if isinstance(raw, int) else int(str(raw).strip())
-    if value <= 0:
+    if not 0 < value < 2**63:
         raise ValueError(f"Field {key} must be positive.")
     return value
 
@@ -82,6 +98,7 @@ class DiscoveryEventConsumer:
 
     def handle(self, session: Session, event: Event) -> bool:
         """Process `event` once for consumer `'discovery'`; return False on duplicate."""
+        _check_contract(event)
         return handle_once(
             session,
             event,
@@ -91,7 +108,15 @@ class DiscoveryEventConsumer:
 
     def subscribe(self, bus: EventBus) -> None:
         """Subscribe to all Discovery-relevant event types on `bus`."""
-        bus.subscribe(set(DISCOVERY_EVENT_TYPES), self._bus_handler)
+        # A runner using our exact consumer key already wraps delivery in handle_once.
+        if isinstance(bus, ConsumerRunner) and bus.consumer == DISCOVERY_CONSUMER:
+            bus.subscribe(set(DISCOVERY_EVENT_TYPES), self._runner_handler)
+        else:
+            bus.subscribe(set(DISCOVERY_EVENT_TYPES), self._bus_handler)
+
+    def _runner_handler(self, session: Session, event: Event) -> None:
+        _check_contract(event)
+        self._dispatch(session, event)
 
     def _bus_handler(self, session: Session, event: Event) -> None:
         self.handle(session, event)
@@ -108,7 +133,7 @@ class DiscoveryEventConsumer:
         if event.type == "PostLiked":
             post_id = _require_int(data, "postId")
             liker_id = _require_int(data, "likerId")
-            if bool(data.get("liked")):
+            if _require_bool(data, "liked"):
                 repo.record_engagement(post_id, liker_id, "LIKE", event.occurred_at)
             else:
                 repo.remove_engagement(post_id, liker_id, "LIKE")
@@ -116,7 +141,7 @@ class DiscoveryEventConsumer:
         if event.type == "PostSaved":
             post_id = _require_int(data, "postId")
             saver_id = _require_int(data, "saverId")
-            if bool(data.get("saved")):
+            if _require_bool(data, "saved"):
                 repo.record_engagement(post_id, saver_id, "SAVE", event.occurred_at)
             else:
                 repo.remove_engagement(post_id, saver_id, "SAVE")
@@ -127,7 +152,7 @@ class DiscoveryEventConsumer:
         if event.type == "UserBlocked":
             blocker_id = _require_int(data, "blockerId")
             blocked_id = _require_int(data, "blockedId")
-            blocked = bool(data.get("blocked"))
+            blocked = _require_bool(data, "blocked")
             if self._on_user_blocked is not None:
                 self._on_user_blocked(blocker_id, blocked_id, blocked)
             return
@@ -146,7 +171,7 @@ class DiscoveryEventConsumer:
         if not isinstance(raw_tags, list) or not all(isinstance(tag, str) for tag in raw_tags):
             raise ValueError("Field tags must be a list of strings.")
         first_image_url = _optional_str(data, "firstImageUrl")
-        is_hidden = bool(data.get("isHidden", False))
+        is_hidden = _require_bool(data, "isHidden")
         created_at = _parse_datetime(data.get("createdAt"))
 
         restaurant_id: int | None = None

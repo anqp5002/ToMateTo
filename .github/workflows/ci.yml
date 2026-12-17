@@ -45,6 +45,16 @@ jobs:
       - run: ruff format --check .
       - run: mypy .
       - run: pytest -q tests/contract
+      - name: Validate Flutter operations with Apollo Federation
+        run: |
+          npm install --prefix "$RUNNER_TEMP/apollo" --no-save --ignore-scripts --no-audit --no-fund \
+            @apollo/composition@2.9.6 @apollo/federation-internals@2.9.6 graphql@16.15.0 yaml@2.8.3
+          NODE_PATH="$RUNNER_TEMP/apollo/node_modules" node scripts/check_apollo_supergraph.cjs "$RUNNER_TEMP/supergraph.graphql"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supergraph
+          path: ${{ runner.temp }}/supergraph.graphql
+          if-no-files-found: error
       - name: Check individual service boundaries
         run: |
           for svc in identity content social notification discovery; do

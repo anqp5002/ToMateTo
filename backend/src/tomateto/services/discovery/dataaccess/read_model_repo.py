@@ -27,6 +27,7 @@ _UPSERT_DISH_SQL = sa.text(
         name = EXCLUDED.name,
         name_normalized = EXCLUDED.name_normalized,
         updated_at = EXCLUDED.updated_at
+    WHERE EXCLUDED.updated_at >= rm_dishes.updated_at
     """
 )
 
@@ -50,6 +51,7 @@ _UPSERT_RESTAURANT_SQL = sa.text(
         latitude = EXCLUDED.latitude,
         longitude = EXCLUDED.longitude,
         updated_at = EXCLUDED.updated_at
+    WHERE EXCLUDED.updated_at >= rm_restaurants.updated_at
     """
 )
 
@@ -88,6 +90,7 @@ _UPSERT_SEARCH_DOC_SQL = sa.text(
         first_image_url = EXCLUDED.first_image_url,
         is_hidden = EXCLUDED.is_hidden,
         updated_at = EXCLUDED.updated_at
+    WHERE EXCLUDED.updated_at >= search_documents.updated_at
     """
 ).bindparams(sa.bindparam("tags", type_=pg.ARRAY(sa.Text())))
 

@@ -5,7 +5,8 @@ import re
 
 from alembic import context
 from db.connection import database_url
-from sqlalchemy import MetaData, create_engine, pool
+from sqlalchemy import MetaData, create_engine, inspect, pool
+from sqlalchemy.schema import CreateSchema
 
 _VALID_SCHEMA = re.compile(r"^[a-z][a-z0-9_]*$")
 target_metadata: MetaData | None = None
@@ -58,7 +59,13 @@ def run_migrations() -> None:
         connect_args={"options": f"-c timezone=UTC -c search_path={schema},public,pg_catalog"},
     )
     try:
-        with engine.connect() as connection:
+        with engine.begin() as connection:
+            # A standalone compose deployment may start on an empty database.
+            # A restricted service role uses the schema provisioned by db/roles.sql.
+            if not inspect(connection).has_schema(schema):
+                connection.execute(CreateSchema(schema))
+            connection.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public")
+            connection.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public")
             context.configure(
                 connection=connection,
                 target_metadata=target_metadata,
