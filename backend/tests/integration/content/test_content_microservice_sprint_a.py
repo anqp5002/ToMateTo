@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import jsonschema
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import insert, select
@@ -210,6 +211,22 @@ def test_user_profile_updated_contract_sample_creates_uuid_grant(session: Sessio
     assert grant["user_id"] == int(sample.data["userId"])
     assert grant["purpose"] == "AVATAR"
     assert grant["is_public"] is True
+
+
+def test_internal_endpoints_fail_closed_503_without_signing_key(
+    session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("INTERNAL_PRINCIPAL_KEY", raising=False)
+    connection = session.connection()
+    app = FastAPI()
+    app.include_router(content_internal_router)
+    app.state.content_session_factory = lambda: Session(
+        bind=connection, join_transaction_mode="create_savepoint"
+    )
+    client = TestClient(app)
+    resp = client.get("/internal/posts/1/visible", headers={"x-principal": sign_for_test(1)})
+    assert resp.status_code == 503
 
 
 def test_user_profile_updated_consumer_is_idempotent(session: Session) -> None:
