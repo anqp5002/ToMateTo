@@ -1,4 +1,4 @@
-"""Contract tests validating all 9 official v1 event samples against PR #64 JSON Schemas."""
+"""Validate every published event version and keep the original v1 contract coverage."""
 
 import json
 from pathlib import Path
@@ -7,6 +7,8 @@ from typing import Any
 import jsonschema
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
+
+from tomateto.service_kit.events import Event
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 EVENTS_DIR = REPO_ROOT / "contracts" / "events"
@@ -31,19 +33,33 @@ def _load_json(path: Path) -> dict[str, Any]:
     return data
 
 
+SAMPLES = sorted(EVENTS_DIR.glob("*.json"))
+
+
 def test_all_expected_event_samples_and_schemas_exist() -> None:
-    sample_names = {p.name for p in EVENTS_DIR.glob("*.v1.json")}
-    schema_names = {p.name for p in SCHEMAS_DIR.glob("*.v1.schema.json")}
-    assert sample_names == {f"{event_type}.v1.json" for event_type in EXPECTED_EVENT_TYPES}
-    assert schema_names == {f"{event_type}.v1.schema.json" for event_type in EXPECTED_EVENT_TYPES}
+    samples = {p.stem for p in SAMPLES}
+    schemas = {p.name.removesuffix(".schema.json") for p in SCHEMAS_DIR.glob("*.json")}
+    assert {f"{name}.v1" for name in EXPECTED_EVENT_TYPES} <= samples
+    assert samples == schemas
 
 
-@pytest.mark.parametrize("event_type", EXPECTED_EVENT_TYPES)
-def test_event_sample_matches_type_schema(event_type: str) -> None:
-    type_schema = _load_json(SCHEMAS_DIR / f"{event_type}.v1.schema.json")
-    sample = _load_json(EVENTS_DIR / f"{event_type}.v1.json")
+@pytest.mark.parametrize("path", SAMPLES, ids=lambda path: path.stem)
+def test_event_sample_matches_type_schema(path: Path) -> None:
+    sample = _load_json(path)
+    assert path.stem == f"{sample['type']}.v{sample['version']}"
+    schema = _load_json(SCHEMAS_DIR / f"{path.stem}.schema.json")
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    validator.validate(sample)
 
-    Draft202012Validator(type_schema, format_checker=FormatChecker()).validate(sample)
+    # Validate what the relay actually sends, including the version and payload.
+    wire = Event.from_dict(sample).to_dict()
+    validator.validate(wire)
+    assert wire["version"] == sample["version"]
+    assert wire["data"] == sample["data"]
+
+    with pytest.raises(jsonschema.ValidationError):
+        validator.validate({**sample, "version": sample["version"] + 1})
 
 
 def test_invalid_event_sample_is_rejected_by_schema() -> None:
