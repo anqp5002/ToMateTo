@@ -21,6 +21,8 @@ from tomateto.services.discovery.presentation.graphql.assistant import (
     AssistantMutation,
     AssistantQuery,
 )
+from tomateto.services.discovery.presentation.graphql.nearby import NearbyQuery
+from tomateto.services.discovery.presentation.graphql.random_dish import RandomDishQuery
 from tomateto.services.discovery.presentation.graphql.search import SearchFactory
 from tomateto.services.discovery.presentation.graphql.trending import TrendingQuery
 from tomateto.services.discovery.presentation.search_types import SearchType
@@ -140,7 +142,7 @@ class SearchFederationQuery:
 
 DiscoveryFederationQuery = merge_types(
     "Query",
-    (SearchFederationQuery, TrendingQuery, AssistantQuery),
+    (SearchFederationQuery, TrendingQuery, AssistantQuery, NearbyQuery, RandomDishQuery),
 )
 DiscoveryFederationMutation = merge_types("Mutation", (AssistantMutation,))
 

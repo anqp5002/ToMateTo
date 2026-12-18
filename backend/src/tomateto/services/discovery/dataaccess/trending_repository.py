@@ -70,6 +70,12 @@ class SnapshotScore:
 
 
 @dataclass(frozen=True)
+class CatalogDish:
+    dish_id: int
+    name: str
+
+
+@dataclass(frozen=True)
 class TrendingDish:
     dish_id: int
     name: str
@@ -173,6 +179,28 @@ class TrendingSnapshotRepository:
         )
         self._session.flush()
         return run
+
+    def list_seed_dishes(
+        self, limit: int, *, run_id: int | None, excluded_user_ids: frozenset[int]
+    ) -> list[CatalogDish]:
+        # Exclude overlap before LIMIT, even for
+        # a trending dish ranked below the current page of visible results.
+        rows = self._session.execute(
+            text("""
+                SELECT d.id, d.name FROM rm_dishes d
+                WHERE d.is_seed AND NOT EXISTS (
+                    SELECT 1 FROM trending_dish_snapshots s
+                    JOIN trending_post_snapshots ps ON ps.run_id = s.run_id
+                    JOIN search_documents sd ON sd.post_id = ps.post_id
+                    WHERE s.run_id = :run_id AND s.dish_id = d.id AND sd.dish_id = d.id
+                      AND NOT sd.is_hidden
+                      AND sd.author_id <> ALL(CAST(:excluded AS bigint[]))
+                )
+                ORDER BY d.id LIMIT :limit
+            """),
+            {"limit": limit, "run_id": run_id, "excluded": sorted(excluded_user_ids)},
+        )
+        return [CatalogDish(row.id, row.name) for row in rows]
 
     def list_dishes(
         self,

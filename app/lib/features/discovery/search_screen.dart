@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/failure/app_failure.dart';
 import '../../core/result/result.dart';
+import '../../shared/widgets/service_unavailable_banner.dart';
 import 'search_repository.dart';
 
 class DiscoverySearchScreen extends StatefulWidget {
@@ -15,7 +17,8 @@ class DiscoverySearchScreen extends StatefulWidget {
 class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   List<String>? _results;
   bool _loading = false;
-  bool _failed = false;
+  FailureKind? _failure;
+  String _lastQuery = '';
   int _request = 0;
 
   Future<void> _search(String input) async {
@@ -24,7 +27,8 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     final int request = ++_request;
     setState(() {
       _loading = true;
-      _failed = false;
+      _lastQuery = query;
+      _failure = null;
       _results = null;
     });
     final result = await widget.repository.search(query);
@@ -35,7 +39,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
         Success<List<String>>(:final value) => value,
         Failure<List<String>>() => null,
       };
-      _failed = _results == null;
+      _failure = result is Failure<List<String>> ? result.failure.kind : null;
     });
   }
 
@@ -60,7 +64,9 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
           child: Text('Bài mới có thể mất vài giây để xuất hiện.'),
         ),
         if (_loading) const LinearProgressIndicator(),
-        if (_failed)
+        if (_failure == FailureKind.serviceUnavailable)
+          ServiceUnavailableBanner(onRetry: () => _search(_lastQuery))
+        else if (_failure != null)
           const Text('Tạm thời chưa tìm kiếm được. Vui lòng thử lại.'),
         if (_results?.isEmpty ?? false) const Text('Chưa có kết quả phù hợp.'),
         for (final String name in _results ?? const <String>[])

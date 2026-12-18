@@ -38,6 +38,11 @@ class ConsumerRunner(EventBus):
         self._block_ms = block_ms
         self._handlers: dict[str, list[Handler]] = {}
 
+    @property
+    def consumer(self) -> str:
+        """Key already used by the runner for idempotent event delivery."""
+        return self._consumer
+
     def subscribe(self, types: set[str], handler: Handler) -> None:
         """Register `handler` for each event type in `types`."""
         for event_type in types:

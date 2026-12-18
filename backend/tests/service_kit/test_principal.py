@@ -38,6 +38,7 @@ def test_verify_rejects_wrong_key_or_tampered_payload() -> None:
     )
     assert verify(f"{tampered_payload}.{sig_b64}", key) is None
     assert verify(f"{payload_b64}.AAAA", key) is None
+    assert verify(header + "!!!!", key) is None
 
 
 @pytest.mark.parametrize(
@@ -50,6 +51,7 @@ def test_verify_rejects_wrong_key_or_tampered_payload() -> None:
         "only.two.dots",
         ".missing-payload",
         "missing-sig.",
+        "không-hợp-lệ.signature",
         "not!valid!b64.not!valid!b64",
     ],
 )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from importlib.util import resolve_name
 from pathlib import Path
 
 SERVICES: tuple[str, ...] = ("identity", "content", "social", "notification", "discovery")
@@ -133,3 +134,63 @@ def test_negative_cross_service_import_is_caught(tmp_path: Path) -> None:
     assert any("bad_abs.py" in v and "social" in v for v in violations)
     assert any("bad_rel.py" in v and "identity" in v for v in violations)
     assert any("bad_pkg.py" in v and "discovery" in v for v in violations)
+
+
+# These modules used to duplicate the shared code, or were removed in Sprint A.
+_RETIRED = {
+    "tomateto._stubs",
+    "tomateto.shared",
+    "tomateto.bootstrap.identity_scope",
+    "tomateto.service_kit.content_clock",
+    "tomateto.service_kit.content_transaction",
+    "tomateto.service_kit.identity_types",
+    "tomateto.service_kit.legacy_pagination",
+    "tomateto.service_kit.exceptions",
+}
+
+
+def _check_kit(root: Path) -> list[str]:
+    errors = []
+    for file in root.rglob("*.py"):
+        path = file.relative_to(root.parent)
+        package = ".".join(path.parent.parts)
+        banned = _RETIRED
+        # Only the Sprint B process entry point wires service-specific consumers.
+        if (
+            path.parts[1] == "service_kit"
+            and path.as_posix() != "tomateto/service_kit/run_consumers.py"
+        ):
+            banned = banned | {"tomateto.services"}
+        module = ".".join(path.with_suffix("").parts)
+        if any(module == m or module.startswith(m + ".") for m in _RETIRED):
+            errors.append(f"{path}: retired module")
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                base = resolve_name("." * node.level + (node.module or ""), package)
+                imports = [f"{base}.{alias.name}" for alias in node.names]
+            elif isinstance(node, ast.Import):
+                imports = [alias.name for alias in node.names]
+            else:
+                continue
+            for name in imports:
+                if any(name == m or name.startswith(m + ".") for m in banned):
+                    errors.append(f"{path}:{node.lineno}: forbidden import {name}")
+    return errors
+
+
+def test_single_service_kit_has_no_service_dependencies() -> None:
+    assert _check_kit(SERVICES_ROOT.parent) == []
+
+
+def test_kit_guard_rejects_old_paths_and_reverse_imports(tmp_path: Path) -> None:
+    root = tmp_path / "tomateto"
+    kit = root / "service_kit"
+    kit.mkdir(parents=True)
+    (kit / "clock.py").write_text("from ..services import discovery\n", encoding="utf-8")
+    (root / "main.py").write_text(
+        "from tomateto.service_kit import legacy_pagination\nimport tomateto._stubs.db\n",
+        encoding="utf-8",
+    )
+    (root / "_stubs").mkdir()
+    (root / "_stubs" / "db.py").touch()
+    assert len(_check_kit(root)) == 4

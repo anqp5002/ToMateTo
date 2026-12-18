@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from tests.support.factories import insert_dish, insert_post
 
 from tomateto.service_kit.clock import FixedClock
+from tomateto.service_kit.consumer_runner import ConsumerRunner
 from tomateto.service_kit.events import Event
 from tomateto.service_kit.pagination import StubPageRequest as PageRequest
 from tomateto.service_kit.policy import WriteAuthorizationPolicy
 from tomateto.service_kit.principal import TEST_KEY, Principal
+from tomateto.service_kit.stream import InMemoryStreamTransport
 from tomateto.service_kit.testing import InMemoryBus, sign_for_test
 from tomateto.services.discovery.business.assistant_service import AssistantService
 from tomateto.services.discovery.business.search_service import DiscoverySearchService
@@ -328,3 +332,50 @@ def test_internal_trending_posts_requires_principal_and_paginates(session: Sessi
     bad_run = client.get("/internal/trending/posts?runId=abc", headers=headers)
     assert bad_run.status_code in (400, 422)
     assert bad_run.json()["code"] == "VALIDATION_FAILED"
+
+
+def test_discovery_runner_delivers_once_with_same_consumer_key(session: Session) -> None:
+    transport = InMemoryStreamTransport()
+    runner = ConsumerRunner(
+        consumer="discovery",
+        session_factory=sessionmaker(
+            bind=session.connection(), join_transaction_mode="create_savepoint"
+        ),
+        transport=transport,
+    )
+    register_consumers(runner)
+    event = InMemoryBus.load_sample("PostCreated")
+    transport.publish(event)
+    transport.publish(event)
+    assert runner.run_once() == 1
+    assert _processed_count(session, event.id) == 1
+    assert ReadModelRepository(session).get_search_document(501) is not None
+
+
+def test_invalid_envelope_does_not_consume_event_id(session: Session) -> None:
+    event = InMemoryBus.load_sample("PostCreated")
+    consumer = DiscoveryEventConsumer()
+    for invalid in (replace(event, version=2), replace(event, producer="social")):
+        with pytest.raises(ValueError, match="event contract"):
+            consumer.handle(session, invalid)
+    assert _processed_count(session, event.id) == 0
+    assert consumer.handle(session, event)
+
+
+def test_out_of_order_post_cannot_expose_a_hidden_update(session: Session) -> None:
+    consumer = DiscoveryEventConsumer()
+    updated = InMemoryBus.load_sample("PostUpdated")
+    created = InMemoryBus.load_sample("PostCreated")
+    assert consumer.handle(session, replace(updated, data={**updated.data, "isHidden": True}))
+    assert consumer.handle(session, created)
+    doc = ReadModelRepository(session).get_search_document(501)
+    assert doc and doc.is_hidden and doc.caption == updated.data["caption"]
+
+
+def test_string_false_is_not_a_block_event(session: Session) -> None:
+    event = InMemoryBus.load_sample("UserBlocked")
+    with pytest.raises(ValueError, match="blocked"), session.begin_nested():
+        DiscoveryEventConsumer().handle(
+            session, replace(event, data={**event.data, "blocked": "false"})
+        )
+    assert _processed_count(session, event.id) == 0

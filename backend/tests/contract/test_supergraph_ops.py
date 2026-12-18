@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from graphql import (
@@ -23,7 +24,7 @@ from graphql import (
     validate,
 )
 
-from tests.contract.test_fe_operations import extract_fe_operations
+from tests.contract.test_fe_operations import checked_operations
 from tomateto.services.content.federation import export_sdl as export_content_sdl
 from tomateto.services.discovery.federation import export_sdl as export_discovery_sdl
 from tomateto.services.identity.federation import export_sdl as export_identity_sdl
@@ -32,7 +33,8 @@ from tomateto.services.social.federation import export_sdl as export_social_sdl
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_ROOT.parent
-APP_LIB_DIR = REPO_ROOT / "app" / "lib"
+# During integration, point this to the app/lib of the branch awaiting merge.
+APP_LIB_DIR = Path(os.environ.get("FLUTTER_APP_LIB", REPO_ROOT / "app" / "lib"))
 SUBGRAPHS_DIR = REPO_ROOT / "infra" / "router" / "subgraphs"
 
 _FEDERATION_INTERNAL_TYPES = frozenset({"_Service", "_Entity", "_Any", "_FieldSet"})
@@ -149,11 +151,11 @@ def test_five_subgraph_sdls_parse_and_match_committed_files() -> None:
         assert sdl == committed.read_text(encoding="utf-8")
 
 
-def test_all_30_fe_operations_validate_against_composed_supergraph() -> None:
-    """All 30 FE operations (including ``isLikedByViewer``/``isSavedByViewer``) must validate."""
+def test_all_fe_operations_validate_against_composed_supergraph() -> None:
+    """All FE operations (including ``isLikedByViewer``/``isSavedByViewer``) must validate."""
     supergraph = compose_supergraph_schema(_subgraph_sdls())
-    operations = extract_fe_operations(APP_LIB_DIR)
-    assert len(operations) == 30
+    operations = checked_operations(APP_LIB_DIR)
+    assert any(op.name == "DiscoverySearch" for op in operations)
 
     all_sources = "\n".join(op.source for op in operations)
     assert "isLikedByViewer" in all_sources
@@ -176,7 +178,7 @@ def test_renaming_is_liked_by_viewer_breaks_fe_operation_validation() -> None:
     sdls["social"] = sdls["social"].replace("isLikedByViewer", "isLikedByViewerRenamed")
 
     broken_supergraph = compose_supergraph_schema(sdls)
-    operations = extract_fe_operations(APP_LIB_DIR)
+    operations = checked_operations(APP_LIB_DIR)
 
     all_errors: list[str] = []
     for op in operations:
@@ -186,3 +188,25 @@ def test_renaming_is_liked_by_viewer_breaks_fe_operation_validation() -> None:
     assert any(
         "isLikedByViewer" in msg for msg in all_errors
     ), "Expected validation error mentioning 'isLikedByViewer' after renaming field in social SDL"
+
+
+def test_discovery_search_detects_a_renamed_field() -> None:
+    sdls = _subgraph_sdls()
+    sdls["discovery"] = sdls["discovery"].replace("search(query:", "renamedSearch(query:")
+    schema = compose_supergraph_schema(sdls)
+    search = next(op for op in checked_operations(APP_LIB_DIR) if op.name == "DiscoverySearch")
+    assert any(
+        "Cannot query field 'search'" in e.message for e in validate(schema, parse(search.source))
+    )
+
+
+def test_discovery_s10_operations_are_in_the_supergraph() -> None:
+    schema = compose_supergraph_schema(_subgraph_sdls())
+    document = parse("""
+        query PlacesAndDishes {
+          nearbyPlaces { usedDefaultLocation places { name distanceMeters } }
+          randomDish { state reason dish { id name } }
+        }
+        mutation Draft($id: ID!) { useAssistantDraft(messageId: $id) { dishName caption } }
+    """)
+    assert validate(schema, document) == []

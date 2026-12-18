@@ -508,6 +508,18 @@ def migrate_discovery(connection: Connection) -> dict[str, int]:
         table_name="rm_dishes",
         columns=("id", "name", "name_normalized", "updated_at"),
     )
+    # Only the one-off importer reads public.dishes. Include seed dishes that
+    # have no posts and therefore never produced a PostCreated event.
+    if _table_exists_in_public(connection, "dishes"):
+        connection.execute(text("""
+            INSERT INTO discovery.rm_dishes (id, name, name_normalized, is_seed, updated_at)
+            SELECT id, name, name_normalized, true, created_at
+            FROM public.dishes WHERE is_seed
+            ON CONFLICT (id) DO UPDATE SET is_seed = true
+        """))
+        counts["rm_dishes"] = connection.execute(
+            text("SELECT count(*) FROM discovery.rm_dishes")
+        ).scalar_one()
     counts["rm_restaurants"] = _copy_table(
         connection,
         target_schema="discovery",

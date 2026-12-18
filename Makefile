@@ -16,5 +16,8 @@ check-notification:
 
 check-discovery:
 	cd backend && $(PYTHON) scripts/check_service.py discovery
+ifeq ($(DISCOVERY_LIVE),1)
+	$(PYTHON) backend/scripts/check_discovery_container.py
+endif
 
 check-all: check-identity check-content check-social check-notification check-discovery
