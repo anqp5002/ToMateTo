@@ -1,0 +1,4 @@
+name: notification
+routing_url: http://notification:8000/graphql
+schema:
+  file: ./notification.graphql

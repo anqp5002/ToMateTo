@@ -1,7 +1,8 @@
-# Apollo Router configuration for ToMateTo (Sprint B — 4 subgraphs).
-# Subgraph descriptors: ./subgraphs/{identity,content,social,discovery}.yaml
+# Apollo Router configuration for ToMateTo (Sprint B — 5 subgraphs).
+# Subgraph descriptors: ./subgraphs/{identity,content,social,notification,discovery}.yaml
 supergraph:
   listen: 0.0.0.0:4000
+  path: /graphql
   introspection: true
 
 headers:

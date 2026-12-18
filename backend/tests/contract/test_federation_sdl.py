@@ -48,7 +48,7 @@ def test_export_script_writes_matching_sdl_files(tmp_path: Path) -> None:
     spec.loader.exec_module(module)
 
     written = module.export_all(output_dir=tmp_path)
-    assert set(written.keys()) == {"identity", "content", "social", "discovery"}
+    assert set(written.keys()) == {"identity", "content", "social", "notification", "discovery"}
     for name, generated_path in written.items():
         committed_path = SUBGRAPHS_DIR / f"{name}.graphql"
         assert committed_path.is_file(), f"Missing committed SDL: {committed_path}"
@@ -64,10 +64,19 @@ def test_router_and_supergraph_config_files_exist() -> None:
     content_yaml = (SUBGRAPHS_DIR / "content.yaml").read_text(encoding="utf-8")
     social_yaml = (SUBGRAPHS_DIR / "social.yaml").read_text(encoding="utf-8")
 
+    assert "  path: /graphql\n" in router_yaml
     assert "x-request-id" in router_yaml
     assert "x-principal" in router_yaml
-    assert "federation_version: =2.9" in supergraph_yaml
+    assert "federation_version: =2.9.3" in supergraph_yaml
     assert "content.graphql" in supergraph_yaml
     assert "social.graphql" in supergraph_yaml
     assert "content.graphql" in content_yaml
     assert "social.graphql" in social_yaml
+    for service in ("identity", "content", "social", "notification", "discovery"):
+        route = f"routing_url: http://{service}:8000/graphql"
+        assert route in supergraph_yaml
+        assert f"file: ./subgraphs/{service}.graphql" in supergraph_yaml
+        assert route in (SUBGRAPHS_DIR / f"{service}.yaml").read_text(encoding="utf-8")
+    notification = (SUBGRAPHS_DIR / "notification.graphql").read_text(encoding="utf-8")
+    parse(notification)
+    assert "unreadNotificationCount: Int!" in notification
