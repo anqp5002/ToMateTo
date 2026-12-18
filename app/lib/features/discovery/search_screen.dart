@@ -46,6 +46,8 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         TextField(
+          autocorrect: false,
+          enableSuggestions: false,
           decoration: const InputDecoration(
             labelText: 'Tìm món, quán hoặc bài đăng',
             helperText: 'Nhập ít nhất 2 ký tự rồi bấm Tìm kiếm.',

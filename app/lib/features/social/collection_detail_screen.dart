@@ -527,6 +527,8 @@ final class _RenameCollectionDialogState
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Đổi tên bộ sưu tập'),
     content: TextField(
+      autocorrect: false,
+      enableSuggestions: false,
       key: const Key('rename_collection_name_field'),
       controller: _nameController,
       autofocus: true,

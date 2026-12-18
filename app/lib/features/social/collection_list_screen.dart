@@ -418,6 +418,8 @@ final class _CreateCollectionDialogState
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Tạo bộ sưu tập'),
     content: TextField(
+      autocorrect: false,
+      enableSuggestions: false,
       key: const Key('create_collection_name_field'),
       controller: _nameController,
       autofocus: true,
