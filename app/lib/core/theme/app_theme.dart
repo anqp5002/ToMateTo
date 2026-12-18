@@ -122,17 +122,19 @@ ThemeData buildAppTheme() {
     ),
   );
   return theme.copyWith(
-    textTheme: theme.textTheme.copyWith(
-      headlineLarge: const TextStyle(fontSize: AppTokens.titleWeb),
-      headlineMedium: const TextStyle(fontSize: AppTokens.titleMobile),
-      headlineSmall: const TextStyle(fontSize: AppTokens.brandSize),
-      titleLarge: const TextStyle(fontSize: AppTokens.section),
-      bodyMedium: const TextStyle(fontSize: AppTokens.body, height: 1.5),
-      bodyLarge: const TextStyle(fontSize: AppTokens.body, height: 1.5),
-      bodySmall: const TextStyle(fontSize: AppTokens.label, height: 1.5),
-      labelLarge: const TextStyle(fontSize: AppTokens.body),
-      labelMedium: const TextStyle(fontSize: AppTokens.label),
-      labelSmall: const TextStyle(fontSize: AppTokens.chipSize),
+    textTheme: theme.textTheme.merge(
+      const TextTheme(
+        headlineLarge: TextStyle(fontSize: AppTokens.titleWeb),
+        headlineMedium: TextStyle(fontSize: AppTokens.titleMobile),
+        headlineSmall: TextStyle(fontSize: AppTokens.brandSize),
+        titleLarge: TextStyle(fontSize: AppTokens.section),
+        bodyMedium: TextStyle(fontSize: AppTokens.body, height: 1.5),
+        bodyLarge: TextStyle(fontSize: AppTokens.body, height: 1.5),
+        bodySmall: TextStyle(fontSize: AppTokens.label, height: 1.5),
+        labelLarge: TextStyle(fontSize: AppTokens.body),
+        labelMedium: TextStyle(fontSize: AppTokens.label),
+        labelSmall: TextStyle(fontSize: AppTokens.chipSize),
+      ),
     ),
   );
 }

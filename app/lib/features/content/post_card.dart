@@ -110,8 +110,7 @@ final class _PostCardState extends State<PostCard> {
     final String rawAuthor =
         (post.author['displayName'] as String?)?.trim() ?? '';
     final String authorName = rawAuthor.isNotEmpty ? rawAuthor : 'Người dùng';
-    final String authorInitial = String.fromCharCode(authorName.runes.first)
-        .toUpperCase();
+    final String authorInitial = authorName.characters.first.toUpperCase();
     final String rawAvatarUrl =
         (post.author['avatarUrl'] as String?)?.trim() ?? '';
     final String avatarUri = rawAvatarUrl.isNotEmpty

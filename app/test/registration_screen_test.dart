@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tomateto/core/navigation/navigation_context.dart';
 import 'package:tomateto/core/session/session_store.dart';
+import 'package:tomateto/core/theme/app_theme.dart';
+import 'package:tomateto/core/theme/app_tokens.dart';
 import 'package:tomateto/core/transport/graphql_transport.dart';
 import 'package:tomateto/features/auth/auth_screen.dart';
 import 'package:tomateto/features/auth/recovery_controller.dart'
@@ -14,6 +16,41 @@ import 'package:tomateto/features/auth/recovery_controller.dart'
 import 'package:tomateto/features/auth/session_controller.dart';
 
 void main() {
+  testWidgets(
+    'registration input stays readable on the light field background',
+    (tester) async {
+      final controller = SessionController(null, MemorySessionStore());
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: AuthScreen(
+            session: controller,
+            navigation: NavigationContext(),
+            register: true,
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField).first, 'DemoUser');
+      await tester.pumpAndSettle();
+      expect(find.byType(EditableText), findsNWidgets(5));
+      for (final field in tester.widgetList<EditableText>(
+        find.byType(EditableText),
+      )) {
+        expect(field.style.color, AppTokens.ink);
+      }
+      await tester.enterText(find.byType(TextField).at(1), 'Minh');
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .style
+            .color,
+        AppTokens.ink,
+      );
+    },
+  );
+
   testWidgets(
     'registration shows password feedback before submitting and toggles each field',
     (tester) async {

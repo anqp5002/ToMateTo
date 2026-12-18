@@ -52,6 +52,8 @@ final class LabeledField extends StatelessWidget {
         ),
         const SizedBox(height: ContentTokens.fieldGap),
         TextFormField(
+          autocorrect: false,
+          enableSuggestions: false,
           key: fieldKey,
           controller: controller,
           validator: validator,
