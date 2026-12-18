@@ -2,7 +2,7 @@
 
 - **Nhánh Git:** `feat/microservice-sprint-b` (tách từ `feat/microservice-sprint-a` tại `b214ccc`, đã đẩy Sprint A lên `origin/feat/microservice-sprint-a`).
 - **Tài liệu gốc:** `KE_HOACH_MICROSERVICE_CHI_TIET.md` (bản r3 — mục Sprint B) và `docs/bao_cao/SPRINT_A_MICROSERVICE_HANDOFF.md`.
-- **Trạng thái:** Hoàn thành toàn bộ mã nguồn, migration 5 schema, 5 FastAPI app độc lập, Edge Auth & Reverse Proxy, 4 background jobs, 6 file Docker Compose, 4 subgraph Federation SDL, và xử lý `INTEGRATION_UNAVAILABLE` trên Flutter. Chưa commit/push (chờ xác nhận của User).
+- **Trạng thái:** Hoàn thành toàn bộ mã nguồn, migration 5 schema, 5 FastAPI app độc lập, Edge Auth & Reverse Proxy, 4 background jobs, 6 file Docker Compose, 5 subgraph Federation SDL, và xử lý `INTEGRATION_UNAVAILABLE` trên Flutter. Chưa commit/push (chờ xác nhận của User).
 
 ---
 
@@ -14,19 +14,26 @@
 | **B2** | **5 FastAPI App độc lập** chạy qua `x-principal` đã ký HMAC & `x-auth-error` (`/health`, `/graphql` Strawberry Federation, `internal_api`, riêng `content` mount thêm `/media/*`), cộng **4 Background Workers** dùng `pg_try_advisory_lock` và **2 runner độc lập** (`run_relay`, `run_consumers`). `identity` (`PublicUser @key(id)`) và `social` (`Post @key(id)`) dùng **batch `DataLoader`** trong `_entities` chống N+1. | `backend/src/tomateto/service_kit/{http_principal,run_relay,run_consumers}.py`, `services/{identity,content,social,notification,discovery}/app.py`, `services/{identity,social,discovery}/federation.py`, `services/{identity,discovery}/worker.py` |
 | **B3** | **Edge Auth & Reverse Proxy mỏng** (`tomateto/edge/`) đứng trước Apollo Router (`/graphql`) và `content` (`/media/*`): xóa header `x-principal`/`x-auth-error` giả mạo từ client; verify Bearer token qua Redis cache (`revoked_tokens`/`token_version` write-through từ `identity`) + fallback `POST /internal/auth/verify`; `/graphql` lỗi auth → HTTP 200 `UNAUTHENTICATED` (DOC 5.2-A §2.3), `/media/*` lỗi auth → HTTP 401 JSON (`ErrorMapper`). | `backend/src/tomateto/edge/{__init__.py,auth_cache.py,app.py}`, `services/identity/redis_auth_cache.py` |
 | **B4** | **`InternalClient` cấu hình theo URL service:** `social` gọi `content:/internal/posts/{id}/visible` (`B-An3`: bài ẩn/404 → `NOT_FOUND`, 503 → `INTEGRATION_UNAVAILABLE`); `content` gọi `social:/internal/blocks/{userId}` (qua Redis `blocks:{userId}`) & `discovery:/internal/trending/posts` (lỗi/timeout fallback `LATEST`). | `services/social/app.py` (`InternalPostVisibility`), `services/content/app.py` (`InternalBlockLookup`, `InternalTrendingLookup`) |
-| **B5** | **6 file Docker Compose nhẹ RAM (`mem_limit` 128m–256m, `--workers 1`)** ghép với `infra/compose/base.yml` + **4 subgraph SDL** (`identity`, `content`, `social`, `discovery`) + contract test 18/18 FE operations có ca âm (`B-Duy2`) + benchmark p95 discovery (`B-Duy3`). | `infra/compose/{identity,content,social,notification,discovery,edge}.yml`, `infra/router/{router.yaml,supergraph.yaml,subgraphs/*}`, `backend/scripts/export_subgraph_sdl.py`, `backend/tests/contract/test_supergraph_ops.py`, `backend/tests/benchmarks/benchmark_discovery_b.py` |
+| **B5** | **6 file Docker Compose nhẹ RAM (`mem_limit` 128m–256m, `--workers 1`)** ghép với `infra/compose/base.yml` + **5 subgraph SDL** (`identity`, `content`, `social`, `notification`, `discovery`) + contract test 30/30 FE operations có ca âm (`B-Duy2`) + benchmark p95 discovery (`B-Duy3`). | `infra/compose/{identity,content,social,notification,discovery,edge}.yml`, `infra/router/{router.yaml,supergraph.yaml,subgraphs/*}`, `backend/scripts/export_subgraph_sdl.py`, `backend/tests/contract/test_supergraph_ops.py`, `backend/tests/benchmarks/benchmark_discovery_b.py` |
 | **B6** | **Flutter FE resilience (`B-Hiếu3`, `B-FE`):** widget chung `ServiceUnavailableBanner` hiển thị thông báo tiếng Việt thân thiện + nút `Thử lại` khi gặp `FailureKind.serviceUnavailable` (`INTEGRATION_UNAVAILABLE`) trên 7 màn hình (`feed`, `post_detail`, `compose`, `edit_post`, `profile`, `collection_list`, `collection_detail`) trong khi phần còn lại vẫn dùng được; **0 thay đổi trong `app/lib/core/**`**. | `app/lib/shared/widgets/service_unavailable_banner.dart`, 7 màn hình trong `app/lib/features/{content,profile,social}/`, `app/test/service_unavailable_test.dart` |
 
 ---
 
-## 2. Các mục `blocked-env` ở phiên này (cần chạy khi bật Docker Desktop / cài `rover`)
+## 2. Kiểm tra môi trường và ghép schema
 
 1. **Docker Desktop đang tắt trong lúc chạy Wave 1–3:**
    - Đã kiểm hợp lệ cấu hình bằng `docker compose -f infra/compose/base.yml -f infra/compose/<svc>.yml config -q` (**exit 0 cho cả 6 file và bản gộp cả 7 file**).
    - **Chưa chạy được tại chỗ:** 3 ca live PostgreSQL trong `tests/integration/platform/test_schema_isolation_b.py` (5 `alembic upgrade head` thật, `InsufficientPrivilege`, `migrate_public_to_schemas`, `backup_restore_schema`), toàn bộ integration test DB cũ + `pytest -m redis`, và `docker compose up` + đo `docker stats` (≤ 2,5 GB RAM).
-2. **`rover` CLI chưa cài trên máy:**
-   - Đã xuất và kiểm hợp lệ đủ 4 file SDL (`infra/router/subgraphs/{identity,content,social,discovery}.graphql`) và 18/18 FE operations (kèm ca âm) qua `test_supergraph_ops.py`.
-   - Bước `rover supergraph compose --config infra/router/supergraph.yaml > infra/router/supergraph.graphql` cần cài `rover` (hoặc chạy qua Docker image `ghcr.io/apollographql/rover`) khi bật Docker.
+2. **Ghép 5 subgraph bằng Rover (B-An4)**
+
+   Chạy từ thư mục gốc sau khi cài các thư viện backend và Rover. Khi thay đổi schema hoặc nhận thêm PR, hãy tạo lại SDL và tệp mà Apollo Router gắn vào container trước khi khởi động Edge.
+
+   ```powershell
+   python backend/scripts/export_subgraph_sdl.py
+   rover supergraph compose --config infra/router/supergraph.yaml --output infra/router/supergraph.graphql
+   ```
+
+   Rover yêu cầu phiên bản đầy đủ. Cấu hình dùng Federation `=2.9.3`. Kiểm tra trong tệp đầu ra có đủ Identity, Content, Social, Notification và Discovery. Trường `unreadNotificationCount` phải do Notification xử lý. Edge chuyển yêu cầu đến đường dẫn `/graphql` trên Router.
 
 ---
 

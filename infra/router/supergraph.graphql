@@ -1,0 +1,613 @@
+schema
+  @link(url: "https://specs.apollo.dev/link/v1.0")
+  @link(url: "https://specs.apollo.dev/join/v0.4", for: EXECUTION)
+{
+  query: Query
+  mutation: Mutation
+}
+
+directive @join__directive(graphs: [join__Graph!], name: String!, args: join__DirectiveArguments) repeatable on SCHEMA | OBJECT | INTERFACE | FIELD_DEFINITION
+
+directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
+
+directive @join__field(graph: join__Graph, requires: join__FieldSet, provides: join__FieldSet, type: String, external: Boolean, override: String, usedOverridden: Boolean, overrideLabel: String) repeatable on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+
+directive @join__graph(name: String!, url: String!) on ENUM_VALUE
+
+directive @join__implements(graph: join__Graph!, interface: String!) repeatable on OBJECT | INTERFACE
+
+directive @join__type(graph: join__Graph!, key: join__FieldSet, extension: Boolean! = false, resolvable: Boolean! = true, isInterfaceObject: Boolean! = false) repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT | SCALAR
+
+directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on UNION
+
+directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+
+type AcceptedPayload
+  @join__type(graph: IDENTITY)
+{
+  accepted: Boolean!
+  retryAfterSeconds: Int
+}
+
+input AskAssistantInput
+  @join__type(graph: DISCOVERY)
+{
+  message: String!
+  sessionId: ID = null
+  location: LocationInput = null
+}
+
+type AssistantDraft
+  @join__type(graph: DISCOVERY)
+{
+  dishName: String
+  caption: String
+  recipe: Recipe
+  restaurantName: String
+}
+
+type AssistantMessage
+  @join__type(graph: DISCOVERY)
+{
+  id: ID!
+  role: String!
+  content: String!
+  status: String!
+  createdAt: DateTime!
+  draft: AssistantDraft
+}
+
+type AssistantMessageConnection
+  @join__type(graph: DISCOVERY)
+{
+  edges: [AssistantMessageEdge!]!
+  pageInfo: PageInfo!
+}
+
+type AssistantMessageEdge
+  @join__type(graph: DISCOVERY)
+{
+  cursor: Cursor!
+  node: AssistantMessage!
+}
+
+type AssistantReply
+  @join__type(graph: DISCOVERY)
+{
+  sessionId: ID!
+  message: AssistantMessage!
+}
+
+input AssistantRetryInput
+  @join__type(graph: DISCOVERY)
+{
+  messageId: ID!
+}
+
+type AssistantSession
+  @join__type(graph: DISCOVERY)
+{
+  id: ID!
+  createdAt: DateTime!
+  lastMessageAt: DateTime
+}
+
+type AssistantSessionConnection
+  @join__type(graph: DISCOVERY)
+{
+  edges: [AssistantSessionEdge!]!
+  pageInfo: PageInfo!
+}
+
+type AssistantSessionEdge
+  @join__type(graph: DISCOVERY)
+{
+  cursor: Cursor!
+  node: AssistantSession!
+}
+
+type AuthPayload
+  @join__type(graph: IDENTITY)
+{
+  accessToken: String!
+  expiresInSeconds: Int!
+  refreshToken: String!
+  refreshExpiresInSeconds: Int!
+  user: User!
+}
+
+type Collection
+  @join__type(graph: SOCIAL)
+{
+  id: ID!
+  name: String!
+  isDefault: Boolean!
+  itemCount: Int!
+}
+
+type CollectionConnection
+  @join__type(graph: SOCIAL)
+{
+  edges: [CollectionEdge!]!
+  pageInfo: PageInfo!
+}
+
+type CollectionEdge
+  @join__type(graph: SOCIAL)
+{
+  cursor: String!
+  node: Collection!
+}
+
+input CollectionInput
+  @join__type(graph: SOCIAL)
+{
+  name: String!
+}
+
+input CreatePostInput
+  @join__type(graph: CONTENT)
+{
+  dishName: String!
+  caption: String = null
+  images: [PostImageInput!] = null
+  restaurantId: ID = null
+  restaurantName: String = null
+  address: String = null
+  latitude: Float = null
+  longitude: Float = null
+  priceRange: PriceRange = null
+  feeling: String = null
+  recipe: RecipeInput = null
+}
+
+scalar Cursor
+  @join__type(graph: CONTENT)
+  @join__type(graph: DISCOVERY)
+  @join__type(graph: SOCIAL)
+
+"""Date with time (isoformat)"""
+scalar DateTime
+  @join__type(graph: CONTENT)
+  @join__type(graph: DISCOVERY)
+  @join__type(graph: SOCIAL)
+
+type DeletePayload
+  @join__type(graph: CONTENT)
+{
+  success: Boolean!
+}
+
+type Dish
+  @join__type(graph: DISCOVERY)
+{
+  id: ID!
+  name: String!
+}
+
+enum FeedMode
+  @join__type(graph: CONTENT)
+{
+  LATEST @join__enumValue(graph: CONTENT)
+  TRENDING @join__enumValue(graph: CONTENT)
+}
+
+scalar join__DirectiveArguments
+
+scalar join__FieldSet
+
+enum join__Graph {
+  CONTENT @join__graph(name: "content", url: "http://content:8000/graphql")
+  DISCOVERY @join__graph(name: "discovery", url: "http://discovery:8000/graphql")
+  IDENTITY @join__graph(name: "identity", url: "http://identity:8000/graphql")
+  NOTIFICATION @join__graph(name: "notification", url: "http://notification:8000/graphql")
+  SOCIAL @join__graph(name: "social", url: "http://social:8000/graphql")
+}
+
+type LikeState
+  @join__type(graph: SOCIAL)
+{
+  postId: ID!
+  liked: Boolean!
+  likeCount: Int!
+}
+
+scalar link__Import
+
+enum link__Purpose {
+  """
+  `SECURITY` features provide metadata necessary to securely resolve fields.
+  """
+  SECURITY
+
+  """
+  `EXECUTION` features provide metadata necessary for operation execution.
+  """
+  EXECUTION
+}
+
+input LocationInput
+  @join__type(graph: DISCOVERY)
+{
+  latitude: Float!
+  longitude: Float!
+}
+
+input LoginInput
+  @join__type(graph: IDENTITY)
+{
+  email: String!
+  password: String!
+  deviceId: String = null
+}
+
+type Mutation
+  @join__type(graph: CONTENT)
+  @join__type(graph: DISCOVERY)
+  @join__type(graph: IDENTITY)
+  @join__type(graph: SOCIAL)
+{
+  createPost(input: CreatePostInput!): Post! @join__field(graph: CONTENT)
+  updatePost(id: ID!, input: UpdatePostInput!): Post! @join__field(graph: CONTENT)
+  deletePost(id: ID!): DeletePayload! @join__field(graph: CONTENT)
+  askAssistant(input: AskAssistantInput!): AssistantReply! @join__field(graph: DISCOVERY)
+  retryAssistant(input: AssistantRetryInput!): AssistantReply! @join__field(graph: DISCOVERY)
+  register(input: RegisterInput!): RegistrationPayload! @join__field(graph: IDENTITY)
+  verifyRegistration(input: VerifyRegistrationInput!): AuthPayload! @join__field(graph: IDENTITY)
+  login(input: LoginInput!): AuthPayload! @join__field(graph: IDENTITY)
+  refreshSession(refreshToken: String!): AuthPayload! @join__field(graph: IDENTITY)
+  logout(refreshToken: String = null): SuccessPayload! @join__field(graph: IDENTITY)
+  requestPasswordReset(input: RequestPasswordResetInput!): AcceptedPayload! @join__field(graph: IDENTITY)
+  resendResetOtp(input: ResendResetOtpInput!): AcceptedPayload! @join__field(graph: IDENTITY)
+  verifyPasswordResetOtp(input: VerifyPasswordResetOtpInput!): ResetGrant! @join__field(graph: IDENTITY)
+  resetPassword(input: ResetPasswordInput!): SuccessPayload! @join__field(graph: IDENTITY)
+  setLike(postId: ID!, liked: Boolean!): LikeState! @join__field(graph: SOCIAL)
+  savePost(postId: ID!, collectionId: ID = null): SaveState! @join__field(graph: SOCIAL)
+  removeSavedPost(postId: ID!, collectionId: ID = null): SaveState! @join__field(graph: SOCIAL)
+  createCollection(input: CollectionInput!): Collection! @join__field(graph: SOCIAL)
+  renameCollection(input: RenameCollectionInput!): Collection! @join__field(graph: SOCIAL)
+  deleteCollection(collectionId: ID!): SuccessPayload! @join__field(graph: SOCIAL)
+}
+
+type NotificationConsumerStatus
+  @join__type(graph: NOTIFICATION)
+{
+  service: String!
+  consumer: String!
+  subscribedEvents: [String!]!
+}
+
+type PageInfo
+  @join__type(graph: CONTENT)
+  @join__type(graph: DISCOVERY)
+  @join__type(graph: SOCIAL)
+{
+  endCursor: Cursor
+  hasNextPage: Boolean!
+}
+
+input PageInput
+  @join__type(graph: CONTENT)
+  @join__type(graph: DISCOVERY)
+  @join__type(graph: SOCIAL)
+{
+  first: Int = 10
+  after: Cursor = null
+}
+
+type Post
+  @join__type(graph: CONTENT, key: "id")
+  @join__type(graph: DISCOVERY, key: "id", resolvable: false)
+  @join__type(graph: SOCIAL, key: "id", extension: true)
+{
+  id: ID!
+  dishName: String! @join__field(graph: CONTENT)
+  caption: String @join__field(graph: CONTENT)
+  images: [PostImage!]! @join__field(graph: CONTENT)
+  author: PublicUser! @join__field(graph: CONTENT)
+  priceRange: PriceRange @join__field(graph: CONTENT)
+  address: String @join__field(graph: CONTENT)
+  restaurant: Restaurant @join__field(graph: CONTENT)
+  recipe: Recipe @join__field(graph: CONTENT)
+  feeling: String @join__field(graph: CONTENT)
+  latitude: Float @join__field(graph: CONTENT)
+  longitude: Float @join__field(graph: CONTENT)
+  createdAt: DateTime! @join__field(graph: CONTENT)
+  updatedAt: DateTime! @join__field(graph: CONTENT)
+  likeCount: Int! @join__field(graph: SOCIAL)
+  isLikedByViewer: Boolean @join__field(graph: SOCIAL)
+  isSavedByViewer: Boolean @join__field(graph: SOCIAL)
+}
+
+type PostConnection
+  @join__type(graph: CONTENT)
+{
+  edges: [PostEdge!]!
+  pageInfo: PageInfo!
+}
+
+type PostEdge
+  @join__type(graph: CONTENT)
+{
+  cursor: String!
+  node: Post!
+}
+
+type PostImage
+  @join__type(graph: CONTENT)
+{
+  id: ID!
+  url: String!
+  position: Int!
+}
+
+input PostImageInput
+  @join__type(graph: CONTENT)
+{
+  position: Int!
+  imageId: ID = null
+  uploadId: ID = null
+}
+
+type PostSummary
+  @join__type(graph: SOCIAL)
+{
+  postId: ID!
+  authorId: ID!
+  authorDisplayName: String
+  captionExcerpt: String
+  firstImageUrl: String
+  likeCount: Int!
+  commentCount: Int!
+  likedByMe: Boolean!
+  savedByMe: Boolean!
+  createdAt: DateTime!
+}
+
+type PostSummaryConnection
+  @join__type(graph: SOCIAL)
+{
+  edges: [PostSummaryEdge!]!
+  pageInfo: PageInfo!
+}
+
+type PostSummaryEdge
+  @join__type(graph: SOCIAL)
+{
+  cursor: String!
+  node: PostSummary!
+}
+
+enum PriceRange
+  @join__type(graph: CONTENT)
+{
+  UNDER_50K @join__enumValue(graph: CONTENT)
+  FROM_50K_TO_100K @join__enumValue(graph: CONTENT)
+  FROM_100K_TO_200K @join__enumValue(graph: CONTENT)
+  ABOVE_200K @join__enumValue(graph: CONTENT)
+}
+
+type Profile
+  @join__type(graph: SOCIAL)
+{
+  id: ID!
+  username: String
+  displayName: String
+  bio: String
+  avatarUrl: String
+  visibleFields: [String!]!
+  postCount: Int
+  followerCount: Int
+  followingCount: Int
+  isFollowing: Boolean
+}
+
+type PublicUser
+  @join__type(graph: CONTENT, key: "id", resolvable: false)
+  @join__type(graph: IDENTITY, key: "id")
+{
+  id: ID!
+  displayName: String @join__field(graph: IDENTITY)
+  avatarUrl: String @join__field(graph: IDENTITY)
+}
+
+type Query
+  @join__type(graph: CONTENT)
+  @join__type(graph: DISCOVERY)
+  @join__type(graph: IDENTITY)
+  @join__type(graph: NOTIFICATION)
+  @join__type(graph: SOCIAL)
+{
+  feed(mode: FeedMode!, page: PageInput = null): PostConnection! @join__field(graph: CONTENT)
+  myPosts(page: PageInput = null): PostConnection! @join__field(graph: CONTENT)
+  post(id: ID!): Post @join__field(graph: CONTENT)
+  search(query: String!, type: SearchType = null, page: PageInput = null): SearchConnection! @join__field(graph: DISCOVERY)
+  trending(page: PageInput = null): TrendingConnection! @join__field(graph: DISCOVERY)
+  assistantSessions(page: PageInput = null): AssistantSessionConnection! @join__field(graph: DISCOVERY)
+  assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection! @join__field(graph: DISCOVERY)
+  registrationUsernameAvailable(username: String!): Boolean! @join__field(graph: IDENTITY)
+  viewer: User @join__field(graph: IDENTITY)
+  notificationConsumerStatus: NotificationConsumerStatus! @join__field(graph: NOTIFICATION)
+  unreadNotificationCount: Int! @join__field(graph: NOTIFICATION)
+  profile(userId: ID!): Profile! @join__field(graph: SOCIAL)
+  profilePosts(userId: ID!, page: PageInput = null): PostSummaryConnection! @join__field(graph: SOCIAL)
+  myCollections(page: PageInput = null): CollectionConnection! @join__field(graph: SOCIAL)
+  collectionItems(collectionId: ID!, page: PageInput = null): PostSummaryConnection! @join__field(graph: SOCIAL)
+  savedCollection(postId: ID!): Collection @join__field(graph: SOCIAL)
+}
+
+type Recipe
+  @join__type(graph: CONTENT)
+  @join__type(graph: DISCOVERY)
+{
+  ingredients: [String!]
+  instructions: [String!]
+}
+
+input RecipeInput
+  @join__type(graph: CONTENT)
+{
+  ingredients: [String!] = null
+  instructions: [String!] = null
+}
+
+input RegisterInput
+  @join__type(graph: IDENTITY)
+{
+  username: String!
+  email: String!
+  password: String!
+  confirmPassword: String!
+  displayName: String!
+}
+
+type RegistrationPayload
+  @join__type(graph: IDENTITY)
+{
+  accepted: Boolean!
+  registrationToken: String!
+}
+
+input RenameCollectionInput
+  @join__type(graph: SOCIAL)
+{
+  collectionId: ID!
+  name: String!
+}
+
+input RequestPasswordResetInput
+  @join__type(graph: IDENTITY)
+{
+  email: String!
+}
+
+input ResendResetOtpInput
+  @join__type(graph: IDENTITY)
+{
+  email: String!
+}
+
+type ResetGrant
+  @join__type(graph: IDENTITY)
+{
+  resetToken: String!
+  expiresInSeconds: Int!
+}
+
+input ResetPasswordInput
+  @join__type(graph: IDENTITY)
+{
+  resetToken: String!
+  newPassword: String!
+  confirmPassword: String!
+}
+
+type Restaurant
+  @join__type(graph: CONTENT)
+  @join__type(graph: DISCOVERY)
+{
+  id: ID!
+  name: String!
+  address: String
+  latitude: Float
+  longitude: Float
+}
+
+type SaveState
+  @join__type(graph: SOCIAL)
+{
+  saved: Boolean!
+  collectionId: ID
+}
+
+type SearchConnection
+  @join__type(graph: DISCOVERY)
+{
+  edges: [SearchEdge!]!
+  pageInfo: PageInfo!
+}
+
+type SearchEdge
+  @join__type(graph: DISCOVERY)
+{
+  cursor: Cursor!
+  node: SearchResult!
+}
+
+type SearchResult
+  @join__type(graph: DISCOVERY)
+{
+  type: SearchType!
+  dish: Dish
+  restaurant: Restaurant
+  post: Post
+}
+
+enum SearchType
+  @join__type(graph: DISCOVERY)
+{
+  DISH @join__enumValue(graph: DISCOVERY)
+  RESTAURANT @join__enumValue(graph: DISCOVERY)
+  POST @join__enumValue(graph: DISCOVERY)
+}
+
+type SuccessPayload
+  @join__type(graph: IDENTITY)
+  @join__type(graph: SOCIAL)
+{
+  success: Boolean!
+}
+
+type TrendingConnection
+  @join__type(graph: DISCOVERY)
+{
+  state: String!
+  edges: [TrendingEdge!]!
+  pageInfo: PageInfo!
+}
+
+type TrendingEdge
+  @join__type(graph: DISCOVERY)
+{
+  cursor: Cursor!
+  node: Dish!
+}
+
+input UpdatePostInput
+  @join__type(graph: CONTENT)
+{
+  dishName: String = null
+  caption: String = null
+  images: [PostImageInput!] = null
+  restaurantId: ID = null
+  restaurantName: String = null
+  address: String = null
+  latitude: Float = null
+  longitude: Float = null
+  priceRange: PriceRange = null
+  feeling: String = null
+  recipe: RecipeInput = null
+}
+
+type User
+  @join__type(graph: IDENTITY)
+{
+  id: ID!
+  displayName: String!
+  avatarUrl: String
+}
+
+input VerifyPasswordResetOtpInput
+  @join__type(graph: IDENTITY)
+{
+  email: String!
+  otp: String!
+}
+
+input VerifyRegistrationInput
+  @join__type(graph: IDENTITY)
+{
+  email: String!
+  otp: String!
+  registrationToken: String!
+}

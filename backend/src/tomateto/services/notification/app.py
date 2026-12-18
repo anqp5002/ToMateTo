@@ -61,6 +61,14 @@ class NotificationQuery:
         return NotificationRepository(session).unread_count(principal.user_id)
 
 
+schema = SubgraphSchema(query=NotificationQuery, enable_federation_2=True)
+
+
+def export_sdl() -> str:
+    """Export the same Federation schema served at /graphql."""
+    return schema.as_str()
+
+
 def _session_factory(application: FastAPI) -> Callable[[], Session]:
     return lazy_session_factory(
         application,
@@ -111,9 +119,8 @@ def create_app(
         finally:
             session.close()
 
-    graphql_schema = SubgraphSchema(query=NotificationQuery, enable_federation_2=True)
     application.include_router(
-        GraphQLRouter(graphql_schema, context_getter=_graphql_context),
+        GraphQLRouter(schema, context_getter=_graphql_context),
         prefix="/graphql",
     )
     return application
@@ -121,4 +128,4 @@ def create_app(
 
 app = create_app()
 
-__all__ = ["NotificationConsumerStatus", "NotificationQuery", "app", "create_app"]
+__all__ = ["NotificationConsumerStatus", "NotificationQuery", "app", "create_app", "export_sdl"]

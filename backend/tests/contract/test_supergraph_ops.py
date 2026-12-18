@@ -1,4 +1,4 @@
-"""Contract tests for the 4-subgraph supergraph schema and FE GraphQL operations (B-Duy2)."""
+"""Contract tests for the 5-subgraph supergraph schema and FE GraphQL operations (B-Duy2)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from tests.contract.test_fe_operations import extract_fe_operations
 from tomateto.services.content.federation import export_sdl as export_content_sdl
 from tomateto.services.discovery.federation import export_sdl as export_discovery_sdl
 from tomateto.services.identity.federation import export_sdl as export_identity_sdl
+from tomateto.services.notification.app import export_sdl as export_notification_sdl
 from tomateto.services.social.federation import export_sdl as export_social_sdl
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +58,7 @@ def _subgraph_sdls() -> dict[str, str]:
         "identity": export_identity_sdl(),
         "content": export_content_sdl(),
         "social": export_social_sdl(),
+        "notification": export_notification_sdl(),
         "discovery": export_discovery_sdl(),
     }
 
@@ -136,10 +138,10 @@ def compose_supergraph_schema(subgraphs: dict[str, str]) -> GraphQLSchema:
     return build_ast_schema(merged_doc)
 
 
-def test_four_subgraph_sdls_parse_and_match_committed_files() -> None:
-    """All 4 subgraph SDLs must parse cleanly and match ``infra/router/subgraphs/*.graphql``."""
+def test_five_subgraph_sdls_parse_and_match_committed_files() -> None:
+    """All 5 subgraph SDLs must parse cleanly and match ``infra/router/subgraphs/*.graphql``."""
     sdls = _subgraph_sdls()
-    assert set(sdls.keys()) == {"identity", "content", "social", "discovery"}
+    assert set(sdls.keys()) == {"identity", "content", "social", "notification", "discovery"}
     for name, sdl in sdls.items():
         parse(sdl)
         committed = SUBGRAPHS_DIR / f"{name}.graphql"

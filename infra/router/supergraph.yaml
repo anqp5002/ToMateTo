@@ -1,4 +1,4 @@
-federation_version: =2.9
+federation_version: =2.9.3
 subgraphs:
   identity:
     routing_url: http://identity:8000/graphql
@@ -12,6 +12,10 @@ subgraphs:
     routing_url: http://social:8000/graphql
     schema:
       file: ./subgraphs/social.graphql
+  notification:
+    routing_url: http://notification:8000/graphql
+    schema:
+      file: ./subgraphs/notification.graphql
   discovery:
     routing_url: http://discovery:8000/graphql
     schema:
