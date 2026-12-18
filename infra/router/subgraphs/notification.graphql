@@ -1,0 +1,17 @@
+type NotificationConsumerStatus {
+  service: String!
+  consumer: String!
+  subscribedEvents: [String!]!
+}
+
+type Query {
+  _service: _Service!
+  notificationConsumerStatus: NotificationConsumerStatus!
+  unreadNotificationCount: Int!
+}
+
+scalar _Any
+
+type _Service {
+  sdl: String!
+}
