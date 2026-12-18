@@ -3,43 +3,55 @@ import '../../core/result/result.dart';
 import '../../core/transport/graphql_transport.dart';
 import '../../core/transport/transport_response.dart';
 
+class SearchHit {
+  const SearchHit(this.name, this.kind, this.postId);
+  final String name;
+  final String kind;
+  final String? postId;
+}
+
 final class DiscoverySearchRepository {
   const DiscoverySearchRepository(this._transport);
 
   final GraphQLTransport _transport;
 
-  Future<Result<List<String>>> search(String query) async {
+  Future<Result<List<SearchHit>>> search(
+    String query, {
+    bool postsOnly = false,
+  }) async {
     final TransportResponse response = await _transport.query(
-      r'''query DiscoverySearch($query: String!) {
-        search(query: $query) {
+      r'''query DiscoverySearch($query: String!, $type: SearchType) {
+        search(query: $query, type: $type) {
           edges { node {
             dish { name }
             restaurant { name }
-            post { dishName }
+            post { id dishName }
           } }
         }
       }''',
-      variables: {'query': query},
+      variables: {'query': query, if (postsOnly) 'type': 'POST'},
     );
     if (!response.isSuccess) {
-      return Result<List<String>>.failed(AppFailure.fromTransport(response));
+      return Result<List<SearchHit>>.failed(AppFailure.fromTransport(response));
     }
     final Object? connection = response.data?['search'];
     final Object? edges = connection is JsonMap ? connection['edges'] : null;
     if (edges is! List<Object?>) {
-      return Result<List<String>>.failed(AppFailure(FailureKind.internalError));
+      return Result<List<SearchHit>>.failed(
+        AppFailure(FailureKind.internalError),
+      );
     }
     final results = edges
         .whereType<JsonMap>()
         .map((edge) => edge['node'])
         .whereType<JsonMap>()
         .map(_name)
-        .whereType<String>()
+        .whereType<SearchHit>()
         .toList();
-    return Result<List<String>>.success(results);
+    return Result<List<SearchHit>>.success(results);
   }
 
-  String? _name(JsonMap node) {
+  SearchHit? _name(JsonMap node) {
     for (final (String key, String name) in [
       ('dish', 'name'),
       ('restaurant', 'name'),
@@ -47,7 +59,11 @@ final class DiscoverySearchRepository {
     ]) {
       final Object? value = node[key];
       if (value is JsonMap && value[name] is String) {
-        return value[name] as String;
+        return SearchHit(
+          value[name] as String,
+          key,
+          key == 'post' ? value['id'] as String? : null,
+        );
       }
     }
     return null;

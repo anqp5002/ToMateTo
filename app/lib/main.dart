@@ -14,6 +14,8 @@ import 'core/session/session_store.dart';
 import 'core/theme/app_theme.dart';
 import 'core/transport/graphql_transport.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/app_home.dart';
+import 'repositories/content_repository.dart';
 import 'features/auth/recovery_screen.dart';
 import 'features/auth/session_controller.dart';
 import 'features/smoke/smoke_controller.dart';
@@ -77,12 +79,24 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       navigation: _navigation,
       home: (context) => ListenableBuilder(
         listenable: _session,
-        builder: (context, _) => Column(
-          children: [
-            Material(child: SafeArea(child: _accountActions(context))),
-            Expanded(child: SmokeScreen(controller: _smoke)),
-          ],
-        ),
+        builder: (context, _) => transport != null && endpoint != null
+            ? AppHome(
+                transport: transport,
+                gateway: GraphQLContentRepository(
+                  transport: transport,
+                  client: _client,
+                  session: _session,
+                  baseUri: endpoint,
+                ),
+                session: _session,
+                logout: () => _logout(context),
+              )
+            : Column(
+                children: [
+                  Material(child: SafeArea(child: _accountActions(context))),
+                  Expanded(child: SmokeScreen(controller: _smoke)),
+                ],
+              ),
       ),
       authPage: (_, state) => AuthScreen(
         key: ValueKey(state.uri.path),

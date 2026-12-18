@@ -10,11 +10,13 @@ final class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     required this.controller,
     required this.isOwner,
+    this.onOpenPost,
     super.key,
   });
   static const routeName = '/profiles/:id';
   final ProfileController controller;
   final bool isOwner;
+  final ValueChanged<String>? onOpenPost;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -247,6 +249,9 @@ final class _ProfileScreenState extends State<ProfileScreen> {
         final post = controller.posts[index];
         return Card(
           child: ListTile(
+            onTap: widget.onOpenPost == null
+                ? null
+                : () => widget.onOpenPost!(post.id),
             title: Text(post.caption ?? 'Bài viết'),
             subtitle: Text(
               '${post.likeCount} lượt thích · ${post.commentCount} bình luận',

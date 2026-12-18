@@ -154,7 +154,8 @@ class PostFormFields extends StatelessWidget {
 }
 
 class ComposeScreen extends StatefulWidget {
-  const ComposeScreen({super.key, required this.gateway});
+  const ComposeScreen({super.key, required this.gateway, this.draft});
+  final Map<String, dynamic>? draft;
 
   final ContentGateway gateway;
 
@@ -178,6 +179,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
   @override
   void initState() {
     super.initState();
+    final draft = widget.draft;
+    if (draft != null) {
+      name.text = draft['dishName'] as String? ?? '';
+      caption.text = draft['caption'] as String? ?? '';
+      restaurant.text = draft['restaurantName'] as String? ?? '';
+      final recipe = draft['recipe'];
+      if (recipe is Map) {
+        ingredients.text = (recipe['ingredients'] as List?)?.join('\n') ?? '';
+        steps.text = (recipe['instructions'] as List?)?.join('\n') ?? '';
+      }
+    }
     name.addListener(_clearNameErrorIfFilled);
   }
 
