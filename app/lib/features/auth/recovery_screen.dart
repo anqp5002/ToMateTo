@@ -159,6 +159,8 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                 const Text(recoveryEmailInstructions),
                 const SizedBox(height: 12),
                 TextField(
+                  autocorrect: false,
+                  enableSuggestions: false,
                   key: const ValueKey('recovery_email'),
                   controller: _email,
                   readOnly: enteringOtp || busy,
@@ -173,6 +175,8 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
               if (enteringOtp) ...[
                 const SizedBox(height: 12),
                 TextField(
+                  autocorrect: false,
+                  enableSuggestions: false,
                   key: const ValueKey('recovery_otp'),
                   controller: _otp,
                   enabled: !busy,
@@ -196,6 +200,8 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                 ),
                 const SizedBox(height: 12),
                 TextField(
+                  autocorrect: false,
+                  enableSuggestions: false,
                   controller: _password,
                   enabled: !busy,
                   obscureText: true,
@@ -212,6 +218,8 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                 ),
                 const SizedBox(height: 12),
                 TextField(
+                  autocorrect: false,
+                  enableSuggestions: false,
                   controller: _confirmation,
                   enabled: !busy,
                   obscureText: true,

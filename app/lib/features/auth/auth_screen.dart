@@ -252,6 +252,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           Text(_email.text.trim()),
                           const SizedBox(height: 12),
                           TextFormField(
+                            autocorrect: false,
+                            enableSuggestions: false,
                             controller: _otp,
                             enabled: !busy,
                             keyboardType: TextInputType.number,
@@ -269,6 +271,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         ] else ...[
                           if (widget.register) ...[
                             TextFormField(
+                              autocorrect: false,
+                              enableSuggestions: false,
                               key: const ValueKey('register_username'),
                               controller: _username,
                               focusNode: _usernameFocus,
@@ -299,6 +303,8 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             const SizedBox(height: 12),
                             TextFormField(
+                              autocorrect: false,
+                              enableSuggestions: false,
                               controller: _name,
                               focusNode: _nameFocus,
                               enabled: !busy,
@@ -313,12 +319,13 @@ class _AuthScreenState extends State<AuthScreen> {
                             const SizedBox(height: 12),
                           ],
                           TextFormField(
+                            autocorrect: false,
+                            enableSuggestions: false,
                             controller: _email,
                             focusNode: _emailFocus,
                             enabled: !busy,
                             keyboardType: TextInputType.emailAddress,
                             autofillHints: const [AutofillHints.email],
-                            onChanged: (_) => setState(() {}),
                             decoration: InputDecoration(
                               labelText: widget.register
                                   ? 'Email'
