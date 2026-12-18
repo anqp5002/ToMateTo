@@ -185,6 +185,14 @@ type Dish
   name: String!
 }
 
+type DishSuggestion
+  @join__type(graph: DISCOVERY)
+{
+  dish: Dish
+  reason: String
+  state: String!
+}
+
 enum FeedMode
   @join__type(graph: CONTENT)
 {
@@ -252,6 +260,7 @@ type Mutation
   deletePost(id: ID!): DeletePayload! @join__field(graph: CONTENT)
   askAssistant(input: AskAssistantInput!): AssistantReply! @join__field(graph: DISCOVERY)
   retryAssistant(input: AssistantRetryInput!): AssistantReply! @join__field(graph: DISCOVERY)
+  useAssistantDraft(messageId: ID!): AssistantDraft! @join__field(graph: DISCOVERY)
   register(input: RegisterInput!): RegistrationPayload! @join__field(graph: IDENTITY)
   verifyRegistration(input: VerifyRegistrationInput!): AuthPayload! @join__field(graph: IDENTITY)
   login(input: LoginInput!): AuthPayload! @join__field(graph: IDENTITY)
@@ -267,6 +276,23 @@ type Mutation
   createCollection(input: CollectionInput!): Collection! @join__field(graph: SOCIAL)
   renameCollection(input: RenameCollectionInput!): Collection! @join__field(graph: SOCIAL)
   deleteCollection(collectionId: ID!): SuccessPayload! @join__field(graph: SOCIAL)
+}
+
+type NearbyPlace
+  @join__type(graph: DISCOVERY)
+{
+  id: ID!
+  name: String!
+  latitude: Float
+  longitude: Float
+  distanceMeters: Int!
+}
+
+type NearbyPlacesResult
+  @join__type(graph: DISCOVERY)
+{
+  usedDefaultLocation: Boolean!
+  places: [NearbyPlace!]!
 }
 
 type NotificationConsumerStatus
@@ -425,6 +451,8 @@ type Query
   trending(page: PageInput = null): TrendingConnection! @join__field(graph: DISCOVERY)
   assistantSessions(page: PageInput = null): AssistantSessionConnection! @join__field(graph: DISCOVERY)
   assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection! @join__field(graph: DISCOVERY)
+  nearbyPlaces(location: LocationInput = null): NearbyPlacesResult! @join__field(graph: DISCOVERY)
+  randomDish: DishSuggestion @join__field(graph: DISCOVERY)
   registrationUsernameAvailable(username: String!): Boolean! @join__field(graph: IDENTITY)
   viewer: User @join__field(graph: IDENTITY)
   notificationConsumerStatus: NotificationConsumerStatus! @join__field(graph: NOTIFICATION)

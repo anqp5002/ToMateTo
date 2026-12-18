@@ -55,6 +55,7 @@ services:
     mem_limit: 128m
     environment:
       <<: *content-env
+      PGOPTIONS: "-c search_path=content,pg_catalog"
     volumes:
       - uploads:/srv/uploads
     command:

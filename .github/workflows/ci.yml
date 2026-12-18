@@ -48,8 +48,9 @@ jobs:
       - name: Validate Flutter operations with Apollo Federation
         run: |
           npm install --prefix "$RUNNER_TEMP/apollo" --no-save --ignore-scripts --no-audit --no-fund \
-            @apollo/composition@2.9.6 @apollo/federation-internals@2.9.6 graphql@16.15.0 yaml@2.8.3
+            @apollo/composition@2.9.3 @apollo/federation-internals@2.9.3 graphql@16.15.0 yaml@2.8.3
           NODE_PATH="$RUNNER_TEMP/apollo/node_modules" node scripts/check_apollo_supergraph.cjs "$RUNNER_TEMP/supergraph.graphql"
+          diff -u ../infra/router/supergraph.graphql "$RUNNER_TEMP/supergraph.graphql"
       - uses: actions/upload-artifact@v4
         with:
           name: supergraph

@@ -62,13 +62,21 @@ python scripts/check_discovery_container.py
 
 Chạy `python -m pytest -q -m "not nfr"` trong `backend` với PostgreSQL thử nghiệm và Redis để kiểm tra tích hợp. Chạy `flutter analyze` và `flutter test` trong `app` với Flutter 3.47.9.
 
+### Bản tích hợp ngày 18/12
+
+Lead đã ghép cả Notification vào Router, nâng tổng số lên 5 subgraph. Rover và CI dùng cùng phiên bản Federation 2.9.3. CI so sánh kết quả ghép với tệp được gắn vào Router. Khi thay đổi SDL, cần tạo lại tệp này trước khi gửi PR.
+
+Router dùng bộ lọc `infra/router/scripts/errors.rhai` để trả mã lỗi cho ứng dụng. Khi chạy ngoài Compose, cần gắn thư mục `infra/router/scripts` vào `/dist/scripts` cùng cấu hình Router. Với cấu hình này, khách gọi trợ lý nhận `UNAUTHENTICATED`. Khi ngắt máy chủ AI thử nghiệm, ứng dụng nhận `INTEGRATION_UNAVAILABLE` và mã trường `AI_UNAVAILABLE`. Không bật chuyển tiếp lỗi nếu thiếu bộ lọc.
+
+Để thử luồng thành công, đặt đồng thời `AI_PROVIDER_URL` (HTTPS) và `AI_PROVIDER_KEY` qua môi trường của Discovery. Nhà cung cấp thử nghiệm phải trả tham chiếu đến món hoặc bài có trong dữ liệu thử. Không lưu khóa vào Git.
+
 ### Kiểm tra Apollo và tạo supergraph
 
 Bộ kiểm thử Python ghép SDL để kiểm tra nhanh. Bước Apollo trong CI đọc cấu hình thực tế, ghép schema, kiểm tra các thao tác trích từ `app/lib` và lưu tệp `supergraph.graphql` trong artifact `supergraph` khi thành công. Có thể chạy từ thư mục gốc với Node.js, npm và môi trường Python của Backend.
 
 ```powershell
 $tools = Join-Path $env:TEMP 'tomateto-apollo-b'
-npm.cmd install --prefix $tools --no-save --ignore-scripts --no-audit --no-fund @apollo/composition@2.9.6 @apollo/federation-internals@2.9.6 graphql@16.15.0 yaml@2.8.3
+npm.cmd install --prefix $tools --no-save --ignore-scripts --no-audit --no-fund @apollo/composition@2.9.3 @apollo/federation-internals@2.9.3 graphql@16.15.0 yaml@2.8.3
 $env:NODE_PATH = Join-Path $tools 'node_modules'
 node backend/scripts/check_apollo_supergraph.cjs "$tools/supergraph.graphql"
 ```

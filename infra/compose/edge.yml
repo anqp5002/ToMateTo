@@ -9,6 +9,7 @@ services:
     ports:
       - "127.0.0.1:${ROUTER_PORT:-4000}:4000"
     volumes:
+      - ../router/scripts:/dist/scripts:ro
       - ../router/router.yaml:/dist/config/router.yaml:ro
       - ../router/supergraph.graphql:/dist/schema/supergraph.graphql:ro
     command:

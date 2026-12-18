@@ -301,6 +301,38 @@ def test_backup_restore_schema_rejects_invalid_schema(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_internal_request_before_graphql_uses_service_database(
+    isolated_sb_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first internal call must not cache the test DB or the public schema."""
+    from fastapi import FastAPI, Request
+
+    from tomateto.services.content import internal_api as content_api
+    from tomateto.services.discovery import internal_api as discovery_api
+    from tomateto.services.social import internal_api as social_api
+
+    monkeypatch.setenv("DATABASE_URL", isolated_sb_engine.url.render_as_string(hide_password=False))
+    with isolated_sb_engine.begin() as conn:
+        for name in ("content", "discovery", "social"):
+            conn.exec_driver_sql(f"CREATE SCHEMA {name}")
+            monkeypatch.setenv(f"{name.upper()}_DB_SCHEMA", name)
+    for name in ("content", "discovery", "social"):
+        app = FastAPI()
+        if name == "social":
+            request = Request({"type": "http", "app": app})
+            factory = social_api._resolve_session_factory(request)
+        elif name == "content":
+            factory = content_api._resolve_session_factory(app)
+        else:
+            factory = discovery_api._resolve_session_factory(app)
+        try:
+            with factory() as session:
+                assert session.scalar(text("SELECT current_schema()")) == name
+                assert session.scalar(text("SELECT current_database()")) == TEMP_SB_DB
+        finally:
+            getattr(app.state, f"{name}_engine").dispose()
+
+
 def test_five_alembic_upgrades_and_role_isolation(isolated_sb_engine: Engine) -> None:
     """5 independent `alembic upgrade head` runs isolate tables & enforce role permissions."""
     _prepare_roles_and_extensions(isolated_sb_engine)

@@ -5,6 +5,14 @@ supergraph:
   path: /graphql
   introspection: true
 
+# Filter all outgoing errors in the supergraph response hook below.
+include_subgraph_errors:
+  all: true
+
+rhai:
+  scripts: /dist/scripts
+  main: errors.rhai
+
 headers:
   all:
     request:

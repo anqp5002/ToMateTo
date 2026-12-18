@@ -65,7 +65,7 @@ def _resolve_session_factory(application: object) -> Callable[[], Session]:
         url = os.environ.get("DATABASE_URL")
         if not url:
             raise HTTPException(status_code=503, detail="Database is not configured.")
-        engine = make_engine(url)
+        engine = make_engine(url, schema=os.environ.get("CONTENT_DB_SCHEMA") or None)
         state.content_engine = engine
         factory = session_factory(engine)
         state.content_session_factory = factory

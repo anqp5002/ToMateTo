@@ -10,8 +10,8 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from tomateto.service_kit.db import make_engine, resolve_database_url, session_factory
 from tomateto.service_kit.errors import UNAUTHENTICATED
+from tomateto.service_kit.http_principal import lazy_session_factory
 from tomateto.service_kit.principal import verify
 from tomateto.services.social.business.block_cache import BlockCache, InMemoryBlockCache
 from tomateto.services.social.dataaccess.block_repository import BlockRepository
@@ -51,17 +51,12 @@ def _resolve_session_factory(request: Request) -> Callable[[], Session]:
             factory = getattr(state, attr, None)
             if factory is not None:
                 return cast(Callable[[], Session], factory)
-        url = resolve_database_url()
-        if not url:
-            raise HTTPException(status_code=503, detail="Cơ sở dữ liệu chưa được cấu hình.")
-        engine = make_engine(url)
-        factory = session_factory(engine)
-        state.social_session_factory = factory
-        return factory
-    url = resolve_database_url()
-    if not url:
-        raise HTTPException(status_code=503, detail="Cơ sở dữ liệu chưa được cấu hình.")
-    return session_factory(make_engine(url))
+    return lazy_session_factory(
+        request.app,
+        state_attr="social_session_factory",
+        engine_attr="social_engine",
+        schema=os.environ.get("SOCIAL_DB_SCHEMA") or None,
+    )
 
 
 @router.get("/blocks/{user_id}")
