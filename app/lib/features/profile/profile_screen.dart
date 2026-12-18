@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/failure/app_failure.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/service_unavailable_banner.dart';
 import 'profile_controller.dart';
 import 'profile_repository.dart';
 
@@ -50,6 +52,20 @@ final class _ProfileScreenState extends State<ProfileScreen> {
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
       if (controller.failure != null) {
+        if (controller.failure!.kind == FailureKind.serviceUnavailable) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Hồ sơ')),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: ServiceUnavailableBanner(onRetry: controller.load),
+                ),
+              ),
+            ),
+          );
+        }
         return Scaffold(
           appBar: AppBar(title: const Text('Hồ sơ')),
           body: Center(
@@ -169,6 +185,19 @@ final class _ProfileScreenState extends State<ProfileScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (controller.postsFailure != null && controller.posts.isEmpty) {
+      if (controller.postsFailure!.kind == FailureKind.serviceUnavailable) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppTokens.space16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: ServiceUnavailableBanner(
+                onRetry: () => controller.loadMore(first: true),
+              ),
+            ),
+          ),
+        );
+      }
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -201,6 +230,13 @@ final class _ProfileScreenState extends State<ProfileScreen> {
       itemBuilder: (context, index) {
         if (index == controller.posts.length) {
           if (controller.postsFailure != null) {
+            if (controller.postsFailure!.kind ==
+                FailureKind.serviceUnavailable) {
+              return Padding(
+                padding: const EdgeInsets.all(AppTokens.space12),
+                child: ServiceUnavailableBanner(onRetry: controller.loadMore),
+              );
+            }
             return TextButton(
               onPressed: controller.loadMore,
               child: const Text('Thử lại'),

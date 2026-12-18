@@ -1,0 +1,159 @@
+schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key"]) {
+  query: Query
+  mutation: Mutation
+}
+
+input AskAssistantInput {
+  message: String!
+  sessionId: ID = null
+  location: LocationInput = null
+}
+
+type AssistantDraft {
+  dishName: String
+  caption: String
+  recipe: Recipe
+  restaurantName: String
+}
+
+type AssistantMessage {
+  id: ID!
+  role: String!
+  content: String!
+  status: String!
+  createdAt: DateTime!
+  draft: AssistantDraft
+}
+
+type AssistantMessageConnection {
+  edges: [AssistantMessageEdge!]!
+  pageInfo: PageInfo!
+}
+
+type AssistantMessageEdge {
+  cursor: Cursor!
+  node: AssistantMessage!
+}
+
+type AssistantReply {
+  sessionId: ID!
+  message: AssistantMessage!
+}
+
+input AssistantRetryInput {
+  messageId: ID!
+}
+
+type AssistantSession {
+  id: ID!
+  createdAt: DateTime!
+  lastMessageAt: DateTime
+}
+
+type AssistantSessionConnection {
+  edges: [AssistantSessionEdge!]!
+  pageInfo: PageInfo!
+}
+
+type AssistantSessionEdge {
+  cursor: Cursor!
+  node: AssistantSession!
+}
+
+scalar Cursor
+
+"""Date with time (isoformat)"""
+scalar DateTime
+
+type Dish {
+  id: ID!
+  name: String!
+}
+
+input LocationInput {
+  latitude: Float!
+  longitude: Float!
+}
+
+type Mutation {
+  askAssistant(input: AskAssistantInput!): AssistantReply!
+  retryAssistant(input: AssistantRetryInput!): AssistantReply!
+}
+
+type PageInfo @federation__shareable {
+  endCursor: Cursor
+  hasNextPage: Boolean!
+}
+
+input PageInput {
+  first: Int = 10
+  after: Cursor = null
+}
+
+type Post @key(fields: "id", resolvable: false) {
+  id: ID!
+}
+
+type Query {
+  _entities(representations: [_Any!]!): [_Entity]!
+  _service: _Service!
+  search(query: String!, type: SearchType = null, page: PageInput = null): SearchConnection!
+  trending(page: PageInput = null): TrendingConnection!
+  assistantSessions(page: PageInput = null): AssistantSessionConnection!
+  assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection!
+}
+
+type Recipe @federation__shareable {
+  ingredients: [String!]
+  instructions: [String!]
+}
+
+type Restaurant @federation__shareable {
+  id: ID!
+  name: String!
+  address: String
+  latitude: Float
+  longitude: Float
+}
+
+type SearchConnection {
+  edges: [SearchEdge!]!
+  pageInfo: PageInfo!
+}
+
+type SearchEdge {
+  cursor: Cursor!
+  node: SearchResult!
+}
+
+type SearchResult {
+  type: SearchType!
+  dish: Dish
+  restaurant: Restaurant
+  post: Post
+}
+
+enum SearchType {
+  DISH
+  RESTAURANT
+  POST
+}
+
+type TrendingConnection {
+  state: String!
+  edges: [TrendingEdge!]!
+  pageInfo: PageInfo!
+}
+
+type TrendingEdge {
+  cursor: Cursor!
+  node: Dish!
+}
+
+scalar _Any
+
+union _Entity = Post
+
+type _Service {
+  sdl: String!
+}

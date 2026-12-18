@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import jsonschema
@@ -53,7 +53,9 @@ def _load_schema(event_type: str) -> dict[str, object]:
     return cast(
         dict[str, object],
         json.loads(
-            (CONTRACTS_DIR / "events" / f"{event_type}.v1.schema.json").read_text(encoding="utf-8")
+            (CONTRACTS_DIR / "events" / "schema" / f"{event_type}.v1.schema.json").read_text(
+                encoding="utf-8"
+            )
         ),
     )
 
@@ -161,6 +163,53 @@ def test_outbox_post_lifecycle_events_match_contract_schemas(
     assert rows[1]["data"]["tags"] == ["cay"]
     assert rows[1]["data"]["caption"] == "Nước dùng thơm ngon"
     assert rows[2]["data"] == {"postId": str(created.id)}
+
+
+def test_outbox_self_cooked_post_emits_null_restaurant_matching_schema(
+    session: Session,
+) -> None:
+    clock = FixedClock(datetime(2030, 1, 1, 8, 30, tzinfo=UTC))
+    post_svc = PostLifecycleService(session, ContentWritePolicy(), clock)
+    created = post_svc.create_post(
+        ContentPrincipal(1, "jti-1", 0),
+        PostInput(dish_name="Thịt kho tàu", caption="Tự nấu tại nhà"),
+    )
+    post_svc.update_post(
+        ContentPrincipal(1, "jti-1", 0),
+        created.id,
+        PostInput(caption="Nước dừa béo ngậy"),
+    )
+
+    rows = [
+        dict(row)
+        for row in session.execute(
+            select(outbox).order_by(outbox.c.occurred_at.asc(), outbox.c.id.asc())
+        ).mappings()
+    ]
+    assert [row["type"] for row in rows] == ["PostCreated", "PostUpdated"]
+    for row in rows:
+        jsonschema.validate(_envelope_from_outbox_row(row), _load_schema(str(row["type"])))
+        assert row["data"]["dishId"] == str(created.dish_id)
+        assert row["data"]["restaurant"] is None
+
+
+def test_user_profile_updated_contract_sample_creates_uuid_grant(session: Session) -> None:
+    bus = InMemoryBus()
+    register_consumers(bus)
+    sample = InMemoryBus.load_sample("UserProfileUpdated")
+
+    bus.deliver(session, sample)
+    avatar_uuid = UUID(str(sample.data["avatarMediaId"]))
+    grant = (
+        session.execute(
+            select(profile_media_grants).where(profile_media_grants.c.media_id == avatar_uuid)
+        )
+        .mappings()
+        .one()
+    )
+    assert grant["user_id"] == int(sample.data["userId"])
+    assert grant["purpose"] == "AVATAR"
+    assert grant["is_public"] is True
 
 
 def test_user_profile_updated_consumer_is_idempotent(session: Session) -> None:

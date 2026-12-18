@@ -46,7 +46,10 @@ def _resolve_signing_key(request: Request) -> bytes:
         return configured
     if isinstance(configured, str) and configured:
         return configured.encode("utf-8")
-    return os.environ.get("INTERNAL_PRINCIPAL_KEY", "").encode("utf-8")
+    env_key = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").strip()
+    if env_key:
+        return env_key.encode("utf-8")
+    raise HTTPException(status_code=503, detail="INTERNAL_PRINCIPAL_KEY is not configured.")
 
 
 def _authenticate_internal(request: Request) -> Principal | None:

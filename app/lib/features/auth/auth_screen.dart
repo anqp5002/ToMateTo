@@ -281,7 +281,8 @@ class _AuthScreenState extends State<AuthScreen> {
                                     'Đang kiểm tra tên đăng nhập…',
                                   _UsernameCheck.available =>
                                     'Tên đăng nhập này có thể sử dụng.',
-                                  _UsernameCheck.unavailable => 'Chưa kiểm tra được. Sẽ kiểm tra lại khi gửi đăng ký.',
+                                  _UsernameCheck.unavailable =>
+                                    serviceUnavailableMessage,
                                   _ => '3–30 ký tự gồm chữ cái A–Z, số hoặc dấu gạch dưới.',
                                 },
                                 helperMaxLines: 2,
@@ -455,6 +456,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           Semantics(
                             liveRegion: true,
                             child: Text(switch (failure.kind) {
+                              FailureKind.serviceUnavailable =>
+                                serviceUnavailableMessage,
                               FailureKind.unauthenticated =>
                                 'Thông tin đăng nhập hoặc mật khẩu chưa đúng.',
                               FailureKind.rateLimited =>

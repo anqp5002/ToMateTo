@@ -1,0 +1,85 @@
+# Identity service + background purge worker + outbox relay.
+# Run with base: docker compose -f infra/compose/base.yml -f infra/compose/identity.yml up -d
+
+x-backend-build: &backend-build
+  context: ../..
+  dockerfile: backend/Dockerfile
+
+x-identity-env: &identity-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tomateto}:${POSTGRES_PASSWORD:-tomateto}@postgres:5432/${POSTGRES_DB:-tomateto}
+  REDIS_URL: redis://redis:6379/0
+  SERVICE_SCHEMA: identity
+  PGOPTIONS: "-c search_path=identity -c timezone=UTC"
+  PYTHONPATH: /srv/backend/src:/srv
+  INTERNAL_PRINCIPAL_KEY: ${INTERNAL_PRINCIPAL_KEY:-tomateto-dev-internal-key}
+  JWT_SECRET: ${JWT_SECRET:-tomateto-dev-jwt-secret-change-me}
+  OTP_PEPPER: ${OTP_PEPPER:-tomateto-dev-otp-pepper-change-me}
+
+services:
+  postgres:
+    volumes:
+      - ../../db/roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+
+  identity:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      <<: *identity-env
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${IDENTITY_PORT:-8001}:8000"
+    command:
+      [
+        "sh",
+        "-c",
+        "alembic -c db/migrations/identity/alembic.ini upgrade head && exec uvicorn tomateto.services.identity.app:app --host 0.0.0.0 --port 8000 --workers 1",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=3)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  identity-worker:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *identity-env
+    command:
+      [
+        "sh",
+        "-c",
+        "while true; do python -m tomateto.services.identity.worker --job all || true; sleep ${IDENTITY_WORKER_INTERVAL_S:-300}; done",
+      ]
+    depends_on:
+      identity:
+        condition: service_healthy
+
+  identity-relay:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *identity-env
+    command: ["python", "-m", "tomateto.service_kit.run_relay", "--schema", "identity"]
+    depends_on:
+      identity:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

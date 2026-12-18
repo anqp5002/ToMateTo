@@ -47,7 +47,7 @@ class ContentEvents:
         restaurant: dict[str, Any] | None = None,
         first_image_url: str | None = None,
     ) -> dict[str, Any]:
-        """Build `data` for `PostCreated` and `PostUpdated` v1."""
+        """Build `data` for `PostCreated` and `PostUpdated` v1 (Issue #72 Option B)."""
         return {
             "postId": str(post.id),
             "authorId": str(post.user_id),

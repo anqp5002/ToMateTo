@@ -48,7 +48,7 @@ def test_export_script_writes_matching_sdl_files(tmp_path: Path) -> None:
     spec.loader.exec_module(module)
 
     written = module.export_all(output_dir=tmp_path)
-    assert set(written.keys()) == {"content", "social"}
+    assert set(written.keys()) == {"identity", "content", "social", "discovery"}
     for name, generated_path in written.items():
         committed_path = SUBGRAPHS_DIR / f"{name}.graphql"
         assert committed_path.is_file(), f"Missing committed SDL: {committed_path}"

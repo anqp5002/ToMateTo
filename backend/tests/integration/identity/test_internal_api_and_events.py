@@ -132,9 +132,9 @@ def test_internal_auth_verify_rejects_version_mismatch_and_inactive(
                 s,
                 user_id=12,
                 display_name="An",
-                avatar_media_id="m1",
+                avatar_media_id="22222222-2222-4222-8222-000000000001",
                 cover_media_id=None,
-                avatar_url="/media/m1",
+                avatar_url="/media/22222222-2222-4222-8222-000000000001",
                 public_profile_fields=["displayName", "avatarUrl"],
             ),
         ),
@@ -172,7 +172,9 @@ def test_identity_outbox_events_match_json_schema(
         data=dict(row["data"]),
     ).to_dict()
 
-    schema = json.loads((CONTRACTS_DIR / "events" / f"{event_type}.v1.schema.json").read_text())
+    schema = json.loads(
+        (CONTRACTS_DIR / "events" / "schema" / f"{event_type}.v1.schema.json").read_text()
+    )
     jsonschema.validate(
         instance=envelope,
         schema=schema,

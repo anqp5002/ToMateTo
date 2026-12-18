@@ -1,25 +1,49 @@
-# Ghi nhận thắc mắc & sai lệch giữa kế hoạch và codebase (Sprint A)
+# Thắc mắc hợp đồng
 
-Mọi điểm khác biệt với `KE_HOACH_MICROSERVICE_CHI_TIET.md` phát hiện khi triển khai Sprint A được chốt tại đây theo `#151` để cả nhóm bám sát và xử lý tiếp ở Sprint B.
+Chỗ nào hợp đồng thiếu hoặc lệch với kế hoạch: ghi một dòng vào mục "Đang mở", làm theo
+cách an toàn nhất rồi làm tiếp, không chờ. Mốc ghép (ngày 5, ngày 9) sẽ chốt.
 
-## 1. Root GraphQL thực tế có 12 Query và 11 Mutation
-- `KE_HOACH_MICROSERVICE_CHI_TIET.md` nhắc tới các field cho `identity` (`register`, `login`, `viewer`, `updateProfile`, `setProfileVisibility`), `notification` (`notifications`, `markNotificationRead`, `registerDevice`, ...), `setFollow`, `reportPost`, `nearbyRestaurants`.
-- Thực tế kiểm tra `tomateto.presentation.graphql.schema` ở HEAD `23dcf58` chỉ có **12 Query** (`feed`, `post`, `myPosts`, `profile`, `profilePosts`, `myCollections`, `collectionItems`, `savedCollection`, `search`, `trending`, `assistantSessions`, `assistantHistory`) và **11 Mutation** (`createPost`, `updatePost`, `deletePost`, `setLike`, `savePost`, `removeSavedPost`, `createCollection`, `renameCollection`, `deleteCollection`, `askAssistant`, `retryAssistant`).
-- **Quyết định Sprint A:** Chỉ tách đúng phần đang có để bảo toàn 100% tương thích hợp đồng `contracts/schema/root.v0.graphql`. `graphql_parts` của `identity` và `notification` để list rỗng `[]`; task `A-Hiếu3` (chép `updateProfile`, `setProfileVisibility` từ `social`) là **N/A** ở Sprint A.
+```
+- [ngày] [người ghi] lệch gì → xử lý tạm → cần ai chốt
+```
 
-## 2. `outbox` và `processed_events` dùng chung schema `public` ở Sprint A
-- Trong Sprint A toàn bộ app vẫn chạy trên một tiến trình và schema `public` (D2/D7).
-- Bảng `public.processed_events` dùng khóa chính ghép `(consumer, event_id)` để nhiều consumer (`notification`, `discovery`, `content`, `social`) dùng chung bảng mà không đụng nhau. Khi tách schema riêng ở Sprint B, mỗi schema giữ bảng `outbox` và `processed_events` của riêng mình.
+## Đang mở
 
-## 3. Một số sự kiện chưa có trigger ghi thật ở Sprint A
-- Hợp đồng định nghĩa đủ 10 sự kiện `v1`, có JSON schema và sample test `10/10`.
-- Trong Sprint A, producer chỉ gắn vào các đường ghi hiện có: `PostCreated`, `PostUpdated`, `PostDeleted` (`content`) và `PostLiked`, `PostSaved` (`social`).
-- Các sự kiện `UserRegistered`, `UserProfileUpdated`, `UserDeactivated`, `UserFollowed`, `UserBlocked` có builder/test outbox và consumer read model sẵn sàng, còn luồng GraphQL phát sinh sẽ nối tiếp ở Sprint B.
+- [13/12/2026] [Đức] `contracts/internal_api.md` có 4 API (chưa có `GET /internal/trending/posts` cho `feed(mode: TRENDING)` và chưa có sự kiện `PostSaved`) → tạm giữ `TrendingLookup` fallback `LATEST` khi không có endpoint và chỉ kiểm 9 sự kiện chuẩn → cần An + Duy chốt ở buổi ghép.
 
-## 4. `user_devices` thuộc `notification`
-- Theo D1, `user_devices` (cùng `device_repository.py` và `user_device.py`) được xếp về `services/notification/` thay vì `identity`, tránh `notification` phải gọi chéo sang `identity` khi gửi push.
+## Đã chốt (15/12/2026 — Issue #72, Phương án B)
 
-## 5. Hai cây test DB hiện hành (`ddl.py` vs `db.testing`)
-- `backend/tests/conftest.py` dựng schema từ `backend/tests/support/ddl.py` (25 bảng DOC 6.4-B).
-- `db/testing.py` dựng schema bằng Alembic (`0001` + `0002`).
-- **Quyết định:** Không sửa `ddl.py`. Mọi test chạm bảng mới (`outbox`, `processed_events`, read model) dùng fixture Alembic của `db.testing`.
+- **`PostCreated` / `PostUpdated`:** giữ `dishId` (bắt buộc) và `restaurant` (object `{id, name, address, latitude, longitude}` hoặc `null`) để khớp consumer `social` (`author_posts.dish_id`) và `discovery` (`rm_dishes`, `rm_restaurants`, `search_documents`).
+- **`UserProfileUpdated`:** giữ `avatarMediaId` và `coverMediaId` dạng UUID hoặc `null` (không suy từ `avatarUrl`), cập nhật mẫu và JSON Schema kiểm chặt định dạng UUID.
+
+## Đã chốt (08/12/2026)
+
+1. **Chống xử lý trùng nhiều consumer.** Ở Sprint A mọi service còn chung schema `public`,
+   một sự kiện có thể có nhiều consumer (vd. `PostLiked` vào notification và discovery).
+   Bảng `processed_events` có khoá chính `(event_id, consumer)`. `handle_once` giữ đúng
+   chữ ký Phụ lục A; tên consumer lấy từ `handler.consumer_name`, không có thì dùng
+   `module.qualname` của handler.
+2. **Bảng `outbox` và `processed_events`** chưa có trong DDL 6.4-B: tạm thêm bằng một
+   revision Alembic riêng ở schema `public`. Sprint B (Đức) chuyển vào migration theo schema.
+   `outbox` có cột `producer`; tên stream theo luật `events:<Type>`.
+3. **Định dạng trên Redis Streams:** mỗi entry `XADD` có **một field `event`** chứa
+   nguyên phong bì JSON (`id`, `type`, `version`, `occurredAt`, `producer`, `data`).
+   Mọi consumer đọc đúng khoá này. Đổi là đổi hợp đồng.
+4. **Hành vi chuẩn của consumer:** ACK **sau** khi commit; mỗi vòng đọc lại các entry
+   đang chờ (PEL); khi khởi động `XCLAIM` entry bị bỏ quá `RECLAIM_IDLE_MS` (mặc định
+   60 s). Tin hỏng (JSON sai, thiếu khoá, id sai kiểu, loại không nghe, vi phạm ràng buộc
+   như bài đã xoá) thì **ACK** và ghi log để không chặn hàng đợi; lỗi CSDL tạm thời thì
+   **không** ACK để thử lại.
+5. **Biến môi trường** của relay và consumer: `DATABASE_URL`, `REDIS_URL`,
+   `CONSUMER_NAME`, `RECLAIM_IDLE_MS`. Test dùng `MS_TEST_REDIS_PORT` (mặc định 6390);
+   đặt `REQUIRE_REDIS=1` thì thiếu Redis là **fail**, không skip.
+6. **API nội bộ** xác thực bằng `x-principal` ký HMAC với khoá `INTERNAL_PRINCIPAL_KEY`.
+   Thiếu khoá thì endpoint nội bộ **chặn mọi request** (trả 503), không dùng khoá test.
+7. **Like và follow** không còn ghi bảng `notifications` trực tiếp; chỉ ghi sự kiện
+   `PostLiked` / `UserFollowed` vào outbox. Notification tạo thông báo và gửi push khi
+   nhận sự kiện. Bỏ thích / bỏ theo dõi vẫn phát sự kiện (`liked: false`,
+   `followed: false`) nhưng không tạo thông báo.
+8. **Relay** đặt ở `backend/src/tomateto/services/relay/` (kế hoạch II.2 chưa ghi).
+9. **Tên trường** dùng đúng SDL gốc: `isLikedByViewer`, `isSavedByViewer`.
+10. **`@shareable`** chỉ đánh cho object type `PageInfo` trong SDL router; `PageInput`
+    (input) không đánh.

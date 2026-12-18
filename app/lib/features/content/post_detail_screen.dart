@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../core/failure/app_failure.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_chip.dart';
 import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
+import '../../shared/widgets/service_unavailable_banner.dart';
 import 'edit_post_screen.dart';
 import 'image_carousel.dart';
 
@@ -77,6 +79,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     try {
       await widget.gateway.delete(post.id);
       if (mounted) Navigator.of(context).pop(true);
+    } on ContentFailure catch (error) {
+      if (mounted) {
+        final message = error.failure.kind == FailureKind.serviceUnavailable
+            ? ServiceUnavailableBanner.defaultMessage
+            : 'Không thể xóa bài viết. Vui lòng thử lại.';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
     } on Exception {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -108,14 +118,30 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       future: pending,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
+          final Object? error = snapshot.error;
+          final bool isServiceUnavailable =
+              error is ContentFailure &&
+              error.failure.kind == FailureKind.serviceUnavailable;
+          void retryLoad() => setState(() {
+            _recipeExpanded = null;
+            pending = widget.gateway.post(widget.id);
+          });
+          if (isServiceUnavailable) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: ServiceUnavailableBanner(onRetry: retryLoad),
+                ),
+              ),
+            );
+          }
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(AppTokens.space16),
               child: TextButton(
-                onPressed: () => setState(() {
-                  _recipeExpanded = null;
-                  pending = widget.gateway.post(widget.id);
-                }),
+                onPressed: retryLoad,
                 style: TextButton.styleFrom(foregroundColor: AppTokens.error),
                 child: const Text('Bài viết không khả dụng. Thử lại'),
               ),

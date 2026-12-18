@@ -195,6 +195,7 @@ final class RecoveryController extends ChangeNotifier {
         return;
       }
       message = switch (failure.kind) {
+        FailureKind.serviceUnavailable => serviceUnavailableMessage,
         FailureKind.rateLimited =>
           'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.',
         FailureKind.validation

@@ -11,11 +11,13 @@ from sqlalchemy.orm import Session
 
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.errors import UNAUTHENTICATED, AuthorizationError
+from tomateto.service_kit.principal import Principal
 from tomateto.service_kit.transaction import TransactionManager
 from tomateto.services.identity.business.config import IdentityConfig
 from tomateto.services.identity.business.device_login_limit import DeviceLoginLimit
 from tomateto.services.identity.business.password_policy import PasswordPolicy
 from tomateto.services.identity.business.session_token_service import (
+    LEGACY_SECONDS,
     SessionTokenService,
     unauthenticated,
 )
@@ -38,8 +40,15 @@ class AuthResult:
 
 class AuthService:
     def __init__(
-        self, session: Session, config: IdentityConfig, clock: Clock, dummy_hash: str
+        self,
+        session: Session,
+        config: IdentityConfig,
+        clock: Clock,
+        dummy_hash: str,
+        *,
+        on_revoked: Callable[[UUID, datetime], None] | None = None,
     ) -> None:
+        self.on_revoked = on_revoked
         self.accounts = AccountRepository(session)
         self.refreshes = RefreshRepository(session)
         self.revocations = SessionRepository(session)
@@ -103,10 +112,17 @@ class AuthService:
 
         return self.transaction.run(authenticate)
 
-    def _revoke_family(self, session_id: UUID, user_id: int, now: datetime) -> None:
-        access_expiry = self.refreshes.revoke_family(session_id, now)
-        if access_expiry is not None and access_expiry > now:
-            self.revocations.revoke(session_id, user_id, access_expiry)
+    def _revoke_family(
+        self, session_id: UUID, user_id: int, now: datetime, *, fallback: datetime | None = None
+    ) -> None:
+        expiry = self.refreshes.revoke_family(session_id, now) or fallback
+        if expiry is None or expiry <= now:
+            return
+        self.revocations.revoke(session_id, user_id, expiry)
+        # A rollback must not evict a valid session at the Edge.
+        callback = self.on_revoked
+        if callback is not None:
+            self.transaction.after_commit(lambda: callback(session_id, expiry))
 
     def refresh(self, token: str) -> AuthResult:
         def rotate() -> AuthResult | None:
@@ -136,7 +152,9 @@ class AuthService:
             raise unauthenticated()
         return result
 
-    def logout(self, access: str | None, refresh: str | None = None) -> None:
+    def logout(
+        self, access: str | None, refresh: str | None = None, *, principal: Principal | None = None
+    ) -> None:
         def revoke() -> None:
             if refresh is not None:
                 record = self.refreshes.find(refresh)
@@ -145,11 +163,17 @@ class AuthService:
                 self.accounts.find_by_id(record.user_id, for_update=True)
                 self._revoke_family(record.session_id, record.user_id, self.clock.now())
                 return
-            if access is None:
+            now = self.clock.now()
+            if access is not None:
+                claims = self.tokens.parse(access)
+                uid, session_id, expiry = claims.subject, claims.jti, claims.expires_at
+            elif principal is not None:
+                # Older sessions have no refresh record or expiry in x-principal.
+                uid, session_id = principal.user_id, principal.jti
+                expiry = now + timedelta(seconds=LEGACY_SECONDS)
+            else:
                 raise unauthenticated()
-            claims = self.tokens.parse(access)
-            self.accounts.find_by_id(claims.subject, for_update=True)
-            self._revoke_family(claims.jti, claims.subject, self.clock.now())
-            self.revocations.revoke(claims.jti, claims.subject, claims.expires_at)
+            self.accounts.find_by_id(uid, for_update=True)
+            self._revoke_family(session_id, uid, now, fallback=expiry)
 
         self.transaction.run(revoke)

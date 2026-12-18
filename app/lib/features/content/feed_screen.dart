@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/failure/app_failure.dart';
 import '../../core/session/session_store.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
+import '../../shared/widgets/service_unavailable_banner.dart';
 import '../feed/feed_controller.dart';
 import 'compose_screen.dart';
 import 'content_tokens.dart';
@@ -139,9 +141,20 @@ class _ContentHomeState extends State<ContentHome> {
                 if (controller.posts.isEmpty && controller.failed)
                   SliverToBoxAdapter(
                     child: _centeredContent(
-                      _FeedErrorBanner(
-                        onRetry: () => controller.loadMore(replace: true),
-                      ),
+                      controller.failure?.kind == FailureKind.serviceUnavailable
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppTokens.space12,
+                                vertical: AppTokens.space8,
+                              ),
+                              child: ServiceUnavailableBanner(
+                                onRetry: () =>
+                                    controller.loadMore(replace: true),
+                              ),
+                            )
+                          : _FeedErrorBanner(
+                              onRetry: () => controller.loadMore(replace: true),
+                            ),
                     ),
                   ),
                 if (!controller.busy &&
@@ -189,7 +202,19 @@ class _ContentHomeState extends State<ContentHome> {
                 if (controller.posts.isNotEmpty && controller.failed)
                   SliverToBoxAdapter(
                     child: _centeredContent(
-                      _FeedErrorBanner(onRetry: () => controller.loadMore()),
+                      controller.failure?.kind == FailureKind.serviceUnavailable
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppTokens.space12,
+                                vertical: AppTokens.space8,
+                              ),
+                              child: ServiceUnavailableBanner(
+                                onRetry: () => controller.loadMore(),
+                              ),
+                            )
+                          : _FeedErrorBanner(
+                              onRetry: () => controller.loadMore(),
+                            ),
                     ),
                   ),
               ],

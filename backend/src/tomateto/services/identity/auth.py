@@ -84,7 +84,14 @@ def _service(context: RequestContext) -> AuthService:
         raise RuntimeError("Missing request context.")
     state = request.app.state
     session = session_from_context(context)
-    return AuthService(session, state.identity_config, context.clock, state.dummy_hash)
+    cache = getattr(state, "identity_auth_cache", None)
+    return AuthService(
+        session,
+        state.identity_config,
+        context.clock,
+        state.dummy_hash,
+        on_revoked=cache.write_logout if cache is not None else None,
+    )
 
 
 def _registration(context: RequestContext) -> RegistrationService:
@@ -254,7 +261,7 @@ class AuthMutation:
                 raise RuntimeError("Missing request context.")
             header = request.headers.get("Authorization", "").split()
             access = header[1] if len(header) == 2 and header[0].lower() == "bearer" else None
-            _service(context).logout(access, refresh_token)
+            _service(context).logout(access, refresh_token, principal=context.principal)
             return SuccessPayload(success=True)
         except DomainError as error:
             raise graphql_error(error, "SESSION_INVALID") from None

@@ -19,6 +19,7 @@ def _service(context: RequestContext) -> PasswordRecoveryService:
     if not isinstance(request, Request) or tasks is None:
         raise RuntimeError("Recovery requires an HTTP request context.")
     state = request.app.state
+    cache = getattr(state, "identity_auth_cache", None)
     return PasswordRecoveryService(
         session_from_context(context),
         state.identity_config,
@@ -27,6 +28,7 @@ def _service(context: RequestContext) -> PasswordRecoveryService:
         state.recovery_limiter,
         tasks.add_task,
         state.password_blocklist,
+        on_version_changed=cache.write_token_version if cache is not None else None,
     )
 
 

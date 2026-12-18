@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 
+import 'core/failure/app_failure.dart';
 import 'core/navigation/app_router.dart';
 import 'core/navigation/navigation_context.dart';
 import 'core/session/login_device_id.dart';
@@ -153,6 +154,9 @@ final class _ToMateToAppState extends State<ToMateToApp> {
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Chưa xác nhận đăng xuất trên máy chủ.'),
+          content: _session.failure?.kind == FailureKind.serviceUnavailable
+              ? const Text(serviceUnavailableMessage)
+              : null,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),

@@ -64,6 +64,8 @@ class PasswordRecoveryService:
         limiter: RecoveryRateLimit,
         schedule: Callable[[Callable[[], None]], None],
         blocklist: PasswordBlocklist,
+        *,
+        on_version_changed: Callable[[int, int], None] | None = None,
     ) -> None:
         self.accounts = AccountRepository(session)
         self.requests = PasswordResetRepository(session)
@@ -75,6 +77,7 @@ class PasswordRecoveryService:
         self.limiter = limiter
         self.schedule = schedule
         self.blocklist = blocklist
+        self.on_version_changed = on_version_changed
 
     def _deliver(self, task: Callable[[], None]) -> None:
         def send_safely() -> None:
@@ -172,7 +175,11 @@ class PasswordRecoveryService:
                     field_errors=(FieldError("newPassword", "PASSWORD_REUSED", message),),
                 )
             self.accounts.update_password(user.id, policy.hash(password))
-            self.accounts.bump_token_version(user.id)
+            version = self.accounts.bump_token_version(user.id)
+            callback = self.on_version_changed
+            if callback is not None and version is not None:
+                uid = user.id
+                self.transaction.after_commit(lambda: callback(uid, version))
             self.refreshes.revoke_all(user.id, self.clock.now())
             self.requests.remove(candidate.id)
             return user.email

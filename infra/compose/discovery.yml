@@ -1,0 +1,100 @@
+# Discovery service + refreshTrendingSnapshot worker + outbox relay + consumers.
+# Run with base: docker compose -f infra/compose/base.yml -f infra/compose/discovery.yml up -d
+
+x-backend-build: &backend-build
+  context: ../..
+  dockerfile: backend/Dockerfile
+
+x-discovery-env: &discovery-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tomateto}:${POSTGRES_PASSWORD:-tomateto}@postgres:5432/${POSTGRES_DB:-tomateto}
+  REDIS_URL: redis://redis:6379/0
+  SERVICE_SCHEMA: discovery
+  DISCOVERY_DB_SCHEMA: discovery
+  INTERNAL_PRINCIPAL_KEY: ${INTERNAL_PRINCIPAL_KEY:-tomateto-dev-internal-key}
+  SOCIAL_SERVICE_URL: ${SOCIAL_SERVICE_URL:-http://social:8000}
+
+services:
+  discovery:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      <<: *discovery-env
+    ports:
+      - "127.0.0.1:${DISCOVERY_PORT:-8005}:8000"
+    command:
+      [
+        "sh",
+        "-c",
+        "alembic -c db/migrations/discovery/alembic.ini upgrade head && exec uvicorn tomateto.services.discovery.app:app --host 0.0.0.0 --port 8000 --workers 1",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=3)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  discovery-worker:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *discovery-env
+    command:
+      [
+        "python",
+        "-m",
+        "tomateto.services.discovery.worker",
+        "--schema",
+        "discovery",
+        "--interval",
+        "${DISCOVERY_WORKER_INTERVAL_S:-300}",
+      ]
+    depends_on:
+      discovery:
+        condition: service_healthy
+
+  discovery-relay:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *discovery-env
+    command: ["python", "-m", "tomateto.service_kit.run_relay", "--schema", "discovery"]
+    depends_on:
+      discovery:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  discovery-consumers:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *discovery-env
+    command:
+      [
+        "python",
+        "-m",
+        "tomateto.service_kit.run_consumers",
+        "--service",
+        "discovery",
+        "--schema",
+        "discovery",
+      ]
+    depends_on:
+      discovery:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

@@ -8,8 +8,7 @@ from graphql.utilities import build_schema, find_breaking_changes, find_dangerou
 
 from tomateto.presentation.graphql.schema import schema
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-BASELINE_SDL_PATH = REPO_ROOT / "contracts" / "schema" / "root.v0.graphql"
+BASELINE_SDL_PATH = Path(__file__).resolve().with_name("root.v0.graphql")
 
 
 def test_root_sdl_is_compatible_both_directions() -> None:

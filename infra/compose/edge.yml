@@ -1,0 +1,62 @@
+# Edge layer: Apollo Router (GraphQL Federation) + Edge Auth & Reverse Proxy.
+# Run with base: docker compose -f infra/compose/base.yml -f infra/compose/edge.yml up -d
+
+services:
+  apollo-router:
+    image: ghcr.io/apollographql/router:v1.61.2
+    restart: unless-stopped
+    mem_limit: 192m
+    ports:
+      - "127.0.0.1:${ROUTER_PORT:-4000}:4000"
+    volumes:
+      - ../router/router.yaml:/dist/config/router.yaml:ro
+      - ../router/supergraph.graphql:/dist/schema/supergraph.graphql:ro
+    command:
+      [
+        "--config",
+        "/dist/config/router.yaml",
+        "--supergraph",
+        "/dist/schema/supergraph.graphql",
+      ]
+
+  edge-proxy:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    mem_limit: 192m
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      IDENTITY_URL: ${IDENTITY_URL:-http://identity:8000}
+      ROUTER_URL: ${ROUTER_URL:-http://apollo-router:4000}
+      CONTENT_URL: ${CONTENT_URL:-http://content:8000}
+      INTERNAL_PRINCIPAL_KEY: ${INTERNAL_PRINCIPAL_KEY:-tomateto-dev-internal-key}
+      JWT_SECRET: ${JWT_SECRET:-tomateto-dev-jwt-secret-change-me}
+    ports:
+      - "127.0.0.1:${EDGE_PORT:-8080}:8000"
+    command:
+      [
+        "uvicorn",
+        "tomateto.edge.app:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--workers",
+        "1",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=3)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    depends_on:
+      redis:
+        condition: service_healthy
+      apollo-router:
+        condition: service_started

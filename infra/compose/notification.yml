@@ -1,0 +1,79 @@
+# Notification service + outbox relay + stream consumers.
+# Run with base: docker compose -f infra/compose/base.yml -f infra/compose/notification.yml up -d
+
+x-backend-build: &backend-build
+  context: ../..
+  dockerfile: backend/Dockerfile
+
+x-notification-env: &notification-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tomateto}:${POSTGRES_PASSWORD:-tomateto}@postgres:5432/${POSTGRES_DB:-tomateto}
+  REDIS_URL: redis://redis:6379/0
+  SERVICE_SCHEMA: notification
+  NOTIFICATION_DB_SCHEMA: notification
+  INTERNAL_PRINCIPAL_KEY: ${INTERNAL_PRINCIPAL_KEY:-tomateto-dev-internal-key}
+
+services:
+  notification:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 192m
+    environment:
+      <<: *notification-env
+    ports:
+      - "127.0.0.1:${NOTIFICATION_PORT:-8004}:8000"
+    command:
+      [
+        "sh",
+        "-c",
+        "alembic -c db/migrations/notification/alembic.ini upgrade head && exec uvicorn tomateto.services.notification.app:app --host 0.0.0.0 --port 8000 --workers 1",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/health',timeout=3)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  notification-relay:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *notification-env
+    command: ["python", "-m", "tomateto.service_kit.run_relay", "--schema", "notification"]
+    depends_on:
+      notification:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  notification-consumers:
+    build: *backend-build
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      <<: *notification-env
+    command:
+      [
+        "python",
+        "-m",
+        "tomateto.service_kit.run_consumers",
+        "--service",
+        "notification",
+        "--schema",
+        "notification",
+      ]
+    depends_on:
+      notification:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

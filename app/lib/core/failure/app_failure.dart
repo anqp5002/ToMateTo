@@ -1,5 +1,7 @@
 import '../transport/transport_response.dart';
 
+const serviceUnavailableMessage = 'Dịch vụ đang bận. Vui lòng thử lại sau.';
+
 enum FailureKind {
   validation,
   unauthenticated,

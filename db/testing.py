@@ -56,6 +56,15 @@ def session(engine: Engine) -> Iterator[Session]:
             ],
         )
         value.execute(insert(dishes).values(id=1, name="Phở bò", name_normalized="pho bo"))
+        for table_name in ("users", "dishes"):
+            value.execute(
+                text(
+                    f"SELECT setval(pg_get_serial_sequence('{table_name}', 'id'), "
+                    f"GREATEST((SELECT MAX(id) FROM {table_name}), 1, "
+                    "COALESCE(pg_sequence_last_value("
+                    f"pg_get_serial_sequence('{table_name}', 'id')::regclass), 1)))"
+                )
+            )
         try:
             yield value
         finally:

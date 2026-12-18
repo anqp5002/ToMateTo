@@ -12,8 +12,8 @@ from tomateto.services.identity.business.recovery_rate_limit import RecoveryRate
 from tomateto.services.identity.recovery_email import SmtpRecoveryEmail
 
 
-def configure_identity(application: FastAPI) -> None:
-    config = IdentityConfig.from_env()
+def configure_identity(application: FastAPI, config: IdentityConfig | None = None) -> None:
+    config = config or IdentityConfig.from_env()
     state = application.state
     state.identity_config = config
     state.dummy_hash = PasswordPolicy().hash(secrets.token_urlsafe(32))

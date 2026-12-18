@@ -1,0 +1,4 @@
+name: discovery
+routing_url: http://discovery:8000/graphql
+schema:
+  file: ./discovery.graphql
