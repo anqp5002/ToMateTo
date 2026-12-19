@@ -154,7 +154,18 @@ class _ContentHomeState extends State<ContentHome> {
                     ),
                   ),
                 ),
-                if (controller.posts.isEmpty && controller.failed)
+                if (controller.trendingSwitchFailed)
+                  SliverToBoxAdapter(
+                    child: _centeredContent(
+                      _FeedErrorBanner(
+                        message: controller.posts.isEmpty
+                            ? 'Chưa tải được bài viết đang nổi.'
+                            : 'Chưa tải được bài viết đang nổi. Bạn đang xem bài viết mới nhất.',
+                        onRetry: () => controller.setMode('TRENDING'),
+                      ),
+                    ),
+                  )
+                else if (controller.posts.isEmpty && controller.failed)
                   SliverToBoxAdapter(
                     child: _centeredContent(
                       controller.failure?.kind == FailureKind.serviceUnavailable
@@ -215,7 +226,9 @@ class _ContentHomeState extends State<ContentHome> {
                       ),
                     ),
                   ),
-                if (controller.posts.isNotEmpty && controller.failed)
+                if (controller.posts.isNotEmpty &&
+                    controller.failed &&
+                    !controller.trendingSwitchFailed)
                   SliverToBoxAdapter(
                     child: _centeredContent(
                       controller.failure?.kind == FailureKind.serviceUnavailable
@@ -278,7 +291,11 @@ class _FeedModeChip extends StatelessWidget {
 }
 
 class _FeedErrorBanner extends StatelessWidget {
-  const _FeedErrorBanner({required this.onRetry});
+  const _FeedErrorBanner({
+    required this.onRetry,
+    this.message = 'Chưa tải được bài viết.',
+  });
+  final String message;
 
   final VoidCallback onRetry;
 
@@ -303,7 +320,7 @@ class _FeedErrorBanner extends StatelessWidget {
         child: TextButton(
           onPressed: onRetry,
           style: TextButton.styleFrom(foregroundColor: AppTokens.error),
-          child: const Text('Chưa tải được bài viết. Thử lại'),
+          child: Text('$message Thử lại'),
         ),
       ),
     ),

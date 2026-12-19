@@ -157,7 +157,7 @@ void main() {
       expect(find.text('Phở bò'), findsOneWidget);
     });
 
-    testWidgets('ComposeScreen hiện banner chung và thử lại thành công', (
+    testWidgets('ComposeScreen chỉ đăng lại sau khi kiểm tra và xác nhận', (
       WidgetTester tester,
     ) async {
       final _UnavailableContentGateway gateway = _UnavailableContentGateway();
@@ -191,15 +191,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(gateway.createCalls, 1);
-      expect(find.byType(ServiceUnavailableBanner), findsOneWidget);
-      expect(
-        find.text(ServiceUnavailableBanner.defaultMessage),
-        findsOneWidget,
-      );
-
+      expect(find.text('Thử lại'), findsNothing);
+      expect(find.textContaining('Chưa thấy bài tương tự'), findsOneWidget);
       gateway.failCreate = false;
-      await tester.ensureVisible(find.text('Thử lại'));
-      await tester.tap(find.text('Thử lại'));
+      await tester.ensureVisible(find.text('Đăng lại…'));
+      await tester.tap(find.text('Đăng lại…'));
+      await tester.pumpAndSettle();
+      expect(gateway.createCalls, 1);
+      await tester.tap(find.text('Vẫn đăng lại'));
       await tester.pumpAndSettle();
 
       expect(gateway.createCalls, 2);

@@ -31,6 +31,9 @@ class PostEditorController extends ChangeNotifier {
   JsonMap initialFields = {};
   final List<UploadDraft> images = [];
   bool busy = false, outcomeUnknown = false;
+  bool checkingPosts = false;
+  bool checkFailed = false;
+  List<PostData>? possibleMatches;
   AppFailure? failure;
   bool _disposed = false;
 
@@ -118,7 +121,45 @@ class PostEditorController extends ChangeNotifier {
     }
   }
 
-  Future<PostData?> submit(JsonMap fields) async {
+  // A downstream read can fail after createPost has already committed.
+  // A similar recent post is evidence for the author, not a unique receipt.
+  Future<void> checkRecentPosts(String name, String caption) async {
+    if (!outcomeUnknown || editing != null || checkingPosts || busy) return;
+    checkingPosts = true;
+    checkFailed = false;
+    possibleMatches = null;
+    emit();
+    try {
+      final page = await gateway.myPosts();
+      possibleMatches = page.posts
+          .where(
+            (post) =>
+                post.dishName.trim() == name && post.caption.trim() == caption,
+          )
+          .toList();
+    } on Exception {
+      checkFailed = true;
+    } finally {
+      checkingPosts = false;
+      emit();
+    }
+  }
+
+  bool get canConfirmResend =>
+      outcomeUnknown &&
+      editing == null &&
+      !busy &&
+      !checkingPosts &&
+      (possibleMatches != null || checkFailed);
+
+  Future<PostData?> submit(
+    JsonMap fields, {
+    bool confirmedResend = false,
+  }) async {
+    if (confirmedResend) {
+      if (!canConfirmResend) return null;
+      outcomeUnknown = false;
+    }
     if (!canSubmit) {
       if (!busy && !outcomeUnknown) {
         failure = AppFailure(FailureKind.validation);
@@ -127,6 +168,8 @@ class PostEditorController extends ChangeNotifier {
       return null;
     }
     busy = true;
+    possibleMatches = null;
+    checkFailed = false;
     failure = null;
     emit();
     try {
@@ -160,7 +203,9 @@ class PostEditorController extends ChangeNotifier {
           : await gateway.update(editing!.id, input);
     } on ContentFailure catch (error) {
       failure = error.failure;
-      outcomeUnknown = failure!.kind == FailureKind.outcomeUnknown;
+      outcomeUnknown =
+          failure!.kind == FailureKind.outcomeUnknown ||
+          (editing == null && failure!.kind == FailureKind.serviceUnavailable);
       if (failure!.kind == FailureKind.validation) {
         for (final entry in failure!.fieldErrors.entries) {
           final match = RegExp(
