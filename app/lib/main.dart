@@ -14,10 +14,11 @@ import 'core/session/session_store.dart';
 import 'core/theme/app_theme.dart';
 import 'core/transport/graphql_transport.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/app_home.dart';
+import 'repositories/content_repository.dart';
 import 'features/auth/recovery_screen.dart';
 import 'features/auth/session_controller.dart';
 import 'features/smoke/smoke_controller.dart';
-import 'features/smoke/smoke_repository.dart';
 import 'features/smoke/smoke_screen.dart';
 
 void main() {
@@ -34,7 +35,7 @@ final class ToMateToApp extends StatefulWidget {
 final class _ToMateToAppState extends State<ToMateToApp> {
   final http.Client _client = http.Client();
   late final GoRouter _router;
-  late final SmokeController _smoke;
+  late final SmokeController? _smoke;
   late final SessionController _session;
   final _navigation = NavigationContext();
 
@@ -69,20 +70,25 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       store,
       readDeviceId: loginDeviceId.read,
     );
-    _smoke = SmokeController(
-      transport == null ? null : SmokeRepository(transport),
-    );
+    _smoke = kDebugMode && endpoint == null ? SmokeController(null) : null;
     unawaited(_session.restore());
     _router = buildAppRouter(
       navigation: _navigation,
       home: (context) => ListenableBuilder(
         listenable: _session,
-        builder: (context, _) => Column(
-          children: [
-            Material(child: SafeArea(child: _accountActions(context))),
-            Expanded(child: SmokeScreen(controller: _smoke)),
-          ],
-        ),
+        builder: (context, _) => transport != null && endpoint != null
+            ? AppHome(
+                transport: transport,
+                gateway: GraphQLContentRepository(
+                  transport: transport,
+                  client: _client,
+                  session: _session,
+                  baseUri: endpoint,
+                ),
+                session: _session,
+                logout: () => _logout(context),
+              )
+            : _missingEndpointHome(context),
       ),
       authPage: (_, state) => AuthScreen(
         key: ValueKey(state.uri.path),
@@ -105,9 +111,34 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       } on FormatException {
         _navigation.clear();
       }
-      _smoke.reset();
+      _smoke?.reset();
       _router.go('/login', extra: true);
     };
+  }
+
+  Widget _missingEndpointHome(BuildContext context) {
+    if (!kDebugMode) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('ToMateTo')),
+        body: const SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Không thể kết nối với ToMateTo. Vui lòng liên hệ nhóm hỗ trợ.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        Material(child: SafeArea(child: _accountActions(context))),
+        Expanded(child: SmokeScreen(controller: _smoke!)),
+      ],
+    );
   }
 
   Widget _accountActions(BuildContext context, {String? target}) {
@@ -146,7 +177,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       if (!context.mounted) return;
       if (done) {
         _navigation.clear();
-        _smoke.reset();
+        _smoke?.reset();
         context.go('/');
         return;
       }
@@ -175,7 +206,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       if (!context.mounted) return;
       if (cleared) {
         _navigation.clear();
-        _smoke.reset();
+        _smoke?.reset();
         context.go('/');
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -196,7 +227,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
   @override
   void dispose() {
     _router.dispose();
-    _smoke.dispose();
+    _smoke?.dispose();
     _session.dispose();
     _client.close();
     super.dispose();

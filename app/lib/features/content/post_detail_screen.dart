@@ -24,11 +24,13 @@ class PostDetailScreen extends StatefulWidget {
     required this.id,
     required this.gateway,
     this.viewerId,
+    this.actions,
   });
 
   final String id;
   final ContentGateway gateway;
   final String? viewerId;
+  final Widget Function(PostData)? actions;
 
   @override
   State<PostDetailScreen> createState() => _PostDetailScreenState();
@@ -383,6 +385,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   ),
                 ),
               ],
+              if (widget.actions != null) widget.actions!(post),
               if (isOwner) ...[
                 const SizedBox(height: AppTokens.space16),
                 Wrap(

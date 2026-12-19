@@ -18,10 +18,20 @@ import 'post_card.dart';
 import 'post_detail_screen.dart';
 
 class ContentHome extends StatefulWidget {
-  const ContentHome({super.key, required this.gateway, this.session});
+  const ContentHome({
+    super.key,
+    required this.gateway,
+    this.session,
+    this.viewerId,
+    this.actions,
+    this.headerActions,
+  });
 
   final ContentGateway gateway;
   final SessionStore? session;
+  final String? viewerId;
+  final Widget Function(PostData)? actions;
+  final List<Widget>? headerActions;
 
   @override
   State<ContentHome> createState() => _ContentHomeState();
@@ -71,28 +81,34 @@ class _ContentHomeState extends State<ContentHome> {
 
   Widget _buildCard(BuildContext context, int index) {
     final post = controller.posts[index];
-    return PostCard(
+    final card = PostCard(
       post: post,
       index: index,
       resolveImageUri: widget.gateway.imageUri,
       onOpen: () async {
         final changed = await Navigator.of(context).push<bool>(
           MaterialPageRoute<bool>(
-            builder: (_) =>
-                PostDetailScreen(id: post.id, gateway: widget.gateway),
+            builder: (_) => PostDetailScreen(
+              id: post.id,
+              gateway: widget.gateway,
+              viewerId: widget.viewerId,
+              actions: widget.actions,
+            ),
           ),
         );
-        if (changed == true && mounted) {
+        if (mounted && (changed == true || widget.actions != null)) {
           await controller.refresh();
         }
       },
     );
+    if (widget.actions == null) return card;
+    return Column(children: [card, widget.actions!(post)]);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppTokens.canvas,
-    appBar: const BrandHeader(),
+    appBar: BrandHeader(actions: widget.headerActions),
     body: ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -138,7 +154,18 @@ class _ContentHomeState extends State<ContentHome> {
                     ),
                   ),
                 ),
-                if (controller.posts.isEmpty && controller.failed)
+                if (controller.trendingSwitchFailed)
+                  SliverToBoxAdapter(
+                    child: _centeredContent(
+                      _FeedErrorBanner(
+                        message: controller.posts.isEmpty
+                            ? 'Chưa tải được bài viết đang nổi.'
+                            : 'Chưa tải được bài viết đang nổi. Bạn đang xem bài viết mới nhất.',
+                        onRetry: () => controller.setMode('TRENDING'),
+                      ),
+                    ),
+                  )
+                else if (controller.posts.isEmpty && controller.failed)
                   SliverToBoxAdapter(
                     child: _centeredContent(
                       controller.failure?.kind == FailureKind.serviceUnavailable
@@ -199,7 +226,9 @@ class _ContentHomeState extends State<ContentHome> {
                       ),
                     ),
                   ),
-                if (controller.posts.isNotEmpty && controller.failed)
+                if (controller.posts.isNotEmpty &&
+                    controller.failed &&
+                    !controller.trendingSwitchFailed)
                   SliverToBoxAdapter(
                     child: _centeredContent(
                       controller.failure?.kind == FailureKind.serviceUnavailable
@@ -262,7 +291,11 @@ class _FeedModeChip extends StatelessWidget {
 }
 
 class _FeedErrorBanner extends StatelessWidget {
-  const _FeedErrorBanner({required this.onRetry});
+  const _FeedErrorBanner({
+    required this.onRetry,
+    this.message = 'Chưa tải được bài viết.',
+  });
+  final String message;
 
   final VoidCallback onRetry;
 
@@ -287,7 +320,7 @@ class _FeedErrorBanner extends StatelessWidget {
         child: TextButton(
           onPressed: onRetry,
           style: TextButton.styleFrom(foregroundColor: AppTokens.error),
-          child: const Text('Chưa tải được bài viết. Thử lại'),
+          child: Text('$message Thử lại'),
         ),
       ),
     ),

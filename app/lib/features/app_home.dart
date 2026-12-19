@@ -1,0 +1,250 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/result/result.dart';
+import '../core/transport/graphql_transport.dart';
+import '../repositories/content_repository.dart';
+import 'auth/session_controller.dart';
+import 'content/feed_screen.dart';
+import 'content/compose_screen.dart';
+import 'content/post_detail_screen.dart';
+import 'discovery/search_repository.dart';
+import 'discovery/search_screen.dart';
+import 'discovery/explore.dart';
+import 'profile/profile_controller.dart';
+import 'profile/profile_repository.dart';
+import 'profile/profile_screen.dart';
+import 'social/collection_detail_screen.dart';
+import 'social/collection_list_screen.dart';
+import 'social/like_button.dart';
+import 'social/save_button.dart';
+import 'social/social_models.dart';
+import 'social/social_repository.dart';
+
+class AppHome extends StatelessWidget {
+  const AppHome({
+    super.key,
+    required this.transport,
+    required this.gateway,
+    required this.session,
+    required this.logout,
+  });
+  final GraphQLTransport transport;
+  final GraphQLContentRepository gateway;
+  final SessionController session;
+  final VoidCallback logout;
+
+  @override
+  Widget build(BuildContext context) {
+    final uid = session.userId;
+    final repo = SocialRepository(transport);
+    final nav = Navigator.of(context);
+    void login() => context.go('/login');
+    Future<void> page(Widget child) async {
+      await nav.push(MaterialPageRoute<void>(builder: (_) => child));
+    }
+
+    late final Widget Function(PostData) actions;
+    void openPost(String id) {
+      nav.push(
+        MaterialPageRoute<bool>(
+          builder: (_) => PostDetailScreen(
+            id: id,
+            gateway: gateway,
+            viewerId: uid,
+            actions: actions,
+          ),
+        ),
+      );
+    }
+
+    Future<void> profile(String id) async {
+      final controller = ProfileController(
+        ProfileRepository(transport),
+        userId: id,
+      );
+      await page(
+        ProfileScreen(
+          controller: controller,
+          isOwner: uid == id,
+          onOpenPost: openPost,
+        ),
+      );
+      controller.dispose();
+    }
+
+    Future<void> collection(CollectionSummary item) async {
+      final controller = CollectionDetailController(
+        repository: repo,
+        collection: item,
+      );
+      await page(
+        CollectionDetailScreen(
+          controller: controller,
+          onDeleted: () => nav.pop(),
+          onAuthRequired: login,
+          onOpenPost: (p) => nav.push(
+            MaterialPageRoute<bool>(
+              builder: (_) => PostDetailScreen(
+                id: p.postId,
+                gateway: gateway,
+                viewerId: uid,
+                actions: actions,
+              ),
+            ),
+          ),
+        ),
+      );
+      controller.dispose();
+    }
+
+    Future<void> collections() async {
+      final controller = CollectionListController(repo);
+      await page(
+        CollectionListScreen(
+          controller: controller,
+          onAuthRequired: login,
+          onOpenCollection: (item) async {
+            await collection(item);
+            if (context.mounted) await controller.load();
+          },
+        ),
+      );
+      controller.dispose();
+    }
+
+    actions = (post) => _PostActions(
+      key: ObjectKey(post),
+      post: post,
+      repo: repo,
+      login: login,
+      openAuthor: () => profile(post.author['id'] as String),
+      openSaved: () async {
+        final r = await repo.savedCollection(postId: post.id);
+        if (!context.mounted) return;
+        if (r is Success<CollectionSummary?> && r.value != null) {
+          await collection(r.value!);
+        } else {
+          await collections();
+        }
+      },
+    );
+    return ContentHome(
+      key: ValueKey(uid),
+      gateway: gateway,
+      session: session,
+      viewerId: uid,
+      actions: actions,
+      headerActions: [
+        IconButton(
+          tooltip: 'Tìm kiếm',
+          icon: const Icon(Icons.search),
+          onPressed: () => page(
+            DiscoverySearchScreen(
+              repository: DiscoverySearchRepository(transport),
+              onOpenPost: openPost,
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Khám phá',
+          icon: const Icon(Icons.explore_outlined),
+          onPressed: () => page(
+            Explore(
+              transport: transport,
+              loggedIn: uid != null,
+              login: login,
+              onDraft: (draft) => nav.push(
+                MaterialPageRoute<Object?>(
+                  builder: (_) => ComposeScreen(gateway: gateway, draft: draft),
+                ),
+              ),
+              onOpenPost: openPost,
+            ),
+          ),
+        ),
+        if (uid == null)
+          TextButton(onPressed: login, child: const Text('Đăng nhập'))
+        else ...[
+          PopupMenuButton<String>(
+            tooltip: 'Tài khoản',
+            icon: const Icon(Icons.account_circle_outlined),
+            onSelected: (choice) {
+              if (choice == 'collections') {
+                collections();
+              } else if (choice == 'profile') {
+                profile(uid);
+              } else {
+                logout();
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'profile',
+                child: Text('Hồ sơ · ${session.displayName ?? ''}'),
+              ),
+              const PopupMenuItem(
+                value: 'collections',
+                child: Text('Bộ sưu tập'),
+              ),
+              const PopupMenuItem(value: 'logout', child: Text('Đăng xuất')),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PostActions extends StatefulWidget {
+  const _PostActions({
+    super.key,
+    required this.post,
+    required this.repo,
+    required this.login,
+    required this.openSaved,
+    required this.openAuthor,
+  });
+  final PostData post;
+  final SocialRepository repo;
+  final VoidCallback login, openSaved, openAuthor;
+  @override
+  State<_PostActions> createState() => _PostActionsState();
+}
+
+class _PostActionsState extends State<_PostActions> {
+  late final like = LikeController(
+    repository: widget.repo,
+    postId: widget.post.id,
+    initialLiked: widget.post.json['isLikedByViewer'] == true,
+    initialLikeCount: widget.post.json['likeCount'] as int,
+  );
+  late final save = SaveController(
+    repository: widget.repo,
+    postId: widget.post.id,
+    initialSaved: widget.post.json['isSavedByViewer'] == true,
+  );
+  @override
+  Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      LikeButton(controller: like, onAuthRequired: widget.login),
+      SaveButton(
+        controller: save,
+        onAuthRequired: widget.login,
+        onViewCollection: (_) => widget.openSaved(),
+      ),
+      if (widget.post.author['id'] is String)
+        TextButton(
+          onPressed: widget.openAuthor,
+          child: const Text('Xem tác giả'),
+        ),
+    ],
+  );
+  @override
+  void dispose() {
+    like.dispose();
+    save.dispose();
+    super.dispose();
+  }
+}
