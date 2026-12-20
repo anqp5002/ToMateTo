@@ -24,6 +24,7 @@ from tomateto.service_kit.errors import (
     SharedAuthorizationError,
     SharedIntegrationError,
 )
+from tomateto.service_kit.flow_trace import trace_step
 from tomateto.service_kit.principal import TEST_KEY, Principal, sign
 
 _SPOOFABLE_HEADERS: frozenset[str] = frozenset({"x-principal", "x-auth-error"})
@@ -328,6 +329,7 @@ def create_edge_app(
             auth_error=auth_error,
         )
         body = await request.body()
+        trace_step("edge.forward", request_id=request_id)
         try:
             upstream = await router_client.request(
                 request.method,

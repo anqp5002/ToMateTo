@@ -85,8 +85,9 @@ exclude = ["db/migrations/versions/"]
 [tool.pytest.ini_options]
 testpaths = ["tests", "../db/tests"]
 pythonpath = ["src", ".."]
-addopts = ["-ra", "-m", "not nfr and not redis"]
+addopts = ["-ra", "-m", "not nfr and not redis and not cluster"]
 markers = [
+  "cluster: Fault injection on a disposable Docker Compose cluster only",
   "nfr: NFR HTTP latency and upload benchmarks",
   "redis: Live Redis Streams relay and e2e tests",
 ]
