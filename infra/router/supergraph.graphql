@@ -1,10 +1,13 @@
 schema
   @link(url: "https://specs.apollo.dev/link/v1.0")
   @link(url: "https://specs.apollo.dev/join/v0.4", for: EXECUTION)
+  @link(url: "https://specs.apollo.dev/inaccessible/v0.2", for: SECURITY)
 {
   query: Query
   mutation: Mutation
 }
+
+directive @inaccessible on FIELD_DEFINITION | OBJECT | INTERFACE | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
 
 directive @join__directive(graphs: [join__Graph!], name: String!, args: join__DirectiveArguments) repeatable on SCHEMA | OBJECT | INTERFACE | FIELD_DEFINITION
 
@@ -435,6 +438,9 @@ type PublicUser
   id: ID!
   displayName: String @join__field(graph: IDENTITY)
   avatarUrl: String @join__field(graph: IDENTITY)
+  username: String @inaccessible @join__field(graph: IDENTITY)
+  bio: String @inaccessible @join__field(graph: IDENTITY)
+  visibleFields: [String!] @inaccessible @join__field(graph: IDENTITY)
 }
 
 type Query
