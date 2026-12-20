@@ -19,7 +19,7 @@ from tomateto.service_kit.errors import (
     ValidationError,
 )
 from tomateto.service_kit.pagination import StubPageRequest as PageRequest
-from tomateto.service_kit.principal import Principal, verify
+from tomateto.service_kit.principal import Principal, verify, verify_guest_read
 from tomateto.services.discovery.business.config import AssistantConfig
 from tomateto.services.discovery.business.trending_service import TrendingService
 from tomateto.services.discovery.contracts import BlockLookup
@@ -113,18 +113,24 @@ def get_trending_posts(
 ) -> JSONResponse:
     """Return paginated trending post IDs and scores for Content feed assembly."""
     principal = _verify_internal_principal(request)
-    if principal is None:
+    if principal is None and not verify_guest_read(
+        request.headers.get("x-principal"),
+        request.url.path + ("?" + request.url.query if request.url.query else ""),
+        request.headers.get("x-request-id", ""),
+        _resolve_signing_key(request),
+    ):
         return JSONResponse({"code": UNAUTHENTICATED}, status_code=401)
+    viewer_id = principal.user_id if principal else None
 
     mapper = ErrorMapper()
     try:
         parsed_run_id = _parse_run_id(run_id)
         page = PageRequest.from_input(first, after.strip() if after and after.strip() else None)
-        excluded = _excluded_users(request, principal.user_id)
+        excluded = _excluded_users(request, viewer_id) if viewer_id else frozenset()
         result = trending_service.list_trending_posts(
             parsed_run_id,
             page,
-            principal.user_id,
+            viewer_id,
             excluded_user_ids=excluded,
         )
     except DomainError as error:

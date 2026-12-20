@@ -7,7 +7,7 @@ from typing import Final
 
 from sqlalchemy.orm import Session
 
-from tomateto.service_kit.events import Event, EventBus, handle_once
+from tomateto.service_kit.events import Event, EventBus, accept_projection_event, handle_once
 from tomateto.services.social.dataaccess.author_post_repository import AuthorPostRepository
 
 SOCIAL_CONSUMER: Final[str] = "social"
@@ -30,9 +30,18 @@ def _parse_iso_datetime(raw: object) -> datetime:
 def _apply_author_post_event(session: Session, event: Event) -> None:
     repo = AuthorPostRepository(session)
     data = event.data
+    post_id = int(data["postId"])
+    if not accept_projection_event(
+        session,
+        event,
+        consumer=SOCIAL_CONSUMER,
+        resource=f"post:{post_id}",
+        deleted=event.type == "PostDeleted",
+    ):
+        return
     if event.type in {"PostCreated", "PostUpdated"}:
         repo.upsert(
-            post_id=int(data["postId"]),
+            post_id=post_id,
             author_id=int(data["authorId"]),
             dish_id=int(data["dishId"]),
             dish_name=str(data["dishName"]),
@@ -45,7 +54,7 @@ def _apply_author_post_event(session: Session, event: Event) -> None:
             updated_at=event.occurred_at,
         )
     elif event.type == "PostDeleted":
-        repo.delete_post(int(data["postId"]))
+        repo.delete_post(post_id)
 
 
 def handle_author_post_event(session: Session, event: Event) -> bool:

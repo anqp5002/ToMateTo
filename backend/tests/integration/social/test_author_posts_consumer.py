@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -149,3 +150,12 @@ def test_author_posts_consumer_lifecycle_and_idempotency(
         text("SELECT count(*) FROM processed_events WHERE consumer = 'social'")
     )
     assert int(processed_count or 0) == 3
+
+    # Distinct event IDs bypass ordinary deduplication.
+    late = replace(created, id=uuid4())
+    bus.deliver(session, late)
+    assert repo.find_visible(9001) is None
+    bus.deliver(
+        session, replace(created, id=uuid4(), data={**created.data, "postId": str(real_post_id)})
+    )
+    assert repo.find_visible(real_post_id) is None
