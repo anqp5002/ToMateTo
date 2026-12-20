@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 570" width="1060" height="570">
+<title>Thời gian xử lý một lượt thích từ Edge đến Notification</title>
+<rect width="1060" height="570" fill="#f8fafc"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#132b41">
+<text x="40" y="40" font-size="15" fill="#007968">ToMateTo  /  Sprint C  /  C-An2</text>
+<text x="40" y="82" font-size="31" font-weight="700">Từ lượt thích đến thông báo</text>
+<text x="1015" y="82" text-anchor="end" font-size="30">670.1 ms</text>
+<text x="40" y="112" font-size="15">20/12/2026  ·  01:40:12 UTC  ·  Thời gian tính từ lúc Edge chuyển yêu cầu</text>
+<text x="40" y="160" font-size="17" font-weight="600">Edge</text>
+<text x="210" y="160" font-size="15">Chuyển yêu cầu setLike</text>
+<path d="M452 154 H882" stroke="#d8e2ec" stroke-width="3"/>
+<path d="M452 154 H452.0" stroke="#007968" stroke-width="3"/>
+<circle cx="452.0" cy="154" r="6" fill="#007968"/>
+<text x="1015" y="160" text-anchor="end" >0.00 ms</text>
+<text x="40" y="206" font-size="17" font-weight="600">Apollo Router</text>
+<text x="210" y="206" font-size="15">Nhận yêu cầu GraphQL</text>
+<path d="M452 200 H882" stroke="#d8e2ec" stroke-width="3"/>
+<path d="M452 200 H453.49717337058394" stroke="#007968" stroke-width="3"/>
+<circle cx="453.49717337058394" cy="200" r="6" fill="#007968"/>
+<text x="1015" y="206" text-anchor="end" >2.33 ms</text>
+<text x="40" y="252" font-size="17" font-weight="600">Social</text>
+<text x="210" y="252" font-size="15">Lưu lượt thích và sự kiện</text>
+<path d="M452 246 H882" stroke="#d8e2ec" stroke-width="3"/>
+<path d="M452 246 H473.6355349403632" stroke="#007968" stroke-width="3"/>
+<circle cx="473.6355349403632" cy="246" r="6" fill="#007968"/>
+<text x="1015" y="252" text-anchor="end" >33.71 ms</text>
+<text x="40" y="298" font-size="17" font-weight="600">Redis Streams</text>
+<text x="210" y="298" font-size="15">Ghi sự kiện PostLiked</text>
+<path d="M452 292 H882" stroke="#d8e2ec" stroke-width="3"/>
+<path d="M452 292 H775.0730715044713" stroke="#a13c19" stroke-width="3"/>
+<circle cx="775.0730715044713" cy="292" r="6" fill="#a13c19"/>
+<text x="1015" y="298" text-anchor="end" >503.43 ms</text>
+<text x="40" y="344" font-size="17" font-weight="600">Outbox Relay</text>
+<text x="210" y="344" font-size="15">Nhận mã bản ghi từ Redis</text>
+<path d="M452 338 H882" stroke="#d8e2ec" stroke-width="3"/>
+<path d="M452 338 H775.8713928388074" stroke="#a13c19" stroke-width="3"/>
+<circle cx="775.8713928388074" cy="338" r="6" fill="#a13c19"/>
+<text x="1015" y="344" text-anchor="end" >504.68 ms</text>
+<text x="40" y="390" font-size="17" font-weight="600">Notification</text>
+<text x="210" y="390" font-size="15">Lưu thông báo và xác nhận</text>
+<path d="M452 384 H882" stroke="#d8e2ec" stroke-width="3"/>
+<path d="M452 384 H882.0" stroke="#a13c19" stroke-width="3"/>
+<circle cx="882.0" cy="384" r="6" fill="#a13c19"/>
+<text x="1015" y="390" text-anchor="end" >670.06 ms</text>
+<path d="M40 416 H1020" stroke="#cbd6e0"/>
+<text x="40" y="447" font-size="15">Request ID</text>
+<text x="210" y="447" font-family="monospace">4c2b3bd5-5769-4821-a281-a3f3a1198a74</text>
+<text x="40" y="476" font-size="15">Router trace ID</text>
+<text x="210" y="476" font-family="monospace">2c848adb77c71b2e3c05666ea6aebe64</text>
+<text x="40" y="505" font-size="15">PostLiked ID</text>
+<text x="210" y="505" font-family="monospace">99d02803-739c-4e7a-8981-974dc088280f</text>
+<text x="40" y="534" font-size="15">Redis stream ID</text>
+<text x="210" y="534" font-family="monospace">1797730812528-0</text>
+</g></svg>
