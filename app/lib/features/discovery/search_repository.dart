@@ -18,6 +18,7 @@ final class DiscoverySearchRepository {
   Future<Result<List<SearchHit>>> search(
     String query, {
     bool postsOnly = false,
+    String? type,
   }) async {
     final TransportResponse response = await _transport.query(
       r'''query DiscoverySearch($query: String!, $type: SearchType) {
@@ -29,7 +30,10 @@ final class DiscoverySearchRepository {
           } }
         }
       }''',
-      variables: {'query': query, if (postsOnly) 'type': 'POST'},
+      variables: {
+        'query': query,
+        if (postsOnly || type != null) 'type': postsOnly ? 'POST' : type,
+      },
     );
     if (!response.isSuccess) {
       return Result<List<SearchHit>>.failed(AppFailure.fromTransport(response));
