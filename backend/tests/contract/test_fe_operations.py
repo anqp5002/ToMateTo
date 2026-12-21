@@ -174,6 +174,7 @@ DISCOVERY_OPS = (
     "Conversation",
 )
 NOTIFICATION_OPS = ("Unread",)
+SOCIAL_READ_OPS = ("ReadPostLike",)
 SPRINT_B_IDENTITY_OPS = (
     "RegistrationUsername",
     "Login",
@@ -194,7 +195,11 @@ def checked_operations(app_lib_dir: Path) -> list[DartGraphQLOperation]:
     assert app_lib_dir.is_dir(), f"Missing app/lib directory: {app_lib_dir}"
     operations = extract_fe_operations(app_lib_dir)
     # Compare as multisets so a duplicate cannot hide a missing operation.
-    expected = SPRINT_A_OPS + DISCOVERY_OPS + NOTIFICATION_OPS + SPRINT_B_IDENTITY_OPS
+    expected = (
+        SPRINT_A_OPS + DISCOVERY_OPS + NOTIFICATION_OPS + SPRINT_B_IDENTITY_OPS + SOCIAL_READ_OPS
+    )
+    named = [op.name for op in operations if op.name != "<anonymous>"]
+    assert len(named) == len(set(named)), "Duplicate named Flutter GraphQL operations"
     assert sorted(op.name for op in operations) == sorted(expected)
     return operations
 
