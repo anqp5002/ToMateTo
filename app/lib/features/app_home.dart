@@ -113,7 +113,7 @@ class AppHome extends StatelessWidget {
       controller.dispose();
     }
 
-    actions = (post) => _PostActions(
+    actions = (post) => PostActions(
       key: ObjectKey(post),
       post: post,
       repo: repo,
@@ -196,8 +196,8 @@ class AppHome extends StatelessWidget {
   }
 }
 
-class _PostActions extends StatefulWidget {
-  const _PostActions({
+class PostActions extends StatefulWidget {
+  const PostActions({
     super.key,
     required this.post,
     required this.repo,
@@ -209,10 +209,10 @@ class _PostActions extends StatefulWidget {
   final SocialRepository repo;
   final VoidCallback login, openSaved, openAuthor;
   @override
-  State<_PostActions> createState() => _PostActionsState();
+  State<PostActions> createState() => _PostActionsState();
 }
 
-class _PostActionsState extends State<_PostActions> {
+class _PostActionsState extends State<PostActions> {
   late final like = LikeController(
     repository: widget.repo,
     postId: widget.post.id,

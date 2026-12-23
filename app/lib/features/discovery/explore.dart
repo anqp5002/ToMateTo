@@ -26,6 +26,8 @@ class Explore extends StatelessWidget {
     this.mapBuilder,
     this.notifications,
     this.onOpenNotification,
+    this.section,
+    this.onOpenSection,
   });
   final GraphQLTransport transport;
   // The shell can supply the same Edge endpoint and session with a longer HTTP deadline.
@@ -39,6 +41,8 @@ class Explore extends StatelessWidget {
   final PlacesMapBuilder? mapBuilder;
   final NotificationController? notifications;
   final OpenNotification? onOpenNotification;
+  final Section? section;
+  final ValueChanged<Section>? onOpenSection;
 
   Widget _page(BuildContext context, Section mode, String title) {
     final repository = DiscoveryRepository(transport);
@@ -100,6 +104,16 @@ class Explore extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final current = section;
+    if (current != null) {
+      return _page(context, current, switch (current) {
+        Section.trends => 'Xu hướng',
+        Section.places => 'Quán gần đây',
+        Section.dish => 'Hôm nay ăn gì?',
+        Section.assistant => 'Trợ lý món ăn',
+        Section.notifications => 'Thông báo',
+      });
+    }
     Widget tile(
       Section mode,
       String title,
@@ -118,7 +132,9 @@ class Explore extends StatelessWidget {
           title: Text(title),
           subtitle: Text(locked ? 'Đăng nhập để tiếp tục' : hint),
           trailing: Icon(locked ? Icons.lock_outline : Icons.chevron_right),
-          onTap: () => locked
+          onTap: () => onOpenSection != null
+              ? onOpenSection!(mode)
+              : locked
               ? login()
               : Navigator.of(context).push(
                   MaterialPageRoute<void>(

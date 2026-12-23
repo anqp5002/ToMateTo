@@ -25,6 +25,9 @@ class ContentHome extends StatefulWidget {
     this.viewerId,
     this.actions,
     this.headerActions,
+    this.openPost,
+    this.openComposer,
+    this.refreshRevision,
   });
 
   final ContentGateway gateway;
@@ -32,6 +35,9 @@ class ContentHome extends StatefulWidget {
   final String? viewerId;
   final Widget Function(PostData)? actions;
   final List<Widget>? headerActions;
+  final Future<bool?> Function(String id)? openPost;
+  final Future<Object?> Function()? openComposer;
+  final int? refreshRevision;
 
   @override
   State<ContentHome> createState() => _ContentHomeState();
@@ -40,14 +46,36 @@ class ContentHome extends StatefulWidget {
 class _ContentHomeState extends State<ContentHome> {
   late final FeedController controller = FeedController(widget.gateway)
     ..refresh();
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(ContentHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final revision = widget.refreshRevision;
+    if (revision == null || revision == oldWidget.refreshRevision) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision != widget.refreshRevision) return;
+      unawaited(controller.refresh());
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
+  }
 
   @override
   void dispose() {
+    _scroll.dispose();
     controller.dispose();
     super.dispose();
   }
 
   Future<void> compose() async {
+    final openComposer = widget.openComposer;
+    if (openComposer != null) {
+      final result = await openComposer();
+      if ((result is PostData || result == true) && mounted) {
+        await controller.refresh();
+      }
+      return;
+    }
     final session = widget.session;
     if (session != null) {
       final token = await session.readToken();
@@ -86,16 +114,19 @@ class _ContentHomeState extends State<ContentHome> {
       index: index,
       resolveImageUri: widget.gateway.imageUri,
       onOpen: () async {
-        final changed = await Navigator.of(context).push<bool>(
-          MaterialPageRoute<bool>(
-            builder: (_) => PostDetailScreen(
-              id: post.id,
-              gateway: widget.gateway,
-              viewerId: widget.viewerId,
-              actions: widget.actions,
-            ),
-          ),
-        );
+        final openPost = widget.openPost;
+        final changed = openPost != null
+            ? await openPost(post.id)
+            : await Navigator.of(context).push<bool>(
+                MaterialPageRoute<bool>(
+                  builder: (_) => PostDetailScreen(
+                    id: post.id,
+                    gateway: widget.gateway,
+                    viewerId: widget.viewerId,
+                    actions: widget.actions,
+                  ),
+                ),
+              );
         if (mounted && (changed == true || widget.actions != null)) {
           await controller.refresh();
         }
@@ -125,6 +156,7 @@ class _ContentHomeState extends State<ContentHome> {
               return false;
             },
             child: CustomScrollView(
+              controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(

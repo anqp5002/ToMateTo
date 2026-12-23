@@ -20,6 +20,7 @@ import 'features/auth/recovery_screen.dart';
 import 'features/auth/session_controller.dart';
 import 'features/smoke/smoke_controller.dart';
 import 'features/smoke/smoke_screen.dart';
+import 'features/web/web_content.dart';
 
 void main() {
   runApp(const ToMateToApp());
@@ -72,19 +73,41 @@ final class _ToMateToAppState extends State<ToMateToApp> {
     );
     _smoke = kDebugMode && endpoint == null ? SmokeController(null) : null;
     unawaited(_session.restore());
+    final gateway = transport == null || endpoint == null
+        ? null
+        : GraphQLContentRepository(
+            transport: transport,
+            client: _client,
+            session: _session,
+            baseUri: endpoint,
+          );
+    if (kIsWeb && gateway != null) {
+      GoRouter.optionURLReflectsImperativeAPIs = true;
+    }
     _router = buildAppRouter(
       navigation: _navigation,
+      webContent: kIsWeb && gateway != null && transport != null
+          ? WebContent(
+              gateway: gateway,
+              transport: transport,
+              assistantTransport: GraphQLTransport(
+                endpoint: transport.endpoint,
+                client: _client,
+                session: CallbackSessionStore(() => _session.readToken()),
+                timeout: const Duration(seconds: 30),
+                onSessionRejected: (token) =>
+                    _session.handleSessionRejected(token),
+              ),
+              session: _session,
+              logout: _logout,
+            ).routes
+          : null,
       home: (context) => ListenableBuilder(
         listenable: _session,
-        builder: (context, _) => transport != null && endpoint != null
+        builder: (context, _) => transport != null && gateway != null
             ? AppHome(
                 transport: transport,
-                gateway: GraphQLContentRepository(
-                  transport: transport,
-                  client: _client,
-                  session: _session,
-                  baseUri: endpoint,
-                ),
+                gateway: gateway,
                 session: _session,
                 logout: () => _logout(context),
               )
@@ -97,22 +120,34 @@ final class _ToMateToAppState extends State<ToMateToApp> {
         register: state.uri.path == '/register',
         initialEmail: state.extra is String ? state.extra! as String : '',
         expired: state.extra == true,
+        returnTarget: kIsWeb
+            ? InternalTarget.tryParse(state.uri.queryParameters['returnTo'])
+            : null,
       ),
       recoveryPage: (_, state) => RecoveryScreen(
         transport: transport,
         initialEmail: state.extra is String ? state.extra! as String : '',
+        loginLocation: kIsWeb
+            ? InternalTarget.tryParse(state.uri.queryParameters['returnTo'])
+                      ?.authPath('/login') ??
+                  '/login'
+            : '/login',
       ),
     );
     _session.onExpired = () {
       if (!mounted) return;
-      final path = _router.routeInformationProvider.value.uri.path;
+      final uri = _router.routeInformationProvider.value.uri;
+      final path = kIsWeb ? uri.toString() : uri.path;
       try {
         _navigation.rememberTarget(InternalTarget.parse(path));
       } on FormatException {
         _navigation.clear();
       }
       _smoke?.reset();
-      _router.go('/login', extra: true);
+      _router.go(
+        kIsWeb ? webLoginLocation(_navigation.back().path) : '/login',
+        extra: true,
+      );
     };
   }
 
