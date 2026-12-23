@@ -155,16 +155,22 @@ class PostFormFields extends StatelessWidget {
 }
 
 class ComposeScreen extends StatefulWidget {
-  const ComposeScreen({super.key, required this.gateway, this.draft});
+  const ComposeScreen({
+    super.key,
+    required this.gateway,
+    this.draft,
+    this.confirmDiscard = false,
+  });
   final Map<String, dynamic>? draft;
+  final bool confirmDiscard;
 
   final ContentGateway gateway;
 
   @override
-  State<ComposeScreen> createState() => _ComposeScreenState();
+  State<ComposeScreen> createState() => ComposeScreenState();
 }
 
-class _ComposeScreenState extends State<ComposeScreen> {
+class ComposeScreenState extends State<ComposeScreen> {
   late final PostEditorController controller = PostEditorController(
     widget.gateway,
   );
@@ -176,6 +182,49 @@ class _ComposeScreenState extends State<ComposeScreen> {
   final steps = TextEditingController();
   String? price;
   String? _nameError;
+  bool _finished = false;
+  Future<bool>? _exit;
+
+  Future<bool> confirmExit() {
+    final hasDraft =
+        [
+          name,
+          caption,
+          address,
+          restaurant,
+          ingredients,
+          steps,
+        ].any((field) => field.text.trim().isNotEmpty) ||
+        price != null ||
+        controller.images.isNotEmpty;
+    if (!widget.confirmDiscard || !hasDraft || _finished) {
+      return Future.value(true);
+    }
+    return _exit ??= showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Bỏ bản nháp?'),
+        content: const Text('Nội dung chưa đăng sẽ bị bỏ.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Tiếp tục soạn'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Bỏ bản nháp'),
+          ),
+        ],
+      ),
+    ).then((value) => value == true).whenComplete(() => _exit = null);
+  }
+
+  void _cancel() => Navigator.of(context).pop();
+
+  void _finish(Object result) {
+    _finished = true;
+    Navigator.of(context).pop(result);
+  }
 
   @override
   void initState() {
@@ -294,7 +343,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
     }, confirmedResend: confirmedResend);
     if (!mounted) return;
     if (post != null) {
-      Navigator.of(context).pop(post);
+      _finish(post);
     } else if (controller.outcomeUnknown) {
       await controller.checkRecentPosts(trimmedName, trimmedCaption);
     }
@@ -544,7 +593,15 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
       return Scaffold(
         backgroundColor: AppTokens.canvas,
-        appBar: const BrandHeader(),
+        appBar: BrandHeader(
+          leading: widget.confirmDiscard
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  tooltip: 'Quay lại',
+                  onPressed: _cancel,
+                )
+              : null,
+        ),
         body: SingleChildScrollView(
           child: AppPanel(
             title: 'Tạo bài đăng',
@@ -605,7 +662,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                               ),
                             ),
                           TextButton(
-                            onPressed: () => Navigator.of(context).pop(true),
+                            onPressed: () => _finish(true),
                             child: const Text('Bài đã có, về bảng tin'),
                           ),
                         ] else
@@ -656,10 +713,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     label: controller.busy ? 'Đang đăng…' : 'Đăng bài',
                     onPressed: submitDisabled ? null : submit,
                   ),
-                  SecondaryButton(
-                    label: 'Hủy',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
+                  SecondaryButton(label: 'Hủy', onPressed: _cancel),
                 ],
               ),
             ],

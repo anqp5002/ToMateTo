@@ -21,6 +21,7 @@ GoRouter buildAppRouter({
   Widget Function(BuildContext, GoRouterState)? authPage,
   Widget Function(BuildContext, GoRouterState)? recoveryPage,
   Widget Function(BuildContext, GoRouterState, String)? resourcePage,
+  RouteBase? webContent,
 }) {
   final Map<String, String> auth = {
     '/login': 'Đăng nhập',
@@ -30,7 +31,8 @@ GoRouter buildAppRouter({
   };
   return GoRouter(
     routes: <RouteBase>[
-      GoRoute(path: '/', builder: (context, state) => home(context)),
+      webContent ??
+          GoRoute(path: '/', builder: (context, state) => home(context)),
       for (final MapEntry<String, String> entry in auth.entries)
         GoRoute(
           path: entry.key,
@@ -58,18 +60,19 @@ GoRouter buildAppRouter({
             );
           },
         ),
-      for (final (String path, String title) in <(String, String)>[
-        ('/posts/:id', 'Chi tiết bài'),
-        ('/collections', 'Bộ sưu tập'),
-        ('/collections/:id', 'Chi tiết bộ sưu tập'),
-        ('/profiles/:id', 'Hồ sơ'),
-      ])
-        GoRoute(
-          path: path,
-          builder: (context, state) =>
-              resourcePage?.call(context, state, title) ??
-              PlaceholderScreen(title: title, onBack: () => context.go('/')),
-        ),
+      if (webContent == null)
+        for (final (String path, String title) in <(String, String)>[
+          ('/posts/:id', 'Chi tiết bài'),
+          ('/collections', 'Bộ sưu tập'),
+          ('/collections/:id', 'Chi tiết bộ sưu tập'),
+          ('/profiles/:id', 'Hồ sơ'),
+        ])
+          GoRoute(
+            path: path,
+            builder: (context, state) =>
+                resourcePage?.call(context, state, title) ??
+                PlaceholderScreen(title: title, onBack: () => context.go('/')),
+          ),
     ],
   );
 }
