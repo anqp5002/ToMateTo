@@ -7,9 +7,10 @@ import '../../core/result/result.dart';
 import 'profile_repository.dart';
 
 final class ProfileController extends ChangeNotifier {
-  ProfileController(this._repository, {required this.userId});
+  ProfileController(this._repository, {required this.userId, this.ownPosts});
   final ProfileRepository _repository;
   final String userId;
+  final Future<Result<Page<ProfilePost>>> Function(PageRequest)? ownPosts;
   Profile? profile;
   List<ProfilePost> posts = [];
   bool loading = false, loadingMore = false, hasMore = false;
@@ -19,6 +20,7 @@ final class ProfileController extends ChangeNotifier {
 
   Future<void> load() async {
     final generation = ++_generation;
+    profile = null;
     loading = true;
     loadingMore = false;
     failure = null;
@@ -34,6 +36,7 @@ final class ProfileController extends ChangeNotifier {
         this.failure = failure;
         loading = false;
         notifyListeners();
+        if (ownPosts != null) await loadMore(first: true);
       case Success<Profile>(:final value):
         profile = value;
         loading = false;
@@ -48,10 +51,11 @@ final class ProfileController extends ChangeNotifier {
     loadingMore = true;
     postsFailure = null;
     notifyListeners();
-    final result = await _repository.posts(
-      userId,
-      first ? PageRequest.first() : PageRequest.next(cursor!),
-    );
+    final request = first ? PageRequest.first() : PageRequest.next(cursor!);
+    final loadOwn = ownPosts;
+    final result = await (loadOwn == null
+        ? _repository.posts(userId, request)
+        : loadOwn(request));
     if (generation != _generation) return;
     loadingMore = false;
     switch (result) {
