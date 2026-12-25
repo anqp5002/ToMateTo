@@ -14,11 +14,13 @@ import 'core/session/session_store.dart';
 import 'core/theme/app_theme.dart';
 import 'core/transport/graphql_transport.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/app_home.dart';
+import 'repositories/content_repository.dart';
 import 'features/auth/recovery_screen.dart';
 import 'features/auth/session_controller.dart';
 import 'features/smoke/smoke_controller.dart';
-import 'features/smoke/smoke_repository.dart';
 import 'features/smoke/smoke_screen.dart';
+import 'features/web/web_content.dart';
 
 void main() {
   runApp(const ToMateToApp());
@@ -34,7 +36,7 @@ final class ToMateToApp extends StatefulWidget {
 final class _ToMateToAppState extends State<ToMateToApp> {
   final http.Client _client = http.Client();
   late final GoRouter _router;
-  late final SmokeController _smoke;
+  late final SmokeController? _smoke;
   late final SessionController _session;
   final _navigation = NavigationContext();
 
@@ -69,20 +71,47 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       store,
       readDeviceId: loginDeviceId.read,
     );
-    _smoke = SmokeController(
-      transport == null ? null : SmokeRepository(transport),
-    );
+    _smoke = kDebugMode && endpoint == null ? SmokeController(null) : null;
     unawaited(_session.restore());
+    final gateway = transport == null || endpoint == null
+        ? null
+        : GraphQLContentRepository(
+            transport: transport,
+            client: _client,
+            session: _session,
+            baseUri: endpoint,
+          );
+    if (kIsWeb && gateway != null) {
+      GoRouter.optionURLReflectsImperativeAPIs = true;
+    }
     _router = buildAppRouter(
       navigation: _navigation,
+      webContent: kIsWeb && gateway != null && transport != null
+          ? WebContent(
+              gateway: gateway,
+              transport: transport,
+              assistantTransport: GraphQLTransport(
+                endpoint: transport.endpoint,
+                client: _client,
+                session: CallbackSessionStore(() => _session.readToken()),
+                timeout: const Duration(seconds: 30),
+                onSessionRejected: (token) =>
+                    _session.handleSessionRejected(token),
+              ),
+              session: _session,
+              logout: _logout,
+            ).routes
+          : null,
       home: (context) => ListenableBuilder(
         listenable: _session,
-        builder: (context, _) => Column(
-          children: [
-            Material(child: SafeArea(child: _accountActions(context))),
-            Expanded(child: SmokeScreen(controller: _smoke)),
-          ],
-        ),
+        builder: (context, _) => transport != null && gateway != null
+            ? AppHome(
+                transport: transport,
+                gateway: gateway,
+                session: _session,
+                logout: () => _logout(context),
+              )
+            : _missingEndpointHome(context),
       ),
       authPage: (_, state) => AuthScreen(
         key: ValueKey(state.uri.path),
@@ -91,23 +120,60 @@ final class _ToMateToAppState extends State<ToMateToApp> {
         register: state.uri.path == '/register',
         initialEmail: state.extra is String ? state.extra! as String : '',
         expired: state.extra == true,
+        returnTarget: kIsWeb
+            ? InternalTarget.tryParse(state.uri.queryParameters['returnTo'])
+            : null,
       ),
       recoveryPage: (_, state) => RecoveryScreen(
         transport: transport,
         initialEmail: state.extra is String ? state.extra! as String : '',
+        loginLocation: kIsWeb
+            ? InternalTarget.tryParse(state.uri.queryParameters['returnTo'])
+                      ?.authPath('/login') ??
+                  '/login'
+            : '/login',
       ),
     );
     _session.onExpired = () {
       if (!mounted) return;
-      final path = _router.routeInformationProvider.value.uri.path;
+      final uri = _router.routeInformationProvider.value.uri;
+      final path = kIsWeb ? uri.toString() : uri.path;
       try {
         _navigation.rememberTarget(InternalTarget.parse(path));
       } on FormatException {
         _navigation.clear();
       }
-      _smoke.reset();
-      _router.go('/login', extra: true);
+      _smoke?.reset();
+      _router.go(
+        kIsWeb ? webLoginLocation(_navigation.back().path) : '/login',
+        extra: true,
+      );
     };
+  }
+
+  Widget _missingEndpointHome(BuildContext context) {
+    if (!kDebugMode) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('ToMateTo')),
+        body: const SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Không thể kết nối với ToMateTo. Vui lòng liên hệ nhóm hỗ trợ.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        Material(child: SafeArea(child: _accountActions(context))),
+        Expanded(child: SmokeScreen(controller: _smoke!)),
+      ],
+    );
   }
 
   Widget _accountActions(BuildContext context, {String? target}) {
@@ -146,7 +212,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       if (!context.mounted) return;
       if (done) {
         _navigation.clear();
-        _smoke.reset();
+        _smoke?.reset();
         context.go('/');
         return;
       }
@@ -175,7 +241,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       if (!context.mounted) return;
       if (cleared) {
         _navigation.clear();
-        _smoke.reset();
+        _smoke?.reset();
         context.go('/');
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -196,7 +262,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
   @override
   void dispose() {
     _router.dispose();
-    _smoke.dispose();
+    _smoke?.dispose();
     _session.dispose();
     _client.close();
     super.dispose();

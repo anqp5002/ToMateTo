@@ -21,6 +21,7 @@ class AuthScreen extends StatefulWidget {
     required this.register,
     this.initialEmail = '',
     this.expired = false,
+    this.returnTarget,
   });
 
   final SessionController session;
@@ -28,6 +29,7 @@ class AuthScreen extends StatefulWidget {
   final bool register;
   final String initialEmail;
   final bool expired;
+  final InternalTarget? returnTarget;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -39,6 +41,13 @@ const _usernameTakenMessage =
     'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.';
 
 class _AuthScreenState extends State<AuthScreen> {
+  String _authPath(String path) => widget.returnTarget?.authPath(path) ?? path;
+  String get _backPath {
+    final target = widget.returnTarget;
+    if (target == null) return widget.navigation.back().path;
+    return target.requiresSession ? '/' : target.path;
+  }
+
   final _form = GlobalKey<FormState>();
   late final _email = TextEditingController(text: widget.initialEmail);
   final _username = TextEditingController();
@@ -124,7 +133,8 @@ class _AuthScreenState extends State<AuthScreen> {
         });
         return;
       }
-      context.go(widget.navigation.resume(true).path);
+      final destination = widget.navigation.resume(true);
+      context.go((widget.returnTarget ?? destination).path);
       return;
     }
     final failure = widget.session.failure;
@@ -224,9 +234,7 @@ class _AuthScreenState extends State<AuthScreen> {
         return Scaffold(
           appBar: AppBar(
             leading: BackButton(
-              onPressed: busy
-                  ? null
-                  : () => context.go(widget.navigation.back().path),
+              onPressed: busy ? null : () => context.go(_backPath),
             ),
             title: Text(title),
           ),
@@ -506,7 +514,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             onPressed: busy
                                 ? null
                                 : () => context.go(
-                                    '/forgot-password',
+                                    _authPath('/forgot-password'),
                                     extra: _email.text.trim(),
                                   ),
                             child: const Text('Quên mật khẩu?'),
@@ -515,7 +523,9 @@ class _AuthScreenState extends State<AuthScreen> {
                           onPressed: busy
                               ? null
                               : () => context.go(
-                                  widget.register ? '/login' : '/register',
+                                  _authPath(
+                                    widget.register ? '/login' : '/register',
+                                  ),
                                   extra: _email.text.trim(),
                                 ),
                           child: Text(

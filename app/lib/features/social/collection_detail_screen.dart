@@ -10,6 +10,7 @@ import '../../core/state/list_state.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/async_feedback.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
+import 'save_button.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
 
@@ -69,9 +70,10 @@ final class CollectionDetailController extends ChangeNotifier {
 
   Future<void> loadMore() async {
     final String? cursor = _state.nextCursor;
-    if (!_state.hasMore ||
+    if (_mutating ||
+        _state.phase != ListPhase.ready ||
+        !_state.hasMore ||
         cursor == null ||
-        _state.phase == ListPhase.loadingMore ||
         _disposed) {
       return;
     }
@@ -93,7 +95,10 @@ final class CollectionDetailController extends ChangeNotifier {
     }
     _state = switch (result) {
       Success<core.Page<SocialPostSummary>>(:final value) => _state.copyWith(
-        items: <SocialPostSummary>[..._state.items, ...value.items],
+        items: {
+          for (final item in [..._state.items, ...value.items])
+            item.postId: item,
+        }.values.toList(),
         nextCursor: value.nextCursor,
         hasMore: value.hasMore,
         clearCursor: !value.hasMore,
@@ -109,16 +114,37 @@ final class CollectionDetailController extends ChangeNotifier {
   }
 
   Future<AppFailure?> removePost(String postId) async {
-    if (_mutating || _disposed) {
-      return null;
+    if (_mutating ||
+        _disposed ||
+        _state.phase == ListPhase.loadingMore ||
+        !_state.items.any((p) => p.postId == postId)) {
+      return AppFailure(FailureKind.conflict);
     }
     _mutating = true;
     notifyListeners();
 
-    final Result<SaveState> result = await _repository.removeSavedPost(
-      postId: postId,
-      collectionId: _collection.isDefault ? null : _collection.id,
-    );
+    final id = _collection.isDefault ? null : _collection.id;
+    final Result<SaveState> result;
+    if (_repository.saves.containsKey(postId)) {
+      final shared = SaveController(
+        repository: _repository,
+        postId: postId,
+        initialSaved: true,
+      );
+      try {
+        final failure = await shared.removeSaved(collectionId: id);
+        result = failure == null
+            ? Result.success(shared.value)
+            : Result.failed(failure);
+      } finally {
+        shared.dispose();
+      }
+    } else {
+      result = await _repository.removeSavedPost(
+        postId: postId,
+        collectionId: id,
+      );
+    }
     if (_disposed) {
       return null;
     }
@@ -133,7 +159,9 @@ final class CollectionDetailController extends ChangeNotifier {
         );
         _state = _state.copyWith(
           items: remaining,
-          phase: remaining.isEmpty ? ListPhase.empty : ListPhase.ready,
+          phase: remaining.isEmpty && !_state.hasMore
+              ? ListPhase.empty
+              : ListPhase.ready,
         );
         notifyListeners();
         return null;
@@ -144,7 +172,7 @@ final class CollectionDetailController extends ChangeNotifier {
   }
 
   Future<Result<CollectionSummary>> rename(String rawName) async {
-    if (_collection.isDefault) {
+    if (_disposed || _mutating || _collection.isDefault) {
       return Result<CollectionSummary>.failed(
         AppFailure(FailureKind.forbidden, apiCode: 'FORBIDDEN'),
       );
@@ -178,7 +206,7 @@ final class CollectionDetailController extends ChangeNotifier {
   }
 
   Future<Result<bool>> deleteCollection() async {
-    if (_collection.isDefault) {
+    if (_disposed || _mutating || _collection.isDefault) {
       return Result<bool>.failed(
         AppFailure(FailureKind.forbidden, apiCode: 'FORBIDDEN'),
       );
@@ -375,7 +403,13 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             ],
           ],
         ),
-        body: _buildBody(context, state),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 840),
+            child: _buildBody(context, state),
+          ),
+        ),
       );
     },
   );
@@ -432,6 +466,7 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       case ListPhase.ready:
       case ListPhase.loadingMore:
         return ListView.separated(
+          key: PageStorageKey(widget.controller.collection.id),
           padding: const EdgeInsets.all(AppTokens.space16),
           itemCount: state.items.length + (state.hasMore ? 1 : 0),
           separatorBuilder: (BuildContext context, int index) =>
@@ -446,7 +481,9 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                       )
                     : OutlinedButton(
                         onPressed: widget.controller.loadMore,
-                        child: const Text('Tải thêm'),
+                        child: Text(
+                          state.failure == null ? 'Tải thêm' : 'Thử lại',
+                        ),
                       ),
               );
             }
@@ -461,7 +498,9 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 trailing: IconButton(
                   key: Key('remove_saved_post_${post.postId}'),
                   tooltip: 'Bỏ lưu',
-                  onPressed: widget.controller.isMutating
+                  onPressed:
+                      widget.controller.isMutating ||
+                          state.phase == ListPhase.loadingMore
                       ? null
                       : () => _handleRemovePost(post),
                   icon: const Icon(Icons.bookmark_remove_outlined),

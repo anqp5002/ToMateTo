@@ -11,6 +11,7 @@ import '../../shared/widgets/labeled_field.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
 import '../compose/post_editor_controller.dart';
 import 'content_tokens.dart';
+import 'post_detail_screen.dart';
 
 /// Shared form fields for creating and editing a post (MH-08 & MH-09).
 class PostFormFields extends StatelessWidget {
@@ -154,15 +155,22 @@ class PostFormFields extends StatelessWidget {
 }
 
 class ComposeScreen extends StatefulWidget {
-  const ComposeScreen({super.key, required this.gateway});
+  const ComposeScreen({
+    super.key,
+    required this.gateway,
+    this.draft,
+    this.confirmDiscard = false,
+  });
+  final Map<String, dynamic>? draft;
+  final bool confirmDiscard;
 
   final ContentGateway gateway;
 
   @override
-  State<ComposeScreen> createState() => _ComposeScreenState();
+  State<ComposeScreen> createState() => ComposeScreenState();
 }
 
-class _ComposeScreenState extends State<ComposeScreen> {
+class ComposeScreenState extends State<ComposeScreen> {
   late final PostEditorController controller = PostEditorController(
     widget.gateway,
   );
@@ -174,10 +182,64 @@ class _ComposeScreenState extends State<ComposeScreen> {
   final steps = TextEditingController();
   String? price;
   String? _nameError;
+  bool _finished = false;
+  Future<bool>? _exit;
+
+  Future<bool> confirmExit() {
+    final hasDraft =
+        [
+          name,
+          caption,
+          address,
+          restaurant,
+          ingredients,
+          steps,
+        ].any((field) => field.text.trim().isNotEmpty) ||
+        price != null ||
+        controller.images.isNotEmpty;
+    if (!widget.confirmDiscard || !hasDraft || _finished) {
+      return Future.value(true);
+    }
+    return _exit ??= showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Bỏ bản nháp?'),
+        content: const Text('Nội dung chưa đăng sẽ bị bỏ.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Tiếp tục soạn'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Bỏ bản nháp'),
+          ),
+        ],
+      ),
+    ).then((value) => value == true).whenComplete(() => _exit = null);
+  }
+
+  void _cancel() => Navigator.of(context).pop();
+
+  void _finish(Object result) {
+    _finished = true;
+    Navigator.of(context).pop(result);
+  }
 
   @override
   void initState() {
     super.initState();
+    final draft = widget.draft;
+    if (draft != null) {
+      name.text = draft['dishName'] as String? ?? '';
+      caption.text = draft['caption'] as String? ?? '';
+      restaurant.text = draft['restaurantName'] as String? ?? '';
+      final recipe = draft['recipe'];
+      if (recipe is Map) {
+        ingredients.text = (recipe['ingredients'] as List?)?.join('\n') ?? '';
+        steps.text = (recipe['instructions'] as List?)?.join('\n') ?? '';
+      }
+    }
     name.addListener(_clearNameErrorIfFilled);
   }
 
@@ -219,7 +281,31 @@ class _ComposeScreenState extends State<ComposeScreen> {
     }
   }
 
-  Future<void> submit() async {
+  Future<void> confirmResend() async {
+    if (!controller.canConfirmResend) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Đăng lại bài viết?'),
+        content: const Text(
+          'Bài trước có thể đã được lưu. Nếu tiếp tục, bạn có thể tạo hai bài giống nhau.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Quay lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Vẫn đăng lại'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true) await submit(confirmedResend: true);
+  }
+
+  Future<void> submit({bool confirmedResend = false}) async {
     final trimmedName = name.text.trim();
     if (trimmedName.isEmpty) {
       setState(() => _nameError = 'Vui lòng nhập tên món.');
@@ -254,8 +340,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
           'ingredients': ingredientList,
           'instructions': instructionList,
         },
-    });
-    if (mounted && post != null) Navigator.of(context).pop(post);
+    }, confirmedResend: confirmedResend);
+    if (!mounted) return;
+    if (post != null) {
+      _finish(post);
+    } else if (controller.outcomeUnknown) {
+      await controller.checkRecentPosts(trimmedName, trimmedCaption);
+    }
   }
 
   Widget _buildImageTile(UploadDraft image) {
@@ -502,7 +593,15 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
       return Scaffold(
         backgroundColor: AppTokens.canvas,
-        appBar: const BrandHeader(),
+        appBar: BrandHeader(
+          leading: widget.confirmDiscard
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  tooltip: 'Quay lại',
+                  onPressed: _cancel,
+                )
+              : null,
+        ),
         body: SingleChildScrollView(
           child: AppPanel(
             title: 'Tạo bài đăng',
@@ -534,43 +633,76 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Chưa nhận được kết quả đăng bài. Hãy kiểm tra bài của bạn trước khi đăng lại.',
-                        style: TextStyle(
-                          fontSize: AppTokens.body,
-                          color: AppTokens.error,
+                        'Chưa xác nhận được kết quả đăng bài. Bản nháp vẫn được giữ trên màn hình này.',
+                      ),
+                      if (controller.checkingPosts)
+                        const Text('Đang kiểm tra bài viết gần đây…')
+                      else ...[
+                        if (controller.checkFailed)
+                          const Text(
+                            'Chưa tải được bài viết của bạn. Hãy kiểm tra lại trước khi đăng lại.',
+                          )
+                        else if (controller.possibleMatches?.isNotEmpty ??
+                            false) ...[
+                          const Text(
+                            'Có bài trùng tên món và cảm nhận. Hãy mở để kiểm tra.',
+                          ),
+                          for (final candidate in controller.possibleMatches!)
+                            TextButton(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<bool>(
+                                  builder: (_) => PostDetailScreen(
+                                    id: candidate.id,
+                                    gateway: widget.gateway,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                'Xem bài ${candidate.dishName} (#${candidate.id})',
+                              ),
+                            ),
+                          TextButton(
+                            onPressed: () => _finish(true),
+                            child: const Text('Bài đã có, về bảng tin'),
+                          ),
+                        ] else
+                          const Text(
+                            'Chưa thấy bài tương tự trong các bài gần đây. Bài có thể chưa hiển thị.',
+                          ),
+                        TextButton(
+                          onPressed: () => controller.checkRecentPosts(
+                            name.text.trim(),
+                            caption.text.trim(),
+                          ),
+                          child: const Text('Kiểm tra lại'),
                         ),
-                      ),
-                      const SizedBox(height: AppTokens.space8),
-                      SecondaryButton(
-                        label: 'Kiểm tra bài viết của bạn',
-                        onPressed: () => Navigator.of(context).pop(true),
-                      ),
+                        if (controller.canConfirmResend)
+                          TextButton(
+                            onPressed: confirmResend,
+                            child: const Text('Đăng lại…'),
+                          ),
+                      ],
                     ],
                   ),
                 ),
               ] else if (controller.failure != null) ...[
                 const SizedBox(height: AppTokens.space16),
-                if (controller.failure!.kind == FailureKind.serviceUnavailable)
-                  ServiceUnavailableBanner(
-                    onRetry: submitDisabled ? null : submit,
-                  )
-                else
-                  Container(
-                    padding: const EdgeInsets.all(AppTokens.space12),
-                    decoration: BoxDecoration(
-                      color: AppTokens.errorBackground,
-                      borderRadius: BorderRadius.circular(
-                        AppTokens.controlRadius,
-                      ),
-                    ),
-                    child: const Text(
-                      'Chưa đăng được bài. Vui lòng kiểm tra dữ liệu và thử lại.',
-                      style: TextStyle(
-                        fontSize: AppTokens.body,
-                        color: AppTokens.error,
-                      ),
+                Container(
+                  padding: const EdgeInsets.all(AppTokens.space12),
+                  decoration: BoxDecoration(
+                    color: AppTokens.errorBackground,
+                    borderRadius: BorderRadius.circular(
+                      AppTokens.controlRadius,
                     ),
                   ),
+                  child: const Text(
+                    'Chưa đăng được bài. Vui lòng kiểm tra dữ liệu và thử lại.',
+                    style: TextStyle(
+                      fontSize: AppTokens.body,
+                      color: AppTokens.error,
+                    ),
+                  ),
+                ),
               ],
               const SizedBox(height: AppTokens.space16),
               Wrap(
@@ -581,10 +713,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     label: controller.busy ? 'Đang đăng…' : 'Đăng bài',
                     onPressed: submitDisabled ? null : submit,
                   ),
-                  SecondaryButton(
-                    label: 'Hủy',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
+                  SecondaryButton(label: 'Hủy', onPressed: _cancel),
                 ],
               ),
             ],

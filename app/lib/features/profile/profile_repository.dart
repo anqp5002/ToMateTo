@@ -40,12 +40,13 @@ final class ProfilePost {
   const ProfilePost({
     required this.id,
     this.caption,
+    this.title,
     this.imageUrl,
     required this.likeCount,
     required this.commentCount,
   });
   final String id;
-  final String? caption, imageUrl;
+  final String? caption, imageUrl, title;
   final int likeCount, commentCount;
   factory ProfilePost.fromJson(JsonMap json) => ProfilePost(
     id: json['postId'] as String,

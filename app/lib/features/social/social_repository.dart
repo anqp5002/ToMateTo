@@ -4,11 +4,17 @@ import '../../core/result/page_request.dart';
 import '../../core/result/result.dart';
 import '../../core/transport/graphql_transport.dart';
 import '../../core/transport/transport_response.dart';
+import 'post_action.dart';
 import 'social_models.dart';
 
 /// Repository GraphQL cho tương tác thích/lưu và bộ sưu tập (SPEC S9 mục 3).
 final class SocialRepository {
-  const SocialRepository(this._transport);
+  SocialRepository(this._transport);
+
+  // AppHome shares this repository across the feed and pushed routes.
+  final reconciliation = OutcomeReconciler();
+  final likes = <String, PostAction<LikeState>>{};
+  final saves = <String, PostAction<SaveState>>{};
 
   final GraphQLTransport _transport;
 
@@ -118,6 +124,40 @@ mutation DeleteCollection(\$collectionId: ID!) {
   }
 }''';
 
+  Future<Result<LikeState>> readLike(String postId) async {
+    final response = await _transport.query(
+      r'''query ReadPostLike($id: ID!) {
+        post(id: $id) { id isLikedByViewer likeCount }
+      }''',
+      variables: {'id': postId},
+      auth: AuthMode.required,
+    );
+    // Missing data or a transport failure is not evidence of a hidden post.
+    if (response.isSuccess &&
+        response.data?.containsKey('post') == true &&
+        response.data?['post'] == null) {
+      return Result.failed(AppFailure(FailureKind.notAvailable));
+    }
+    return _decodeObject(
+      response,
+      field: 'post',
+      mutation: false,
+      decode: (json) {
+        if (json['id'] != postId ||
+            json['isLikedByViewer'] is! bool ||
+            json['likeCount'] is! int ||
+            (json['likeCount'] as int) < 0) {
+          throw const FormatException();
+        }
+        return LikeState(
+          postId: postId,
+          liked: json['isLikedByViewer'] as bool,
+          likeCount: json['likeCount'] as int,
+        );
+      },
+    );
+  }
+
   Future<Result<LikeState>> setLike({
     required String postId,
     required bool liked,
@@ -130,7 +170,13 @@ mutation DeleteCollection(\$collectionId: ID!) {
       response,
       field: 'setLike',
       mutation: true,
-      decode: LikeState.fromJson,
+      decode: (json) {
+        final state = LikeState.fromJson(json);
+        if (state.postId != postId || state.likeCount < 0) {
+          throw const FormatException('Unexpected like result');
+        }
+        return state;
+      },
     );
   }
 
@@ -168,7 +214,16 @@ mutation DeleteCollection(\$collectionId: ID!) {
       response,
       field: 'removeSavedPost',
       mutation: true,
-      decode: SaveState.fromJson,
+      decode: (json) {
+        final result = SaveState.fromJson(json);
+        if (result.saved ||
+            (collectionId != null &&
+                result.collectionId != null &&
+                result.collectionId != collectionId)) {
+          throw const FormatException('Unexpected removal result');
+        }
+        return result;
+      },
     );
   }
 
@@ -220,6 +275,9 @@ mutation DeleteCollection(\$collectionId: ID!) {
       return Result<CollectionSummary?>.failed(
         AppFailure.fromTransport(response),
       );
+    }
+    if (!response.data!.containsKey('savedCollection')) {
+      return Result.failed(AppFailure(FailureKind.internalError));
     }
     final Object? raw = response.data?['savedCollection'];
     if (raw == null) {
@@ -288,8 +346,8 @@ mutation DeleteCollection(\$collectionId: ID!) {
     }
     final Object? payload = response.data?['deleteCollection'];
     final Object? success = payload is JsonMap ? payload['success'] : null;
-    return success is bool
-        ? Result<bool>.success(success)
+    return success == true
+        ? const Result<bool>.success(true)
         : Result<bool>.failed(
             AppFailure(
               FailureKind.outcomeUnknown,

@@ -1,17 +1,54 @@
 enum UserIntent { like, save, follow, createPost }
 
 final class InternalTarget {
+  static InternalTarget? tryParse(String? path) {
+    if (path == null) return null;
+    try {
+      return InternalTarget.parse(path);
+    } on FormatException {
+      return null;
+    }
+  }
+
   factory InternalTarget.parse(String path) {
     final Uri? uri = Uri.tryParse(path);
     final List<String>? parts = uri?.pathSegments;
     if (uri == null ||
         uri.hasScheme ||
         uri.hasAuthority ||
-        uri.hasQuery ||
+        (uri.hasQuery &&
+            (uri.path != '/search' ||
+                uri.queryParametersAll['q']?.length != 1 ||
+                uri.queryParametersAll.keys.any(
+                  (key) => key != 'q' && key != 'type',
+                ) ||
+                uri.queryParametersAll['type'] != null &&
+                    (uri.queryParametersAll['type']!.length != 1 ||
+                        !const {
+                          'DISH',
+                          'RESTAURANT',
+                          'POST',
+                        }.contains(uri.queryParameters['type'])))) ||
         uri.hasFragment ||
         !path.startsWith('/') ||
-        !(path == '/' ||
-            path == '/collections' ||
+        !(const {
+              '/',
+              '/collections',
+              '/explore',
+              '/trending',
+              '/nearby',
+              '/random',
+              '/notifications',
+              '/assistant',
+              '/me/edit',
+              '/posts/new',
+            }.contains(path) ||
+            uri.path == '/search' ||
+            parts != null &&
+                parts.length == 3 &&
+                parts.first == 'posts' &&
+                parts.last == 'edit' &&
+                RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(parts[1]) ||
             parts != null &&
                 parts.length == 2 &&
                 const {
@@ -27,6 +64,22 @@ final class InternalTarget {
 
   const InternalTarget._(this.path);
   final String path;
+
+  bool get requiresSession {
+    final route = Uri.parse(path).path;
+    return const {
+          '/posts/new',
+          '/assistant',
+          '/notifications',
+          '/collections',
+          '/me/edit',
+        }.contains(route) ||
+        route.startsWith('/collections/') ||
+        route.startsWith('/posts/') && route.endsWith('/edit');
+  }
+
+  String authPath(String authRoute) =>
+      Uri(path: authRoute, queryParameters: {'returnTo': path}).toString();
 }
 
 final class NavigationContext {

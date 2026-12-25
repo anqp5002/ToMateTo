@@ -51,6 +51,7 @@ void main() {
         });
 
         // Mạng gặp lỗi -> rollback về (false, 5), hiện snackbar, mở khoá submitting.
+        fake.enqueueNetworkError();
         pending.completeError(http.ClientException('Mất kết nối'));
         await tester.pumpAndSettle();
 
@@ -58,13 +59,28 @@ void main() {
         expect(controller.likeCount, 5);
         expect(controller.isSubmitting, isFalse);
         expect(find.text('5'), findsOneWidget);
-        expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+        expect(controller.stale, isTrue);
+        expect(find.byIcon(Icons.refresh), findsOneWidget);
         expect(
-          find.text('Chưa thích được bài. Vui lòng thử lại.'),
+          find.text('Chưa xác nhận lượt thích. Bấm để kiểm tra lại.'),
           findsOneWidget,
         );
 
-        // Không kẹt "đang gửi": bấm lại khi có mạng -> thành công.
+        // First click after a lost response only reads the confirmed state.
+        fake.enqueueData({
+          'post': {'id': '101', 'isLikedByViewer': false, 'likeCount': 5},
+        });
+        await tester.tap(find.byKey(const Key('like_button')));
+        await tester.pumpAndSettle();
+        expect(controller.stale, isFalse);
+        expect(fake.calls, hasLength(3));
+        expect(fake.calls.last.query, contains('ReadPostLike'));
+        expect(
+          fake.calls.where((call) => call.query.contains('setLike')),
+          hasLength(1),
+        );
+        expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+        // A new explicit tap can now perform a mutation.
         fake.enqueueData(<String, Object?>{
           'setLike': <String, Object?>{
             'postId': '101',

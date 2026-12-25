@@ -14,10 +14,12 @@ class RecoveryScreen extends StatefulWidget {
     super.key,
     required this.transport,
     this.initialEmail = '',
+    this.loginLocation = '/login',
   });
 
   final GraphQLTransport? transport;
   final String initialEmail;
+  final String loginLocation;
 
   @override
   State<RecoveryScreen> createState() => _RecoveryScreenState();
@@ -111,7 +113,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
     }
   }
 
-  void _login() => context.go('/login', extra: _email.text.trim());
+  void _login() => context.go(widget.loginLocation, extra: _email.text.trim());
 
   void _returnFromStage() {
     if (_controller.stage == RecoveryStage.otp ||
