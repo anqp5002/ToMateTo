@@ -33,6 +33,7 @@ services:
       CONTENT_URL: ${CONTENT_URL:-http://content:8000}
       INTERNAL_PRINCIPAL_KEY: ${INTERNAL_PRINCIPAL_KEY:-tomateto-dev-internal-key}
       JWT_SECRET: ${JWT_SECRET:-tomateto-dev-jwt-secret-change-me}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     ports:
       - "127.0.0.1:${EDGE_PORT:-8080}:8000"
     command:

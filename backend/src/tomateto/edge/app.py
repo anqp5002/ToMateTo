@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from tomateto.edge.auth_cache import (
@@ -44,6 +45,15 @@ _HOP_BY_HOP_HEADERS: frozenset[str] = frozenset(
 )
 
 
+_DEFAULT_DEV_CORS_REGEX = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+
+def _parse_cors_origins(raw: str | None) -> tuple[str, ...]:
+    if raw is None or not raw.strip():
+        return ()
+    return tuple(item.strip().rstrip("/") for item in raw.split(",") if item.strip())
+
+
 def _env_flag(name: str, *, default: bool) -> bool:
     raw = os.environ.get(name)
     if raw is None or not raw.strip():
@@ -64,6 +74,8 @@ class EdgeConfig:
     redis_url: str | None = None
     jwt_secret: str | None = field(default=None, repr=False)
     forward_unauthenticated_graphql: bool = True
+    cors_origins: tuple[str, ...] = ()
+    cors_origin_regex: str | None = _DEFAULT_DEV_CORS_REGEX
 
     @classmethod
     def from_env(cls) -> EdgeConfig:
@@ -71,6 +83,7 @@ class EdgeConfig:
         raw_key = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").strip()
         signing_key = raw_key.encode("utf-8") if raw_key else TEST_KEY
         jwt_secret = os.environ.get("EDGE_JWT_SECRET") or os.environ.get("JWT_SECRET") or None
+        explicit_origins = _parse_cors_origins(os.environ.get("CORS_ORIGINS"))
         return cls(
             identity_url=os.environ.get("IDENTITY_URL", "http://identity:8000").rstrip("/"),
             router_url=os.environ.get("ROUTER_URL", "http://router:4000").rstrip("/"),
@@ -83,6 +96,8 @@ class EdgeConfig:
             forward_unauthenticated_graphql=_env_flag(
                 "EDGE_FORWARD_UNAUTHENTICATED_GRAPHQL", default=True
             ),
+            cors_origins=explicit_origins,
+            cors_origin_regex=None if explicit_origins else _DEFAULT_DEV_CORS_REGEX,
         )
 
 
@@ -260,6 +275,18 @@ def create_edge_app(
             await application.state.content_client.aclose()
 
     application = FastAPI(title="ToMateTo Edge Proxy", version="0.1.0", lifespan=lifespan)
+    if resolved_config.cors_origins or resolved_config.cors_origin_regex:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(resolved_config.cors_origins),
+            allow_origin_regex=(
+                None if resolved_config.cors_origins else resolved_config.cors_origin_regex
+            ),
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "HEAD", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "X-Request-Id"],
+            expose_headers=["X-Request-Id"],
+        )
     application.state.edge_config = resolved_config
     application.state.edge_auth_cache = auth_cache or build_edge_auth_cache(
         resolved_config.redis_url
