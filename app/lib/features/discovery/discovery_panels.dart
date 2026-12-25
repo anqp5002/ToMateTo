@@ -23,7 +23,9 @@ class _Results<T> extends StatefulWidget {
 
 class _ResultsState<T> extends State<_Results<T>> {
   late Future<T> request = widget.load();
-  void reload() => setState(() => request = widget.load());
+  void reload() => setState(() {
+    request = widget.load();
+  });
 
   @override
   Widget build(BuildContext context) => FutureBuilder<T>(
