@@ -333,6 +333,20 @@ def test_internal_request_before_graphql_uses_service_database(
             getattr(app.state, f"{name}_engine").dispose()
 
 
+@pytest.mark.parametrize("order", [("content", "discovery"), ("discovery", "content")])
+def test_trigram_index_bootstrap(isolated_sb_engine: Engine, order: tuple[str, str]) -> None:
+    """#87: use only the common init script, without installing test extensions."""
+    with isolated_sb_engine.begin() as conn:
+        conn.exec_driver_sql(ROLES_SQL_PATH.read_text(encoding="utf-8"))
+        assert conn.scalar(text("SELECT to_regclass('content.dishes')")) is None
+        assert conn.scalar(text("SELECT 1 FROM pg_extension WHERE extname='pg_trgm'")) == 1
+    url = isolated_sb_engine.url.render_as_string(hide_password=False)
+    for name in order:
+        command.upgrade(_service_alembic_config(name, db_url=url), "head")
+    with isolated_sb_engine.connect() as conn:
+        assert conn.scalar(text("SELECT to_regclass('content.ix_dishes_name_search')"))
+
+
 def test_five_alembic_upgrades_and_role_isolation(isolated_sb_engine: Engine) -> None:
     """5 independent `alembic upgrade head` runs isolate tables & enforce role permissions."""
     _prepare_roles_and_extensions(isolated_sb_engine)

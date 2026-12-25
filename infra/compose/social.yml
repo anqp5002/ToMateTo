@@ -11,6 +11,7 @@ x-social-env: &social-env
   SERVICE_SCHEMA: social
   SOCIAL_DB_SCHEMA: social
   INTERNAL_PRINCIPAL_KEY: ${INTERNAL_PRINCIPAL_KEY:-tomateto-dev-internal-key}
+  IDENTITY_SERVICE_URL: ${IDENTITY_SERVICE_URL:-http://identity:8000}
   CONTENT_SERVICE_URL: ${CONTENT_SERVICE_URL:-http://content:8000}
 
 services:

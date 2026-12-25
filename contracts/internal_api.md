@@ -18,6 +18,10 @@ qua federation ở gateway.
   JSON `{"userId","jti","version"}` ký HMAC bằng khoá nội bộ
   (`service_kit.principal.sign` / `verify`). Test dùng `TEST_KEY` +
   `sign_for_test(user_id)`.
+- Riêng `GET /internal/trending/posts` cho khách, Content gửi `x-principal` dạng
+  `guest-v1.<chữ ký>` do `sign_guest_read` tạo cho đúng GET, đường dẫn kèm truy vấn
+  và `x-request-id`. Discovery kiểm chữ ký và chỉ đọc dữ liệu công khai với
+  `viewer_id=None`. Dạng này không cấp danh tính người dùng hoặc quyền ghi.
 - Mọi lời gọi kèm `x-request-id` để lần theo vết; timeout phía gọi **300 ms**.
 - Lỗi mạng/timeout phía gọi trả `INTEGRATION_UNAVAILABLE` cho client, không lộ
   chi tiết nội bộ (7.2-A).

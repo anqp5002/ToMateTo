@@ -37,6 +37,7 @@ from tomateto.services.content.presentation.content_graphql import (
     _viewer,
     _viewer_state_lookup,
     _write_policy,
+    create_post_view,
     input_value,
     mapped,
     request_page,
@@ -204,16 +205,7 @@ class ContentFederationMutation:
 
     @strawberry.mutation
     def create_post(self, info: Info[RequestContext, None], input: CreateInput) -> Post:
-        def execute() -> Post:
-            context = info.context
-            _verify(context)
-            viewer = _viewer(context)
-            saved = PostLifecycleService(
-                _session(context), _write_policy(context), _clock(context)
-            ).create_post(viewer, input_value(input))
-            return to_federated_post(_feed_service(context).get_post(saved.id, viewer))
-
-        return mapped(execute)
+        return mapped(lambda: to_federated_post(create_post_view(info.context, input)))
 
     @strawberry.mutation
     def update_post(

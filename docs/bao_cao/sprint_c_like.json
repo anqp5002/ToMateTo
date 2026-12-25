@@ -1,0 +1,37 @@
+{
+  "relay.published": {
+    "step": "relay.published",
+    "at": "2026-12-20T01:40:12.529244+00:00",
+    "request_id": null,
+    "event_id": "99d02803-739c-4e7a-8981-974dc088280f",
+    "stream_id": "1797730812528-0"
+  },
+  "notification.acked": {
+    "step": "notification.acked",
+    "at": "2026-12-20T01:40:12.694621+00:00",
+    "request_id": null,
+    "event_id": "99d02803-739c-4e7a-8981-974dc088280f",
+    "stream_id": "1797730812528-0"
+  },
+  "social.committed": {
+    "step": "social.committed",
+    "at": "2026-12-20T01:40:12.058279+00:00",
+    "request_id": "4c2b3bd5-5769-4821-a281-a3f3a1198a74",
+    "event_id": "99d02803-739c-4e7a-8981-974dc088280f",
+    "stream_id": null
+  },
+  "edge.forward": {
+    "step": "edge.forward",
+    "at": "2026-12-20T01:40:12.024565+00:00",
+    "request_id": "4c2b3bd5-5769-4821-a281-a3f3a1198a74",
+    "event_id": null,
+    "stream_id": null
+  },
+  "router.forward": {
+    "at": "2026-12-20T01:40:12.026898601Z",
+    "trace_id": "2c848adb77c71b2e3c05666ea6aebe64"
+  },
+  "redis.xadd": {
+    "at": "2026-12-20T01:40:12.528000+00:00"
+  }
+}

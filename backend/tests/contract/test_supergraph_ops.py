@@ -113,6 +113,8 @@ def compose_supergraph_schema(subgraphs: dict[str, str]) -> GraphQLSchema:
                 for field in defn.fields or ():
                     if field.name.value in _FEDERATION_INTERNAL_FIELDS:
                         continue
+                    if any(d.name.value == "inaccessible" for d in field.directives or ()):
+                        continue
                     is_external = any(d.name.value == "external" for d in (field.directives or ()))
                     if field.name.value not in field_map or not is_external:
                         field_map[field.name.value] = field
@@ -149,6 +151,12 @@ def test_five_subgraph_sdls_parse_and_match_committed_files() -> None:
         committed = SUBGRAPHS_DIR / f"{name}.graphql"
         assert committed.is_file(), f"Missing committed subgraph SDL: {committed}"
         assert sdl == committed.read_text(encoding="utf-8")
+
+
+def test_identity_lookup_fields_stay_off_public_user() -> None:
+    schema = compose_supergraph_schema(_subgraph_sdls())
+    assert validate(schema, parse("{post(id:1){author{username bio visibleFields}}}"))
+    assert not validate(schema, parse("{profile(userId:1){username bio visibleFields}}"))
 
 
 def test_all_fe_operations_validate_against_composed_supergraph() -> None:

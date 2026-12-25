@@ -32,6 +32,7 @@ from tomateto.services.social.business.block_cache import (
 from tomateto.services.social.contracts import VisiblePost
 from tomateto.services.social.federation import schema as social_federation_schema
 from tomateto.services.social.internal_api import router as social_internal_router
+from tomateto.services.social.profile_lookup import IdentityProfiles
 
 
 @dataclass
@@ -137,6 +138,15 @@ def create_app(
         return InternalPostVisibility(client, ctx=ctx)
 
     application.state.social_post_visibility_factory = _post_visibility_factory
+
+    identity_url = os.environ.get("IDENTITY_SERVICE_URL", "").strip()
+    if identity_url:
+        profiles_client = InternalClient(identity_url, signing_key=resolved_key)
+
+        def _profiles(ctx: RequestContext) -> IdentityProfiles:
+            return IdentityProfiles(profiles_client, ctx)
+
+        application.state.social_user_profile_lookup_factory = _profiles
 
     @application.get("/health")
     def health() -> dict[str, str]:

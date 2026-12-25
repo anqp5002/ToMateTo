@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.errors import UNAUTHENTICATED, AuthorizationError, NotFoundError
+from tomateto.service_kit.flow_trace import trace_step
 from tomateto.service_kit.policy import ResourceRef, WriteAction, WriteAuthorizationPolicy
 from tomateto.service_kit.principal import Principal
 from tomateto.service_kit.transaction import TransactionManager
@@ -75,6 +76,8 @@ class SocialInteractionService:
         post_id: int,
         liked: bool,
         principal: Principal | None,
+        *,
+        request_id: str | None = None,
     ) -> LikeStateData:
         """Đặt trạng thái thích của `principal` trên `post_id` và ghi `PostLiked` vào outbox."""
         self._policy.authorize_write(principal, WriteAction.LIKE)
@@ -95,13 +98,19 @@ class SocialInteractionService:
         def _apply() -> None:
             changed = self._likes.set_state(principal.user_id, post.post_id, liked)
             if changed:
-                SocialEvents.publish_post_liked(
+                event = SocialEvents.publish_post_liked(
                     self._session,
                     post_id=post.post_id,
                     liker_id=principal.user_id,
                     author_id=post.author_id,
                     liked=liked,
                 )
+                if event is not None:
+                    self._transaction.after_commit(
+                        lambda: trace_step(
+                            "social.committed", request_id=request_id, event_id=event.id
+                        )
+                    )
 
         self._transaction.run(_apply)
         like_count = self._likes.count_by_post(post.post_id)

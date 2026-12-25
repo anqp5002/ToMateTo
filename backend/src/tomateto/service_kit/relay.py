@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.events import Event
+from tomateto.service_kit.flow_trace import trace_step
 from tomateto.service_kit.stream import StreamTransport
 
 _SELECT_UNPUBLISHED = sa.text(
@@ -75,7 +76,8 @@ class OutboxRelay:
         published_count = 0
         for row in rows:
             event = _row_to_event(row)
-            self._transport.publish(event)
+            stream_id = self._transport.publish(event)
+            trace_step("relay.published", event_id=event.id, stream_id=stream_id)
             session.execute(
                 _MARK_PUBLISHED,
                 {"id": event.id, "published_at": self._clock.now()},

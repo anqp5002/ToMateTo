@@ -22,6 +22,9 @@ BEGIN
 END
 $$;
 
+-- Content và Discovery đều tạo chỉ mục trigram khi khởi động lần đầu (#87).
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+
 -- Tạo 5 schema riêng cho từng service.
 CREATE SCHEMA IF NOT EXISTS identity;
 CREATE SCHEMA IF NOT EXISTS content;

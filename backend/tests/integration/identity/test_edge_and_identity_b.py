@@ -710,8 +710,8 @@ def test_sql_public_user_batch_reader_compiles_single_in_query() -> None:
             executed_sql.append(str(compiled))
             return _FakeResult(
                 [
-                    (10, "Duy", avatar_uuid, ["displayName", "avatarUrl"], True),
-                    (11, "Đức", None, ["displayName"], True),
+                    (10, "Duy", avatar_uuid, ["displayName", "avatarUrl"], True, "duy", "bio"),
+                    (11, "Đức", None, ["displayName"], True, None, None),
                 ]
             )
 
@@ -723,6 +723,7 @@ def test_sql_public_user_batch_reader_compiles_single_in_query() -> None:
     assert set(result) == {10, 11}
     assert result[10].display_name == "Duy"
     assert result[10].avatar_media_id == avatar_uuid
+    assert result[10].username == "duy" and result[10].bio == "bio"
     assert result[11].public_profile_fields == ("displayName",)
 
 

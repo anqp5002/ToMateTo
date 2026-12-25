@@ -2,6 +2,7 @@
 # Tệp này là tệp .dockerignore có hiệu lực cho context đó.
 .git
 .venv
+**/.venv
 **/__pycache__
 **/*.py[cod]
 **/.pytest_cache

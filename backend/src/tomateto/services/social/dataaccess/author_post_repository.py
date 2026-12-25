@@ -75,7 +75,11 @@ class AuthorPostRepository:
             "updated_at": updated_at if updated_at is not None else func.now(),
         }
         self._session.execute(
-            stmt.on_conflict_do_update(index_elements=[AuthorPost.post_id], set_=set_cols)
+            stmt.on_conflict_do_update(
+                index_elements=[AuthorPost.post_id],
+                set_=set_cols,
+                where=AuthorPost.updated_at < stmt.excluded.updated_at if updated_at else None,
+            )
         )
 
     def delete_post(self, post_id: int) -> None:

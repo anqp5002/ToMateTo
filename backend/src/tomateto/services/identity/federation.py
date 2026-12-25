@@ -37,6 +37,8 @@ class PublicUserRecord:
     avatar_media_id: UUID | None
     public_profile_fields: tuple[str, ...]
     is_active: bool
+    username: str | None = None
+    bio: str | None = None
 
 
 class PublicUserBatchReader(Protocol):
@@ -62,6 +64,8 @@ class SqlPublicUserBatchReader:
             User.avatar_media_id,
             User.public_profile_fields,
             User.is_active,
+            User.username,
+            User.bio,
         ).where(User.id.in_(unique_ids))
         rows = self._session.execute(stmt).all()
         result: dict[int, PublicUserRecord] = {}
@@ -73,6 +77,8 @@ class SqlPublicUserBatchReader:
                 avatar_media_id=row[2],
                 public_profile_fields=tuple(row[3] or ()),
                 is_active=bool(row[4]),
+                username=row[5],
+                bio=row[6],
             )
         return result
 
@@ -101,6 +107,9 @@ def filter_public_user(
         id=strawberry.ID(str(record.user_id)),
         display_name=display_name,
         avatar_url=avatar_url,
+        username=record.username if is_owner or "username" in fields else None,
+        bio=record.bio if is_owner or "bio" in fields else None,
+        visible_fields=list(record.public_profile_fields),
     )
 
 
@@ -160,6 +169,10 @@ class PublicUser:
     id: strawberry.ID
     display_name: str | None = None
     avatar_url: str | None = None
+    # Only Social's batch lookup uses these fields. Keep them off the public graph.
+    username: str | None = strawberry.federation.field(inaccessible=True, default=None)
+    bio: str | None = strawberry.federation.field(inaccessible=True, default=None)
+    visible_fields: list[str] | None = strawberry.federation.field(inaccessible=True, default=None)
 
     @classmethod
     async def resolve_reference(

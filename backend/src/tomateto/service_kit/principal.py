@@ -128,6 +128,23 @@ def verify(header: str | None, key: bytes) -> Principal | None:
     return Principal(user_id=user_id, jti=jti, version=version)
 
 
+def sign_guest_read(target: str, request_id: str, key: bytes) -> str:
+    """Bind a guest GET to its exact path, query and request ID, never a user."""
+    if not key:
+        raise ValueError("Missing signing key")
+    data = json.dumps(["guest-v1", "GET", target, request_id], separators=(",", ":")).encode()
+    return "guest-v1." + _b64url_encode(hmac.digest(key, data, "sha256"))
+
+
+def verify_guest_read(header: str | None, target: str, request_id: str, key: bytes) -> bool:
+    return bool(
+        header
+        and header.isascii()
+        and request_id
+        and hmac.compare_digest(header, sign_guest_read(target, request_id, key))
+    )
+
+
 def sign_for_test(user_id: int) -> str:
     """Create a signed `x-principal` header for tests using `TEST_KEY`."""
     if type(user_id) is not int or user_id <= 0:

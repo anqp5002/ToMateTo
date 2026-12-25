@@ -360,20 +360,21 @@ class ContentQuery:
         return mapped(execute)
 
 
+def create_post_view(context: RequestContext, value: CreateInput) -> PostView:
+    """Return the new owner's post without a post-commit dependency on Social (#86)."""
+    _verify(context)
+    viewer = _viewer(context)
+    saved = PostLifecycleService(
+        _session(context), _write_policy(context), _clock(context)
+    ).create_post(viewer, input_value(value))
+    return _feed_service(context).get_post(saved.id, viewer, excluded_user_ids=())
+
+
 @strawberry.type
 class ContentMutation:
     @strawberry.mutation
     def create_post(self, info: Info[RequestContext, None], input: CreateInput) -> Post:
-        def execute() -> Post:
-            context = info.context
-            _verify(context)
-            viewer = _viewer(context)
-            saved = PostLifecycleService(
-                _session(context), _write_policy(context), _clock(context)
-            ).create_post(viewer, input_value(input))
-            return post_type(_feed_service(context).get_post(saved.id, viewer))
-
-        return mapped(execute)
+        return mapped(lambda: post_type(create_post_view(info.context, input)))
 
     @strawberry.mutation
     def update_post(

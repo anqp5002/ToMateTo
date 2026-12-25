@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from tomateto.service_kit.consumer_runner import ConsumerRunner
-from tomateto.service_kit.events import Event, EventBus, handle_once
+from tomateto.service_kit.events import Event, EventBus, accept_projection_event, handle_once
 from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
 
 DISCOVERY_CONSUMER = "discovery"
@@ -124,6 +124,16 @@ class DiscoveryEventConsumer:
     def _dispatch(self, session: Session, event: Event) -> None:
         repo = ReadModelRepository(session)
         data = event.data
+        if event.type in {"PostCreated", "PostUpdated", "PostDeleted", "PostLiked", "PostSaved"}:
+            post_id = _require_int(data, "postId")
+            if not accept_projection_event(
+                session,
+                event,
+                consumer=DISCOVERY_CONSUMER,
+                resource=f"post:{post_id}",
+                deleted=event.type == "PostDeleted",
+            ):
+                return
         if event.type in {"PostCreated", "PostUpdated"}:
             self._handle_post_upserted(repo, event, data)
             return
