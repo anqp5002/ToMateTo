@@ -10,14 +10,23 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from tomateto.service_kit.clock import FixedClock
 from tomateto.service_kit.consumer_runner import ConsumerRunner
+from tomateto.service_kit.events import Event
 from tomateto.service_kit.principal import ContentPrincipal
 from tomateto.service_kit.relay import OutboxRelay
 from tomateto.service_kit.stream import InMemoryStreamTransport
 from tomateto.services.content.business.contracts import ContentWritePolicy, PostInput
 from tomateto.services.content.business.post_service import PostLifecycleService
 from tomateto.services.discovery.consumers import register_consumers
+from tomateto.services.discovery.consumers.handlers import (
+    DISCOVERY_EVENT_TYPES,
+    DiscoveryEventConsumer,
+)
 from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
-from tomateto.services.social.consumers.author_posts import register_author_post_consumers
+from tomateto.services.social.consumers.author_posts import (
+    AUTHOR_POST_EVENT_TYPES,
+    handle_author_post_event,
+    register_author_post_consumers,
+)
 from tomateto.services.social.dataaccess.author_post_repository import AuthorPostRepository
 
 EVENTS = Path(__file__).resolve().parents[4] / "contracts" / "events" / "schema"
@@ -40,7 +49,9 @@ def test_content_outbox_reaches_both_read_models(session: Session, venue: str | 
     def deliver(event_type: str, caption: str | None) -> None:
         assert relay.run_once() == 1
         [event] = transport.messages_for(event_type)
-        schema = json.loads((EVENTS / f"{event_type}.v1.schema.json").read_text(encoding="utf8"))
+        schema = json.loads(
+            (EVENTS / f"{event_type}.v{event.version}.schema.json").read_text(encoding="utf8")
+        )
         jsonschema.validate(event.to_dict(), schema)
         transport.publish(event)
         for runner in (social, discovery):
@@ -71,3 +82,23 @@ def test_content_outbox_reaches_both_read_models(session: Session, venue: str | 
         deliver("PostUpdated", "Đã sửa")
         content.delete_post(owner, post.id)
         deliver("PostDeleted", None)
+
+
+# Exercise all published versions, even when a producer now emits only the latest.
+@pytest.mark.parametrize(
+    "sample",
+    sorted(
+        path
+        for path in EVENTS.parent.glob("*.json")
+        if path.name.split(".")[0] in DISCOVERY_EVENT_TYPES
+    ),
+    ids=lambda path: path.stem,
+)
+def test_published_event_is_consumed_once(session: Session, sample: Path) -> None:
+    event = Event.from_dict(json.loads(sample.read_text(encoding="utf-8")))
+    consumer = DiscoveryEventConsumer()
+    assert consumer.handle(session, event)
+    assert not consumer.handle(session, event)
+    if event.type in AUTHOR_POST_EVENT_TYPES:
+        assert handle_author_post_event(session, event)
+        assert not handle_author_post_event(session, event)

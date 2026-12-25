@@ -13,10 +13,11 @@ import 'package:tomateto/main.dart';
 import 'package:tomateto/shared/widgets/async_feedback.dart';
 
 void main() {
-  testWidgets('Flutter app opens the S8 screen', (tester) async {
+  testWidgets('Debug without GRAPHQL_URL opens SmokeScreen', (tester) async {
     await tester.pumpWidget(const ToMateToApp());
     expect(find.text('ToMateTo'), findsOneWidget);
-    expect(find.text('Kiểm tra kết nối S8'), findsOneWidget);
+    expect(find.byType(SmokeScreen), findsOneWidget);
+    expect(find.text('Cấu hình API để kiểm tra kết nối.'), findsOneWidget);
   });
 
   testWidgets('feedback displays loading, empty and retry', (tester) async {

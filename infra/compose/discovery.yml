@@ -43,6 +43,9 @@ services:
       <<: *discovery-env
       AI_PROVIDER_URL: ${AI_PROVIDER_URL:-}
       AI_PROVIDER_KEY: ${AI_PROVIDER_KEY:-}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-25}
+      ASSISTANT_DEFAULT_LATITUDE: ${ASSISTANT_DEFAULT_LATITUDE:-21.0285}
+      ASSISTANT_DEFAULT_LONGITUDE: ${ASSISTANT_DEFAULT_LONGITUDE:-105.8542}
     ports:
       - "127.0.0.1:${DISCOVERY_PORT:-8005}:8000"
     command: ["uvicorn", "tomateto.services.discovery.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

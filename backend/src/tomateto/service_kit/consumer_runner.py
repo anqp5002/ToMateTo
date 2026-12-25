@@ -8,6 +8,7 @@ from threading import Event as ThreadEvent
 from sqlalchemy.orm import Session
 
 from tomateto.service_kit.events import Event, EventBus, Handler, handle_once
+from tomateto.service_kit.flow_trace import trace_step
 from tomateto.service_kit.stream import StreamMessage, StreamTransport
 
 
@@ -91,6 +92,8 @@ class ConsumerRunner(EventBus):
             session.close()
 
         self._transport.ack(msg.stream, self._group, msg.message_id)
+        if did_process:
+            trace_step(f"{self._group}.acked", event_id=msg.event.id, stream_id=msg.message_id)
         return did_process
 
     def run_forever(

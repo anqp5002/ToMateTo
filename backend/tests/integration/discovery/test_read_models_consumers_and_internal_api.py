@@ -18,7 +18,7 @@ from tomateto.service_kit.consumer_runner import ConsumerRunner
 from tomateto.service_kit.events import Event
 from tomateto.service_kit.pagination import StubPageRequest as PageRequest
 from tomateto.service_kit.policy import WriteAuthorizationPolicy
-from tomateto.service_kit.principal import TEST_KEY, Principal
+from tomateto.service_kit.principal import TEST_KEY, Principal, sign_guest_read, verify
 from tomateto.service_kit.stream import InMemoryStreamTransport
 from tomateto.service_kit.testing import InMemoryBus, sign_for_test
 from tomateto.services.discovery.business.assistant_service import AssistantService
@@ -142,6 +142,11 @@ def test_consumers_are_idempotent_across_all_seven_event_types(session: Session)
     deleted = InMemoryBus.load_sample("PostDeleted")
     assert consumer.handle(session, deleted) is True
     assert consumer.handle(session, deleted) is False
+    # A late update with its own event ID must not reinsert deleted search results.
+    assert consumer.handle(
+        session, _make_event("PostUpdated", dict(updated.data), producer="content")
+    )
+    assert consumer.handle(session, _make_event("PostLiked", dict(liked.data), producer="social"))
     assert rm.get_search_document(501) is None
     assert rm.count_engagement(501, "LIKE") == 0
 
@@ -253,6 +258,14 @@ def test_internal_trending_posts_requires_principal_and_paginates(session: Sessi
     bad_auth = client.get("/internal/trending/posts", headers={"x-principal": "forged.token"})
     assert bad_auth.status_code == 401
     assert bad_auth.json() == {"code": "UNAUTHENTICATED"}
+
+    target = "/internal/trending/posts?first=3"
+    guest = sign_guest_read(target, "guest-test", TEST_KEY)
+    guest_headers = {"x-principal": guest, "x-request-id": "guest-test"}
+    assert verify(guest, TEST_KEY) is None
+    assert client.get(target, headers=guest_headers).status_code == 200
+    assert client.get(target + "0", headers=guest_headers).status_code == 401
+    assert client.get(target, headers={**guest_headers, "x-request-id": "other"}).status_code == 401
 
     headers = {"x-principal": sign_for_test(1)}
 

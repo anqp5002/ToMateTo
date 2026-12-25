@@ -12,6 +12,7 @@ from pathlib import Path
 from graphql import GraphQLSyntaxError, OperationDefinitionNode, parse, validate
 
 from tomateto.presentation.graphql.schema import schema
+from tomateto.services.notification.app import schema as notification_schema
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 APP_LIB_DIR = REPO_ROOT / "app" / "lib"
@@ -161,7 +162,19 @@ SPRINT_A_OPS = (
     "DeleteCollection",
     *(["<anonymous>"] * 6),
 )
-DISCOVERY_OPS = ("DiscoverySearch",)
+DISCOVERY_OPS = (
+    "DiscoverySearch",
+    "AskAssistant",
+    "RetryAssistant",
+    "UseAssistantDraft",
+    "Trends",
+    "Nearby",
+    "PickDish",
+    "Conversations",
+    "Conversation",
+)
+NOTIFICATION_OPS = ("Unread",)
+SOCIAL_READ_OPS = ("ReadPostLike",)
 SPRINT_B_IDENTITY_OPS = (
     "RegistrationUsername",
     "Login",
@@ -182,17 +195,24 @@ def checked_operations(app_lib_dir: Path) -> list[DartGraphQLOperation]:
     assert app_lib_dir.is_dir(), f"Missing app/lib directory: {app_lib_dir}"
     operations = extract_fe_operations(app_lib_dir)
     # Compare as multisets so a duplicate cannot hide a missing operation.
-    expected = SPRINT_A_OPS + DISCOVERY_OPS + SPRINT_B_IDENTITY_OPS
+    expected = (
+        SPRINT_A_OPS + DISCOVERY_OPS + NOTIFICATION_OPS + SPRINT_B_IDENTITY_OPS + SOCIAL_READ_OPS
+    )
+    named = [op.name for op in operations if op.name != "<anonymous>"]
+    assert len(named) == len(set(named)), "Duplicate named Flutter GraphQL operations"
     assert sorted(op.name for op in operations) == sorted(expected)
     return operations
 
 
-def test_all_fe_operations_are_valid_against_root_schema() -> None:
+def test_all_fe_operations_are_valid_against_serving_schemas() -> None:
     operations = checked_operations(APP_LIB_DIR)
     failures: list[str] = []
     for op in operations:
         document = parse(op.source)
-        errors = validate(schema._schema, document)
+        # Notification is served only by its subgraph. The composed schema
+        # is checked independently for every operation in test_supergraph_ops.
+        target = notification_schema if op.name in NOTIFICATION_OPS else schema
+        errors = validate(target._schema, document)
         if errors:
             err_msgs = "; ".join(e.message for e in errors)
             failures.append(f"{op.file} ({op.name}): {err_msgs}")

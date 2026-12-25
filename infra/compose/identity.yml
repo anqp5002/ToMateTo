@@ -16,10 +16,6 @@ x-identity-env: &identity-env
   OTP_PEPPER: ${OTP_PEPPER:-tomateto-dev-otp-pepper-change-me}
 
 services:
-  postgres:
-    volumes:
-      - ../../db/roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
-
   identity:
     build: *backend-build
     restart: unless-stopped

@@ -11,7 +11,7 @@ import httpx
 
 from tomateto.service_kit.errors import IntegrationError, map_http_error
 from tomateto.service_kit.graphql_context import RequestContext
-from tomateto.service_kit.principal import sign
+from tomateto.service_kit.principal import sign, sign_guest_read
 
 
 class InternalClient:
@@ -48,6 +48,10 @@ class InternalClient:
         """Issue a GET request carrying `x-request-id` and signed `x-principal`."""
         return self._request("GET", path, ctx=ctx)
 
+    def get_public(self, path: str, *, ctx: RequestContext) -> dict[str, Any]:
+        """Authenticated user or signed guest read on an explicitly public resource."""
+        return self._request("GET", path, ctx=ctx, allow_guest=True)
+
     def post(self, path: str, body: dict[str, Any], *, ctx: RequestContext) -> dict[str, Any]:
         """Issue a POST request carrying `x-request-id` and signed `x-principal`."""
         return self._request("POST", path, ctx=ctx, json_body=body)
@@ -59,8 +63,13 @@ class InternalClient:
         *,
         ctx: RequestContext,
         json_body: dict[str, Any] | None = None,
+        allow_guest: bool = False,
     ) -> dict[str, Any]:
         headers = self._build_headers(ctx)
+        if allow_guest and ctx.principal is None:
+            headers["x-principal"] = sign_guest_read(
+                path, headers["x-request-id"], self._resolve_signing_key()
+            )
         # Retry a transient read once within the original budget. A write may
         # already have committed even if its response never reached the caller.
         deadline = monotonic() + self._timeout_s

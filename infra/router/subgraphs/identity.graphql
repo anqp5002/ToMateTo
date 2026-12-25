@@ -1,4 +1,4 @@
-schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@key"]) {
+schema @link(url: "https://specs.apollo.dev/federation/v2.7", import: ["@inaccessible", "@key"]) {
   query: Query
   mutation: Mutation
 }
@@ -38,6 +38,9 @@ type PublicUser @key(fields: "id") {
   id: ID!
   displayName: String
   avatarUrl: String
+  username: String @inaccessible
+  bio: String @inaccessible
+  visibleFields: [String!] @inaccessible
 }
 
 type Query {

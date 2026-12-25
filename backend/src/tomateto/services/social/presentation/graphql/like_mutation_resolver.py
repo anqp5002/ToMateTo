@@ -53,6 +53,7 @@ class LikeMutation:
             parse_int_id(post_id, "postId"),
             liked,
             info.context.principal,
+            request_id=info.context.request_id,
         )
         return LikeState(
             post_id=strawberry.ID(str(result.post_id)),

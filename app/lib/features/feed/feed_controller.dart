@@ -16,6 +16,9 @@ final class FeedController extends ChangeNotifier {
   bool _disposed = false;
   String? _pendingRefreshMode;
 
+  bool get trendingSwitchFailed =>
+      failed && mode == 'LATEST' && _pendingRefreshMode == 'TRENDING';
+
   Future<void> refresh({String? feedMode}) async {
     _generation++;
     busy = false;

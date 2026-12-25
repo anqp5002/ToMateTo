@@ -131,6 +131,31 @@ def publish(
     return event
 
 
+def accept_projection_event(
+    session: Session, event: Event, *, consumer: str, resource: str, deleted: bool
+) -> bool:
+    """Guard projections with immutable IDs against late delivery after deletion.
+
+    Serialize even when the first message is a delete and no row exists to lock.
+    A terminal receipt is kept in the consumer schema in the same transaction
+    as deletion. Only IDs survive, never the deleted payload.
+    """
+    key = f"{consumer}:deleted:{resource}"
+    session.execute(
+        sa.text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key}
+    )
+    if session.scalar(
+        sa.text("SELECT 1 FROM processed_events WHERE consumer = :key LIMIT 1"), {"key": key}
+    ):
+        return False
+    if deleted:
+        session.execute(
+            _INSERT_PROCESSED,
+            {"consumer": key, "event_id": event.id, "processed_at": datetime.now(tz=UTC)},
+        )
+    return True
+
+
 def handle_once(
     session: Session,
     event: Event,

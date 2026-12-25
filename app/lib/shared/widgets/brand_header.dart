@@ -3,6 +3,23 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../features/content/content_tokens.dart';
 
+final class BrandHomeAction extends InheritedWidget {
+  const BrandHomeAction({
+    super.key,
+    required this.onPressed,
+    required super.child,
+  });
+
+  final VoidCallback? onPressed;
+
+  static VoidCallback? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BrandHomeAction>()?.onPressed;
+
+  @override
+  bool updateShouldNotify(BrandHomeAction oldWidget) =>
+      onPressed != oldWidget.onPressed;
+}
+
 final class BrandHeader extends StatelessWidget implements PreferredSizeWidget {
   const BrandHeader({super.key, this.leading, this.actions});
 
@@ -14,6 +31,16 @@ final class BrandHeader extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final goHome = BrandHomeAction.of(context);
+    const wordmark = Text(
+      '🍅 ToMateTo',
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: AppTokens.brandSize,
+        fontWeight: FontWeight.w800,
+        color: AppTokens.brand,
+      ),
+    );
     final bool canPop = Navigator.canPop(context);
     final Widget? leadingWidget =
         leading ??
@@ -45,16 +72,23 @@ final class BrandHeader extends StatelessWidget implements PreferredSizeWidget {
                   )
                 else
                   const SizedBox(width: AppTokens.space16),
-                const Expanded(
-                  child: Text(
-                    '🍅 ToMateTo',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppTokens.brandSize,
-                      fontWeight: FontWeight.w800,
-                      color: AppTokens.brand,
-                    ),
-                  ),
+                Expanded(
+                  child: goHome == null
+                      ? wordmark
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: Tooltip(
+                            message: 'Tải lại bảng tin',
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(0, AppTokens.minTouch),
+                              ),
+                              onPressed: goHome,
+                              child: wordmark,
+                            ),
+                          ),
+                        ),
                 ),
                 if (actions != null && actions!.isNotEmpty) ...<Widget>[
                   ...actions!,

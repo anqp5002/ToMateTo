@@ -10,6 +10,7 @@ fn filter_errors(response) {
         let allowed = ["UNAUTHENTICATED", "FORBIDDEN", "VALIDATION_FAILED",
                        "NOT_FOUND", "NOT_AVAILABLE", "ALREADY_EXISTS", "CONFLICT",
                        "RATE_LIMITED", "INTEGRATION_UNAVAILABLE", "INTERNAL_ERROR"];
+        if code == "SUBREQUEST_HTTP_ERROR" { code = "INTEGRATION_UNAVAILABLE"; }
         if !(code in allowed) { code = "INTERNAL_ERROR"; }
         let output = #{code: code};
         if type_of(ext.retryAfterSeconds) == "i64" && ext.retryAfterSeconds >= 0 {

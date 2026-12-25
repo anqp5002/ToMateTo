@@ -8,118 +8,72 @@ import '../../core/result/page_request.dart';
 import '../../core/result/result.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/async_feedback.dart';
+import 'post_action.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
 
-/// Controller trạng thái lưu bài lạc quan (WP43-S9.2, FE-SQ07).
-final class SaveController extends ChangeNotifier {
+final class SaveController extends PostActionController<SaveState> {
   SaveController({
-    required this._repository,
-    required this.postId,
+    required this.repository,
+    required String postId,
     required bool initialSaved,
     String? initialCollectionId,
-  }) : _saved = initialSaved,
-       _collectionId = initialCollectionId;
+  }) : super(
+         repository.saves,
+         postId,
+         SaveState(saved: initialSaved, collectionId: initialCollectionId),
+       );
 
-  final SocialRepository _repository;
-  final String postId;
+  final SocialRepository repository;
+  bool get saved => value.saved;
+  String? get collectionId => value.collectionId;
 
-  bool _saved;
-  String? _collectionId;
-  bool _isSubmitting = false;
-  AppFailure? _lastFailure;
-  bool _disposed = false;
-
-  SocialRepository get repository => _repository;
-  bool get saved => _saved;
-  String? get collectionId => _collectionId;
-  bool get isSubmitting => _isSubmitting;
-  AppFailure? get lastFailure => _lastFailure;
-
-  Future<AppFailure?> saveToCollection({String? collectionId}) async {
-    if (_isSubmitting || _disposed) {
-      return null;
-    }
-
-    final bool prevSaved = _saved;
-    final String? prevCollectionId = _collectionId;
-
-    _isSubmitting = true;
-    _lastFailure = null;
-    _saved = true;
-    if (collectionId != null) {
-      _collectionId = collectionId;
-    }
-    notifyListeners();
-
-    final Result<SaveState> result = await _repository.savePost(
-      postId: postId,
-      collectionId: collectionId,
-    );
-    if (_disposed) {
-      return null;
-    }
-    switch (result) {
-      case Success<SaveState>(:final value):
-        _saved = value.saved;
-        _collectionId = value.collectionId;
-        _lastFailure = null;
-        _isSubmitting = false;
-        notifyListeners();
-        return null;
-      case Failure<SaveState>(:final failure):
-        _saved = prevSaved;
-        _collectionId = prevCollectionId;
-        _lastFailure = failure;
-        _isSubmitting = false;
-        notifyListeners();
-        return failure;
-    }
-  }
-
-  Future<AppFailure?> removeSaved({String? collectionId}) async {
-    if (_isSubmitting || _disposed) {
-      return null;
-    }
-
-    final bool prevSaved = _saved;
-    final String? prevCollectionId = _collectionId;
-
-    _isSubmitting = true;
-    _lastFailure = null;
-    _saved = false;
-    notifyListeners();
-
-    final Result<SaveState> result = await _repository.removeSavedPost(
-      postId: postId,
-      collectionId: collectionId,
-    );
-    if (_disposed) {
-      return null;
-    }
-    switch (result) {
-      case Success<SaveState>(:final value):
-        _saved = value.saved;
-        _collectionId = value.collectionId;
-        _lastFailure = null;
-        _isSubmitting = false;
-        notifyListeners();
-        return null;
-      case Failure<SaveState>(:final failure):
-        _saved = prevSaved;
-        _collectionId = prevCollectionId;
-        _lastFailure = failure;
-        _isSubmitting = false;
-        notifyListeners();
-        return failure;
-    }
-  }
+  Future<AppFailure?> saveToCollection({String? collectionId}) =>
+      submit(SaveState(saved: true, collectionId: collectionId), () async {
+        final result = await repository.savePost(
+          postId: postId,
+          collectionId: collectionId,
+        );
+        if (result case Success<SaveState>(:final value)) {
+          if (!value.saved ||
+              (collectionId != null &&
+                  value.collectionId != null &&
+                  value.collectionId != collectionId)) {
+            return Result.failed(AppFailure(FailureKind.outcomeUnknown));
+          }
+          if (value.collectionId == null) {
+            if (collectionId != null) {
+              return Result.success(
+                SaveState(saved: true, collectionId: collectionId),
+              );
+            }
+            return result;
+          }
+        }
+        return result;
+      }, needsRead: (state) => state.collectionId == null);
 
   @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
+  Future<Result<SaveState>> readBack() async {
+    final result = await repository.reconciliation.run(
+      () => repository.savedCollection(postId: postId),
+    );
+    return switch (result) {
+      Success<CollectionSummary?>(:final value) => Result.success(
+        SaveState(saved: value != null, collectionId: value?.id),
+      ),
+      Failure<CollectionSummary?>(:final failure) => Result.failed(failure),
+    };
   }
+
+  // removeSavedPost only describes the targeted collection. Another one
+  // may still contain this post.
+  Future<AppFailure?> removeSaved({String? collectionId}) => submit(
+    const SaveState(saved: false),
+    () =>
+        repository.removeSavedPost(postId: postId, collectionId: collectionId),
+    needsRead: (_) => true,
+  );
 }
 
 /// Nút Lưu trên thẻ bài / chi tiết bài, mở sheet chọn bộ sưu tập (FE-SQ07).
@@ -136,19 +90,46 @@ final class SaveButton extends StatelessWidget {
   final ValueChanged<String>? onViewCollection;
 
   Future<void> _openPicker(BuildContext context) async {
+    if (controller.isSubmitting) return;
+    if (controller.stale) {
+      final failure = await controller.refresh();
+      if (!context.mounted) return;
+      if (failure?.kind == FailureKind.unauthenticated) {
+        onAuthRequired?.call();
+      } else if (failure != null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              controller.stale
+                  ? 'Chưa kiểm tra được trạng thái lưu.'
+                  : SocialErrorMessages.forSave(failure),
+            ),
+            action: controller.stale
+                ? SnackBarAction(
+                    label: 'Để sau',
+                    onPressed: controller.dismissStale,
+                  )
+                : null,
+          ),
+        );
+      }
+      return;
+    }
     final _SheetChoice? choice = await showModalBottomSheet<_SheetChoice>(
       context: context,
       builder: (BuildContext sheetContext) => _CollectionPickerSheet(
         repository: controller.repository,
         isCurrentlySaved: controller.saved,
+        savedId: controller.collectionId,
+        postId: controller.postId,
         onAuthRequired: onAuthRequired,
       ),
     );
-    if (choice == null || !context.mounted) {
+    if (choice == null || !context.mounted || controller.isSubmitting) {
       return;
     }
-    final AppFailure? failure = choice.removeFromDefault
-        ? await controller.removeSaved()
+    final AppFailure? failure = choice.remove
+        ? await controller.removeSaved(collectionId: choice.collectionId)
         : await controller.saveToCollection(collectionId: choice.collectionId);
     if (!context.mounted) {
       return;
@@ -164,26 +145,45 @@ final class SaveButton extends StatelessWidget {
       }
       messenger?.showSnackBar(
         SnackBar(
-          content: Text(SocialErrorMessages.forSave(failure)),
-          backgroundColor: AppTokens.error,
+          content: Text(
+            controller.reconciled || controller.stale
+                ? (controller.stale
+                      ? 'Chưa xác nhận trạng thái lưu. Bấm để kiểm tra lại.'
+                      : 'Đã tải lại trạng thái lưu. Hãy kiểm tra bộ sưu tập.')
+                : SocialErrorMessages.forSave(failure),
+          ),
+          action: controller.stale
+              ? SnackBarAction(
+                  label: 'Để sau',
+                  onPressed: controller.dismissStale,
+                )
+              : null,
+          backgroundColor: controller.reconciled ? null : AppTokens.error,
         ),
       );
       return;
     }
-    if (choice.removeFromDefault) {
+    if (!choice.remove && !controller.saved) {
       messenger?.showSnackBar(
-        const SnackBar(content: Text('Đã bỏ lưu khỏi mục Đã lưu.')),
+        const SnackBar(content: Text('Chưa xác nhận được bộ đã lưu.')),
       );
       return;
     }
     final String? savedId = controller.collectionId;
     messenger?.showSnackBar(
       SnackBar(
-        content: const Text('Đã lưu bài viết.'),
+        duration: const Duration(seconds: 3),
+        persist: false,
+        content: Text(
+          choice.remove ? 'Đã bỏ lưu khỏi bộ sưu tập.' : 'Đã lưu bài viết.',
+        ),
         action: savedId != null && onViewCollection != null
             ? SnackBarAction(
                 label: 'Xem bộ sưu tập',
-                onPressed: () => onViewCollection!(savedId),
+                onPressed: () {
+                  messenger.hideCurrentSnackBar();
+                  onViewCollection!(savedId);
+                },
               )
             : null,
       ),
@@ -196,27 +196,49 @@ final class SaveButton extends StatelessWidget {
     builder: (BuildContext context, Widget? child) {
       final bool isSaved = controller.saved;
       final bool busy = controller.isSubmitting;
-      return Semantics(
-        button: true,
-        label: isSaved ? 'Đã lưu bài viết' : 'Lưu bài viết',
-        child: InkWell(
-          key: const Key('save_button'),
-          borderRadius: BorderRadius.circular(AppTokens.chipRadius),
-          onTap: busy ? null : () => _openPicker(context),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: AppTokens.minTouch,
-              minHeight: AppTokens.minTouch,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.space8,
-                vertical: AppTokens.space4,
-              ),
-              child: Icon(
-                isSaved ? Icons.bookmark : Icons.bookmark_border,
-                color: isSaved ? AppTokens.brand : AppTokens.muted,
-                size: 22,
+      final deferred = controller.unverified && !controller.stale;
+      const warning = 'Chưa xác nhận với máy chủ';
+      return Tooltip(
+        message: deferred ? warning : '',
+        excludeFromSemantics: true,
+        child: Semantics(
+          hint: deferred ? warning : null,
+          button: true,
+          toggled: controller.unverified ? null : isSaved,
+          enabled: !busy,
+          label: controller.stale
+              ? 'Kiểm tra lại trạng thái lưu'
+              : isSaved
+              ? 'Đã lưu bài viết'
+              : 'Lưu bài viết',
+          child: InkWell(
+            key: const Key('save_button'),
+            hoverColor: AppTokens.errorBackground,
+            focusColor: AppTokens.focus.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(AppTokens.chipRadius),
+            onTap: busy ? null : () => _openPicker(context),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space8,
+                  vertical: AppTokens.space4,
+                ),
+                child: Icon(
+                  controller.stale
+                      ? Icons.refresh
+                      : deferred
+                      ? Icons.schedule
+                      : isSaved
+                      ? Icons.bookmark
+                      : Icons.bookmark_border,
+                  color: deferred
+                      ? AppTokens.muted
+                      : isSaved
+                      ? AppTokens.brand
+                      : AppTokens.muted,
+                  size: 22,
+                ),
               ),
             ),
           ),
@@ -227,24 +249,26 @@ final class SaveButton extends StatelessWidget {
 }
 
 final class _SheetChoice {
-  const _SheetChoice.save(this.collectionId) : removeFromDefault = false;
-  const _SheetChoice.removeDefault()
-    : collectionId = null,
-      removeFromDefault = true;
+  const _SheetChoice.save(this.collectionId) : remove = false;
+  const _SheetChoice.removeItem(this.collectionId) : remove = true;
 
   final String? collectionId;
-  final bool removeFromDefault;
+  final bool remove;
 }
 
 final class _CollectionPickerSheet extends StatefulWidget {
   const _CollectionPickerSheet({
     required this.repository,
     required this.isCurrentlySaved,
+    this.savedId,
+    required this.postId,
     this.onAuthRequired,
   });
 
   final SocialRepository repository;
   final bool isCurrentlySaved;
+  final String? savedId;
+  final String postId;
   final VoidCallback? onAuthRequired;
 
   @override
@@ -253,6 +277,9 @@ final class _CollectionPickerSheet extends StatefulWidget {
 
 final class _CollectionPickerSheetState extends State<_CollectionPickerSheet> {
   bool _loading = true;
+  String? _next;
+  late String? _savedId = widget.savedId;
+  bool _resolved = false;
   AppFailure? _failure;
   List<CollectionSummary> _collections = const <CollectionSummary>[];
 
@@ -267,15 +294,40 @@ final class _CollectionPickerSheetState extends State<_CollectionPickerSheet> {
       _loading = true;
       _failure = null;
     });
+    if (!_resolved && widget.isCurrentlySaved && _savedId == null) {
+      final saved = await widget.repository.savedCollection(
+        postId: widget.postId,
+      );
+      if (!mounted) return;
+      if (saved case Failure<CollectionSummary?>(:final failure)) {
+        setState(() {
+          _loading = false;
+          _failure = failure;
+        });
+        return;
+      }
+      _savedId = (saved as Success<CollectionSummary?>).value?.id;
+      _resolved = true;
+    }
+    final cursor = _next;
     final Result<core.Page<CollectionSummary>> result = await widget.repository
-        .myCollections(page: PageRequest.first(50));
+        .myCollections(
+          page: cursor == null
+              ? PageRequest.first(50)
+              : PageRequest.next(cursor, 50),
+        );
     if (!mounted) {
       return;
     }
     switch (result) {
       case Success<core.Page<CollectionSummary>>(:final value):
         setState(() {
-          _collections = value.items;
+          _collections = {
+            for (final c in [..._collections, ...value.items]) c.id: c,
+          }.values.toList();
+          _next = value.hasMore && value.nextCursor != cursor
+              ? value.nextCursor
+              : null;
           _loading = false;
         });
       case Failure<core.Page<CollectionSummary>>(:final failure):
@@ -296,9 +348,23 @@ final class _CollectionPickerSheetState extends State<_CollectionPickerSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text(
-              'Lưu vào bộ sưu tập',
-              style: Theme.of(context).textTheme.titleMedium,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Lưu vào bộ sưu tập',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Đóng',
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(48),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ),
             const SizedBox(height: AppTokens.space12),
             if (_loading)
@@ -353,6 +419,7 @@ final class _CollectionPickerSheetState extends State<_CollectionPickerSheet> {
                               : Icons.collections_bookmark_outlined,
                           color: AppTokens.brand,
                         ),
+                        selected: col.id == _savedId,
                         title: Text(col.name),
                         subtitle: Text('${col.itemCount} bài viết'),
                         onTap: () => Navigator.of(
@@ -362,13 +429,20 @@ final class _CollectionPickerSheetState extends State<_CollectionPickerSheet> {
                     },
                   ),
                 ),
-              if (widget.isCurrentlySaved)
+              if (_next != null)
+                TextButton(
+                  onPressed: _load,
+                  child: const Text('Tải thêm bộ sưu tập'),
+                ),
+              if (_savedId != null)
                 TextButton.icon(
                   onPressed: () =>
                       Navigator.of(context)
-                          .pop(const _SheetChoice.removeDefault()),
+                          .pop(_SheetChoice.removeItem(_savedId)),
                   icon: const Icon(Icons.bookmark_remove_outlined),
-                  label: const Text('Bỏ lưu khỏi Đã lưu'),
+                  label: Text(
+                    'Bỏ lưu khỏi ${_collections.where((c) => c.id == _savedId).firstOrNull?.name ?? "bộ đã lưu"}',
+                  ),
                 ),
             ],
           ],

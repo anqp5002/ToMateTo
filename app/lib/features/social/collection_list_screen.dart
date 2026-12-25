@@ -61,9 +61,10 @@ final class CollectionListController extends ChangeNotifier {
 
   Future<void> loadMore() async {
     final String? cursor = _state.nextCursor;
-    if (!_state.hasMore ||
+    if (_creating ||
+        _state.phase != ListPhase.ready ||
+        !_state.hasMore ||
         cursor == null ||
-        _state.phase == ListPhase.loadingMore ||
         _disposed) {
       return;
     }
@@ -82,7 +83,9 @@ final class CollectionListController extends ChangeNotifier {
     }
     _state = switch (result) {
       Success<core.Page<CollectionSummary>>(:final value) => _state.copyWith(
-        items: <CollectionSummary>[..._state.items, ...value.items],
+        items: {
+          for (final item in [..._state.items, ...value.items]) item.id: item,
+        }.values.toList(),
         nextCursor: value.nextCursor,
         hasMore: value.hasMore,
         clearCursor: !value.hasMore,
@@ -99,6 +102,12 @@ final class CollectionListController extends ChangeNotifier {
 
   /// Tạo bộ mới và cập nhật ngay danh sách hiện tại mà không cần tải lại app.
   Future<Result<CollectionSummary>> createCollection(String rawName) async {
+    if (_disposed ||
+        _creating ||
+        _state.phase == ListPhase.loadingMore ||
+        _state.phase == ListPhase.loading) {
+      return Result.failed(AppFailure(FailureKind.conflict));
+    }
     final String trimmed = rawName.trim();
     if (trimmed.isEmpty) {
       return Result<CollectionSummary>.failed(
@@ -231,7 +240,10 @@ final class _CollectionListScreenState extends State<CollectionListScreen> {
           actions: <Widget>[
             TextButton.icon(
               key: const Key('create_collection_button'),
-              onPressed: state.phase == ListPhase.loading
+              onPressed:
+                  widget.controller.isCreating ||
+                      state.phase == ListPhase.loadingMore ||
+                      state.phase == ListPhase.loading
                   ? null
                   : _showCreateDialog,
               icon: const Icon(Icons.add),
@@ -239,7 +251,13 @@ final class _CollectionListScreenState extends State<CollectionListScreen> {
             ),
           ],
         ),
-        body: _buildBody(context, state, failure),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 840),
+            child: _buildBody(context, state, failure),
+          ),
+        ),
       );
     },
   );
@@ -315,6 +333,7 @@ final class _CollectionListScreenState extends State<CollectionListScreen> {
       case ListPhase.ready:
       case ListPhase.loadingMore:
         return ListView.separated(
+          key: const PageStorageKey('collections'),
           padding: const EdgeInsets.all(AppTokens.space16),
           itemCount: state.items.length + (state.hasMore ? 1 : 0),
           separatorBuilder: (BuildContext context, int index) =>
@@ -329,7 +348,9 @@ final class _CollectionListScreenState extends State<CollectionListScreen> {
                       )
                     : OutlinedButton(
                         onPressed: widget.controller.loadMore,
-                        child: const Text('Tải thêm'),
+                        child: Text(
+                          state.failure == null ? 'Tải thêm' : 'Thử lại',
+                        ),
                       ),
               );
             }

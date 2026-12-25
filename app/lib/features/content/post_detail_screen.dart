@@ -24,11 +24,15 @@ class PostDetailScreen extends StatefulWidget {
     required this.id,
     required this.gateway,
     this.viewerId,
+    this.actions,
+    this.openEditor,
   });
 
   final String id;
   final ContentGateway gateway;
   final String? viewerId;
+  final Widget Function(PostData)? actions;
+  final Future<PostData?> Function(PostData post)? openEditor;
 
   @override
   State<PostDetailScreen> createState() => _PostDetailScreenState();
@@ -40,11 +44,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   bool _busy = false;
 
   Future<void> _editPost(PostData post) async {
-    final updated = await Navigator.of(context).push<PostData>(
-      MaterialPageRoute(
-        builder: (_) => EditPostScreen(post: post, gateway: widget.gateway),
-      ),
-    );
+    final openEditor = widget.openEditor;
+    final updated = openEditor != null
+        ? await openEditor(post)
+        : await Navigator.of(context).push<PostData>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  EditPostScreen(post: post, gateway: widget.gateway),
+            ),
+          );
     if (updated != null && mounted) {
       setState(() {
         _recipeExpanded = null;
@@ -383,6 +391,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   ),
                 ),
               ],
+              if (widget.actions != null) widget.actions!(post),
               if (isOwner) ...[
                 const SizedBox(height: AppTokens.space16),
                 Wrap(
