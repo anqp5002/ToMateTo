@@ -417,61 +417,61 @@ class _WebLayoutState extends State<_WebLayout> {
     final session = widget.session;
     final child = widget.child;
     return LayoutBuilder(
-    builder: (context, constraints) {
-      final showMenu = constraints.maxWidth >= _sideMenuMinWidth;
-      final wide = constraints.maxWidth >= 1280;
-      return Row(
-        children: [
-          if (showMenu)
-            Material(
-              color: AppTokens.surface,
-              child: SizedBox(
-                width: wide ? 228 : 172,
-                child: ListView(
-                  padding: const EdgeInsets.all(AppTokens.space12),
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.home_outlined),
-                      title: const Text('Bảng tin'),
-                      selected: path == '/' || path.startsWith('/posts/'),
-                      onTap: () => context.go('/'),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.bookmark_border),
-                      title: const Text('Bộ sưu tập'),
-                      selected: path.startsWith('/collections'),
-                      onTap: () => context.go('/collections'),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.add_circle_outline),
-                      title: const Text('Tạo bài'),
-                      selected: path == '/posts/new',
-                      onTap: () => context.go('/posts/new'),
-                    ),
-                    ListenableBuilder(
-                      listenable: session,
-                      builder: (context, _) {
-                        final id = session.userId;
-                        if (id == null) return const SizedBox.shrink();
-                        return ListTile(
-                          leading: const Icon(Icons.person_outline),
-                          title: const Text('Hồ sơ'),
-                          selected: path.startsWith('/profiles/'),
-                          onTap: () => context.go(WebContent._profile(id)),
-                        );
-                      },
-                    ),
-                  ],
+      builder: (context, constraints) {
+        final showMenu = constraints.maxWidth >= _sideMenuMinWidth;
+        final wide = constraints.maxWidth >= 1280;
+        return Row(
+          children: [
+            if (showMenu)
+              Material(
+                color: AppTokens.surface,
+                child: SizedBox(
+                  width: wide ? 228 : 172,
+                  child: ListView(
+                    padding: const EdgeInsets.all(AppTokens.space12),
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.home_outlined),
+                        title: const Text('Bảng tin'),
+                        selected: path == '/' || path.startsWith('/posts/'),
+                        onTap: () => context.go('/'),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.bookmark_border),
+                        title: const Text('Bộ sưu tập'),
+                        selected: path.startsWith('/collections'),
+                        onTap: () => context.go('/collections'),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.add_circle_outline),
+                        title: const Text('Tạo bài'),
+                        selected: path == '/posts/new',
+                        onTap: () => context.go('/posts/new'),
+                      ),
+                      ListenableBuilder(
+                        listenable: session,
+                        builder: (context, _) {
+                          final id = session.userId;
+                          if (id == null) return const SizedBox.shrink();
+                          return ListTile(
+                            leading: const Icon(Icons.person_outline),
+                            title: const Text('Hồ sơ'),
+                            selected: path.startsWith('/profiles/'),
+                            onTap: () => context.go(WebContent._profile(id)),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          if (showMenu)
-            const VerticalDivider(width: 1, color: AppTokens.border),
-          Expanded(key: const ValueKey('web-content'), child: child),
-        ],
-      );
-    },
-  );
+            if (showMenu)
+              const VerticalDivider(width: 1, color: AppTokens.border),
+            Expanded(key: const ValueKey('web-content'), child: child),
+          ],
+        );
+      },
+    );
   }
 }
 
