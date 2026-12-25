@@ -11,6 +11,7 @@ import 'content/post_detail_screen.dart';
 import 'discovery/search_repository.dart';
 import 'discovery/search_screen.dart';
 import 'discovery/explore.dart';
+import 'notifications/notification_screen.dart';
 import 'profile/profile_controller.dart';
 import 'profile/profile_repository.dart';
 import 'profile/profile_screen.dart';
@@ -28,8 +29,10 @@ class AppHome extends StatelessWidget {
     required this.gateway,
     required this.session,
     required this.logout,
+    this.assistantTransport,
   });
   final GraphQLTransport transport;
+  final GraphQLTransport? assistantTransport;
   final GraphQLContentRepository gateway;
   final SessionController session;
   final VoidCallback logout;
@@ -152,6 +155,7 @@ class AppHome extends StatelessWidget {
           onPressed: () => page(
             Explore(
               transport: transport,
+              assistantTransport: assistantTransport,
               loggedIn: uid != null,
               login: login,
               onDraft: (draft) => nav.push(
@@ -163,6 +167,24 @@ class AppHome extends StatelessWidget {
             ),
           ),
         ),
+        if (uid != null)
+          IconButton(
+            tooltip: 'Thông báo',
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => page(
+              NotificationScreen(
+                api: transport,
+                onOpen: (target, id) async {
+                  if (target == NotificationTarget.post) {
+                    openPost(id);
+                  } else {
+                    await profile(id);
+                  }
+                  return true;
+                },
+              ),
+            ),
+          ),
         if (uid == null)
           TextButton(onPressed: login, child: const Text('Đăng nhập'))
         else ...[

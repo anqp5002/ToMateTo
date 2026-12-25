@@ -84,20 +84,22 @@ final class _ToMateToAppState extends State<ToMateToApp> {
     if (kIsWeb && gateway != null) {
       GoRouter.optionURLReflectsImperativeAPIs = true;
     }
+    final GraphQLTransport? assistantTransport = transport == null
+        ? null
+        : GraphQLTransport(
+            endpoint: transport.endpoint,
+            client: _client,
+            session: CallbackSessionStore(() => _session.readToken()),
+            timeout: const Duration(seconds: 30),
+            onSessionRejected: (token) => _session.handleSessionRejected(token),
+          );
     _router = buildAppRouter(
       navigation: _navigation,
       webContent: kIsWeb && gateway != null && transport != null
           ? WebContent(
               gateway: gateway,
               transport: transport,
-              assistantTransport: GraphQLTransport(
-                endpoint: transport.endpoint,
-                client: _client,
-                session: CallbackSessionStore(() => _session.readToken()),
-                timeout: const Duration(seconds: 30),
-                onSessionRejected: (token) =>
-                    _session.handleSessionRejected(token),
-              ),
+              assistantTransport: assistantTransport,
               session: _session,
               logout: _logout,
             ).routes
@@ -107,6 +109,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
         builder: (context, _) => transport != null && gateway != null
             ? AppHome(
                 transport: transport,
+                assistantTransport: assistantTransport,
                 gateway: gateway,
                 session: _session,
                 logout: () => _logout(context),
