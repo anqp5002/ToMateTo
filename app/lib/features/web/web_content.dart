@@ -145,10 +145,11 @@ class WebContent {
             onExit: (_, _) => session.userId == null
                 ? true
                 : _postComposer.currentState?.confirmExit() ?? true,
-            builder: (_, state) => ComposeScreen(
+            builder: (context, state) => ComposeScreen(
               key: _postComposer,
               gateway: gateway,
               confirmDiscard: true,
+              onCreated: (_) => context.go('/', extra: ++_feedRevision),
               draft: state.extra is Map<String, dynamic>
                   ? state.extra! as Map<String, dynamic>
                   : null,
@@ -383,7 +384,7 @@ class WebContent {
   }
 }
 
-class _WebLayout extends StatelessWidget {
+class _WebLayout extends StatefulWidget {
   const _WebLayout({
     required this.path,
     required this.session,
@@ -394,7 +395,28 @@ class _WebLayout extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  State<_WebLayout> createState() => _WebLayoutState();
+}
+
+class _WebLayoutState extends State<_WebLayout> {
+  @override
+  void didUpdateWidget(_WebLayout oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = widget.path;
+    final session = widget.session;
+    final child = widget.child;
+    return LayoutBuilder(
     builder: (context, constraints) {
       final showMenu = constraints.maxWidth >= _sideMenuMinWidth;
       final wide = constraints.maxWidth >= 1280;
@@ -450,6 +472,7 @@ class _WebLayout extends StatelessWidget {
       );
     },
   );
+  }
 }
 
 class _ProfileRoute extends StatelessWidget {

@@ -145,6 +145,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
   }
 
+  static String _formatTimestamp(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    final parsed = DateTime.tryParse(raw.trim());
+    if (parsed == null) return raw;
+    final local = parsed.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(local.hour)}:${two(local.minute)} · ${two(local.day)}/${two(local.month)}/${local.year}';
+  }
+
   Widget _composer() => Padding(
     padding: const EdgeInsets.all(12),
     child: Row(
@@ -266,7 +275,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                                 leading: const Icon(Icons.chat_bubble_outline),
                                 title: Text('Hội thoại #${row['id']}'),
                                 subtitle: Text(
-                                  row['createdAt']?.toString() ?? '',
+                                  _formatTimestamp(
+                                    row['createdAt']?.toString(),
+                                  ),
                                 ),
                                 trailing: const Icon(Icons.chevron_right),
                                 onTap: chat.writing

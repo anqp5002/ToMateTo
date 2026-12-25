@@ -172,13 +172,18 @@ final class SaveButton extends StatelessWidget {
     final String? savedId = controller.collectionId;
     messenger?.showSnackBar(
       SnackBar(
+        duration: const Duration(seconds: 3),
+        persist: false,
         content: Text(
           choice.remove ? 'Đã bỏ lưu khỏi bộ sưu tập.' : 'Đã lưu bài viết.',
         ),
         action: savedId != null && onViewCollection != null
             ? SnackBarAction(
                 label: 'Xem bộ sưu tập',
-                onPressed: () => onViewCollection!(savedId),
+                onPressed: () {
+                  messenger.hideCurrentSnackBar();
+                  onViewCollection!(savedId);
+                },
               )
             : null,
       ),

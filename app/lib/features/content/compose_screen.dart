@@ -160,9 +160,11 @@ class ComposeScreen extends StatefulWidget {
     required this.gateway,
     this.draft,
     this.confirmDiscard = false,
+    this.onCreated,
   });
   final Map<String, dynamic>? draft;
   final bool confirmDiscard;
+  final ValueChanged<PostData>? onCreated;
 
   final ContentGateway gateway;
 
@@ -223,6 +225,11 @@ class ComposeScreenState extends State<ComposeScreen> {
 
   void _finish(Object result) {
     _finished = true;
+    final onCreated = widget.onCreated;
+    if (onCreated != null && result is PostData) {
+      onCreated(result);
+      return;
+    }
     Navigator.of(context).pop(result);
   }
 

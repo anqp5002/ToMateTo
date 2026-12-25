@@ -258,6 +258,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
   @override
   Widget build(BuildContext context) => MaterialApp.router(
     title: 'ToMateTo',
+    debugShowCheckedModeBanner: false,
     theme: buildAppTheme(),
     routerConfig: _router,
   );

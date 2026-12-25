@@ -178,7 +178,11 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                     ListTile(
                       key: ValueKey(post.id),
                       contentPadding: EdgeInsets.zero,
-                      title: Text(post.title ?? post.caption ?? 'Bài viết'),
+                      title: Text(
+                        post.title ?? post.caption ?? 'Bài viết',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       subtitle: Text('${post.likeCount} lượt thích'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => widget.onOpenPost(post.id),

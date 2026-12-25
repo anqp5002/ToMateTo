@@ -491,7 +491,11 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             return Card(
               child: ListTile(
                 key: Key('collection_item_${post.postId}'),
-                title: Text(post.captionExcerpt ?? 'Bài viết #${post.postId}'),
+                title: Text(
+                  post.captionExcerpt ?? 'Bài viết #${post.postId}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 subtitle: Text(
                   '${post.authorDisplayName ?? 'Người dùng'} · ${post.likeCount} lượt thích',
                 ),
