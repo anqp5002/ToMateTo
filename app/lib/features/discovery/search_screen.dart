@@ -81,7 +81,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   Future<void> _search(String input, {bool updateUrl = true}) async {
     final String query = input.trim();
     if (_loading && query == _lastQuery) return;
-    if (query.runes.length < 2) {
+    if (query.characters.length < 2) {
       _request++;
       _results = null;
       _loading = false;
@@ -218,13 +218,16 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                 title: Text(hit.name),
                 subtitle: Text(switch (hit.kind) {
                   'post' => 'Bài viết',
-                  'restaurant' => 'Quán ăn',
+                  'restaurant' =>
+                    hit.address?.trim().isNotEmpty == true
+                        ? 'Quán ăn · ${hit.address!.trim()}'
+                        : 'Quán ăn',
                   _ => 'Món ăn',
                 }),
-                trailing: widget.onOpenPost == null
+                trailing: widget.onOpenPost == null || hit.kind == 'restaurant'
                     ? null
                     : const Icon(Icons.chevron_right),
-                onTap: widget.onOpenPost == null
+                onTap: widget.onOpenPost == null || hit.kind == 'restaurant'
                     ? null
                     : () {
                         final id = hit.postId;
