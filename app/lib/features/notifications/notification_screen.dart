@@ -174,8 +174,10 @@ class NotificationScreen extends StatefulWidget {
 
 class _NotificationScreenState extends State<NotificationScreen> {
   late NotificationController model;
+  bool _opening = false;
 
   void _bind() {
+    _opening = false;
     final current = model =
         widget.controller ?? NotificationController(widget.api);
     // The shared bell may already be mounted when the inbox is built.
@@ -208,16 +210,23 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   Future<void> _open(Notice n) async {
-    var opened = false;
+    final open = widget.onOpen;
+    if (_opening || open == null) return;
+    final current = model;
+    _opening = true;
+    String? message;
     try {
-      opened = await widget.onOpen!(n.target, n.targetId);
+      if (n.targetId.trim().isEmpty || !await open(n.target, n.targetId)) {
+        message = 'Nội dung không còn khả dụng.';
+      }
     } on Exception {
-      opened = false;
+      message = 'Chưa mở được nội dung. Vui lòng thử lại.';
+    } finally {
+      if (identical(model, current)) _opening = false;
     }
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nội dung không còn khả dụng.')),
-      );
+    if (message != null && mounted && identical(model, current)) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 

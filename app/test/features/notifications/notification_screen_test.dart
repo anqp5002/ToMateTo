@@ -46,6 +46,58 @@ class _SlowInbox extends _Inbox {
 }
 
 void main() {
+  testWidgets(
+    'Notifications route post and profile IDs once and retain the list on failure',
+    (t) async {
+      final fake = FakeSocialTransport()
+        ..enqueueData({'unreadNotificationCount': 1});
+      final model = NotificationController(fake.transport, inbox: _Inbox());
+      addTearDown(model.dispose);
+      final opened = <(NotificationTarget, String)>[];
+      final pending = Completer<bool>();
+      await t.pumpWidget(
+        MaterialApp(
+          home: NotificationScreen(
+            api: fake.transport,
+            controller: model,
+            onOpen: (target, id) async {
+              opened.add((target, id));
+              if (target == NotificationTarget.post) return pending.future;
+              if (opened.length == 2) throw TimeoutException('offline');
+              return false;
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Tải thêm'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Đã thích bài'));
+      await t.tap(find.text('Đã thích bài'));
+      expect(opened, [(NotificationTarget.post, '1')]);
+      pending.complete(true);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Theo dõi mới'));
+      await t.pumpAndSettle();
+      expect(opened.last, (NotificationTarget.profile, '2'));
+      expect(
+        find.text('Chưa mở được nội dung. Vui lòng thử lại.'),
+        findsOneWidget,
+      );
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Theo dõi mới'));
+      await t.pumpAndSettle();
+      expect(opened, [
+        (NotificationTarget.post, '1'),
+        (NotificationTarget.profile, '2'),
+        (NotificationTarget.profile, '2'),
+      ]);
+      expect(find.text('Nội dung không còn khả dụng.'), findsOneWidget);
+      expect(find.text('Đã thích bài'), findsOneWidget);
+    },
+  );
+
   test('Empty page stops fetching, dispose clears the history', () async {
     final fake = FakeSocialTransport()
       ..enqueueData({'unreadNotificationCount': 1});

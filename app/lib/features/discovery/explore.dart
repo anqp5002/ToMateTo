@@ -23,6 +23,7 @@ class Explore extends StatelessWidget {
     this.onDraft,
     this.assistantTransport,
     this.onSearch,
+    this.onRestaurantSearch,
     this.mapBuilder,
     this.notifications,
     this.onOpenNotification,
@@ -38,6 +39,7 @@ class Explore extends StatelessWidget {
   final ValueChanged<JsonMap>? onDraft;
 
   final ValueChanged<String>? onSearch;
+  final ValueChanged<String>? onRestaurantSearch;
   final PlacesMapBuilder? mapBuilder;
   final NotificationController? notifications;
   final OpenNotification? onOpenNotification;
@@ -47,8 +49,11 @@ class Explore extends StatelessWidget {
   Widget _page(BuildContext context, Section mode, String title) {
     final repository = DiscoveryRepository(transport);
     void search(String query) {
-      if (onSearch != null) {
-        onSearch!(query);
+      // POST indexes dishes and captions. Venue names belong to RESTAURANT.
+      final places = mode == Section.places;
+      final open = places ? onRestaurantSearch : onSearch;
+      if (open != null) {
+        open(query);
         return;
       }
       Navigator.of(context).push(
@@ -56,7 +61,8 @@ class Explore extends StatelessWidget {
           builder: (_) => DiscoverySearchScreen(
             repository: DiscoverySearchRepository(transport),
             initialQuery: query,
-            postsOnly: true,
+            initialType: places ? 'RESTAURANT' : null,
+            postsOnly: !places,
             onOpenPost: onOpenPost,
           ),
         ),
