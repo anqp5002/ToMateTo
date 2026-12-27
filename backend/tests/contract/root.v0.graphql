@@ -155,6 +155,8 @@ type Mutation {
   resendResetOtp(input: ResendResetOtpInput!): AcceptedPayload!
   verifyPasswordResetOtp(input: VerifyPasswordResetOtpInput!): ResetGrant!
   resetPassword(input: ResetPasswordInput!): SuccessPayload!
+  updateProfile(input: UpdateProfileInput!): OwnProfile!
+  setProfileVisibility(fields: [String!]!): VisibilityPayload!
   createPost(input: CreatePostInput!): Post!
   updatePost(id: ID!, input: UpdatePostInput!): Post!
   deletePost(id: ID!): DeletePayload!
@@ -180,6 +182,14 @@ type NearbyPlace {
 type NearbyPlacesResult {
   usedDefaultLocation: Boolean!
   places: [NearbyPlace!]!
+}
+
+type OwnProfile {
+  id: ID!
+  displayName: String!
+  bio: String
+  avatarUrl: String
+  visibleFields: [String!]!
 }
 
 type PageInfo {
@@ -286,6 +296,7 @@ type PublicUser {
 type Query {
   registrationUsernameAvailable(username: String!): Boolean!
   viewer: User
+  myProfile: OwnProfile!
   feed(mode: FeedMode!, page: PageInput = null): PostConnection!
   myPosts(page: PageInput = null): PostConnection!
   post(id: ID!): Post
@@ -414,6 +425,12 @@ input UpdatePostInput {
   recipe: RecipeInput = null
 }
 
+input UpdateProfileInput {
+  displayName: String
+  bio: String
+  avatarUploadId: ID = null
+}
+
 type User {
   id: ID!
   displayName: String!
@@ -429,4 +446,9 @@ input VerifyRegistrationInput {
   email: String!
   otp: String!
   registrationToken: String!
+}
+
+type VisibilityPayload {
+  success: Boolean!
+  visibleFields: [String!]!
 }
