@@ -53,7 +53,7 @@ void main() {
     t,
   ) async {
     final search = <Map<String, dynamic>>[];
-    await _start(t, '/nearby', (query, v) async {
+    final router = await _start(t, '/nearby', (query, v) async {
       if (query.contains('nearbyPlaces(')) {
         return {
           'nearbyPlaces': {
@@ -83,6 +83,9 @@ void main() {
     });
     await t.tap(find.text('Quán An'));
     await t.pumpAndSettle();
+    final location = router.routeInformationProvider.value.uri;
+    expect(location.path, '/search');
+    expect(location.queryParameters, {'q': 'Quán An', 'type': 'RESTAURANT'});
     expect(search, [
       {'query': 'Quán An', 'type': 'RESTAURANT'},
     ]);

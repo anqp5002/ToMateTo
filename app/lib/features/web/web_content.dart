@@ -84,6 +84,8 @@ class WebContent {
     login: () => _login(context),
     onOpenSection: (mode) => context.push<void>(_sections[mode]!),
     onSearch: (query) => context.push<void>(_searchLocation(query, 'POST')),
+    onRestaurantSearch: (query) =>
+        context.push<void>(_searchLocation(query, 'RESTAURANT')),
     onOpenPost: (id) => context.push<void>(_post(id)),
     onOpenNotification: (target, id) async {
       await context.push<void>(
