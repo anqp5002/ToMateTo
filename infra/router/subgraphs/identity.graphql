@@ -32,6 +32,16 @@ type Mutation {
   resendResetOtp(input: ResendResetOtpInput!): AcceptedPayload!
   verifyPasswordResetOtp(input: VerifyPasswordResetOtpInput!): ResetGrant!
   resetPassword(input: ResetPasswordInput!): SuccessPayload!
+  updateProfile(input: UpdateProfileInput!): OwnProfile!
+  setProfileVisibility(fields: [String!]!): VisibilityPayload!
+}
+
+type OwnProfile {
+  id: ID!
+  displayName: String!
+  bio: String
+  avatarUrl: String
+  visibleFields: [String!]!
 }
 
 type PublicUser @key(fields: "id") {
@@ -48,6 +58,7 @@ type Query {
   _service: _Service!
   registrationUsernameAvailable(username: String!): Boolean!
   viewer: User
+  myProfile: OwnProfile!
 }
 
 input RegisterInput {
@@ -86,6 +97,12 @@ type SuccessPayload @federation__shareable {
   success: Boolean!
 }
 
+input UpdateProfileInput {
+  displayName: String
+  bio: String
+  avatarUploadId: ID = null
+}
+
 type User {
   id: ID!
   displayName: String!
@@ -101,6 +118,11 @@ input VerifyRegistrationInput {
   email: String!
   otp: String!
   registrationToken: String!
+}
+
+type VisibilityPayload {
+  success: Boolean!
+  visibleFields: [String!]!
 }
 
 scalar _Any

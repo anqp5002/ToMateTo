@@ -248,7 +248,29 @@ final class GraphQLContentRepository implements ContentGateway {
   }
 
   @override
-  Future<JsonMap> upload(Uint8List bytes, String name) async {
+  Future<JsonMap> upload(Uint8List bytes, String name) =>
+      _upload(bytes, name, 'POST');
+
+  Future<JsonMap> uploadAvatar(Uint8List bytes, String name) =>
+      _upload(bytes, name, 'AVATAR');
+
+  Future<Uint8List?> readAvatar(Uri uri) async {
+    if (uri.origin != baseUri.origin || !uri.path.startsWith('/media/')) {
+      return null;
+    }
+    try {
+      final token = await session.readToken();
+      if (token == null || token.isEmpty) return null;
+      final response = await client
+          .get(uri, headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 15));
+      return response.statusCode == 200 ? response.bodyBytes : null;
+    } on Exception {
+      return null;
+    }
+  }
+
+  Future<JsonMap> _upload(Uint8List bytes, String name, String purpose) async {
     if (bytes.length > 10 * 1024 * 1024) {
       throw ContentFailure(
         AppFailure(FailureKind.validation, apiCode: 'PAYLOAD_TOO_LARGE'),
@@ -261,7 +283,7 @@ final class GraphQLContentRepository implements ContentGateway {
     final request =
         http.MultipartRequest('POST', baseUri.resolve('/media/uploads'))
           ..headers['Authorization'] = 'Bearer $token'
-          ..fields['purpose'] = 'POST'
+          ..fields['purpose'] = purpose
           ..files.add(
             http.MultipartFile.fromBytes('file', bytes, filename: name),
           );

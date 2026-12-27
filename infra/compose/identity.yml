@@ -27,6 +27,7 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-}
       EMAIL_SMTP_USERNAME: ${EMAIL_SMTP_USERNAME:-}
       EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      CONTENT_SERVICE_URL: ${CONTENT_SERVICE_URL:-http://content:8000}
     ports:
       - "127.0.0.1:${IDENTITY_PORT:-8001}:8000"
     command:

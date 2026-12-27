@@ -51,6 +51,7 @@ class WebContent {
   final ProfileRepository profiles;
   final DiscoverySearchRepository search;
   final _profileEditor = GlobalKey<WebProfileEditorState>();
+  int _ownProfileRevision = 0;
   final _postComposer = GlobalKey<ComposeScreenState>();
   int _feedRevision = 0;
 
@@ -195,7 +196,10 @@ class WebContent {
             builder: (context, state) {
               final id = state.pathParameters['id']!;
               return _ProfileRoute(
-                key: ValueKey(id),
+                key: ValueKey((
+                  id,
+                  session.userId == id ? _ownProfileRevision : 0,
+                )),
                 id: id,
                 repository: profiles,
                 session: session,
@@ -217,12 +221,25 @@ class WebContent {
                 : _profileEditor.currentState?.confirmExit() ?? true,
             builder: (context, _) {
               final userId = session.userId!;
+              final media = gateway;
               return WebProfileEditor(
                 key: _profileEditor,
                 load: () async {
-                  final result = await profiles.profile(userId);
+                  final result = await profiles.ownProfile();
                   return result is Success<Profile> ? result.value : null;
                 },
+                saveProfile: profiles.updateProfile,
+                saveVisibility: profiles.updateVisibility,
+                onSaved: () => _ownProfileRevision++,
+                loadAvatar: media is GraphQLContentRepository
+                    ? media.readAvatar
+                    : null,
+                uploadAvatar: media is GraphQLContentRepository
+                    ? (bytes, name) async {
+                        final uploaded = await media.uploadAvatar(bytes, name);
+                        return uploaded['uploadId'] as String;
+                      }
+                    : null,
                 sessionName: session.displayName,
                 imageUri: gateway.imageUri,
                 onBack: () => context.go(_profile(userId)),
@@ -533,17 +550,23 @@ class _ProfileSessionScopeState extends State<_ProfileSessionScope> {
   );
 
   @override
-  Widget build(BuildContext context) => WebProfileScreen(
-    controller: controller,
-    viewerId: widget.viewerId,
-    sessionName: widget.sessionName,
-    imageUri: widget.route.gateway.imageUri,
-    onOpenPost: widget.route.onOpenPost,
-    onCreate: widget.route.onCreate,
-    onEdit: widget.route.onEdit,
-    onCollections: widget.route.onCollections,
-    onLogin: widget.route.onLogin,
-  );
+  Widget build(BuildContext context) {
+    final media = widget.route.gateway;
+    return WebProfileScreen(
+      controller: controller,
+      viewerId: widget.viewerId,
+      sessionName: widget.sessionName,
+      imageUri: widget.route.gateway.imageUri,
+      loadOwnAvatar: media is GraphQLContentRepository
+          ? media.readAvatar
+          : null,
+      onOpenPost: widget.route.onOpenPost,
+      onCreate: widget.route.onCreate,
+      onEdit: widget.route.onEdit,
+      onCollections: widget.route.onCollections,
+      onLogin: widget.route.onLogin,
+    );
+  }
 
   @override
   void dispose() {
