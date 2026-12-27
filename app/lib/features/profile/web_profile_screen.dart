@@ -426,28 +426,37 @@ class WebProfileEditorState extends State<WebProfileEditor> {
   Widget _visibility(String field, String label) {
     final original = _initialFields?.contains(field);
     final selected = _changes[field] ?? original;
-    return CheckboxListTile(
-      contentPadding: EdgeInsets.zero,
-      value: selected,
-      tristate: true,
-      title: Text(label),
-      subtitle: Text(switch (selected) {
-        true => 'Công khai',
-        false => 'Riêng tư',
-        null => 'Chưa tải được thiết lập hiện tại',
-      }),
-      onChanged: _saving || _initialFields == null
-          ? null
-          : (_) {
-              final next = selected != true;
-              setState(() {
-                if (next == original) {
-                  _changes.remove(field);
-                } else {
-                  _changes[field] = next;
+    final enabled = !_saving && _initialFields != null;
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        enabled: enabled,
+        isDense: true,
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<bool>(
+          key: ValueKey('profile-visibility-$field'),
+          value: selected,
+          isExpanded: true,
+          disabledHint: const Text('Chưa tải được thiết lập hiện tại'),
+          items: const [
+            DropdownMenuItem(value: true, child: Text('Công khai')),
+            DropdownMenuItem(value: false, child: Text('Riêng tư')),
+          ],
+          onChanged: enabled
+              ? (next) {
+                  if (next == null) return;
+                  setState(() {
+                    if (next == original) {
+                      _changes.remove(field);
+                    } else {
+                      _changes[field] = next;
+                    }
+                  });
                 }
-              });
-            },
+              : null,
+        ),
+      ),
     );
   }
 
