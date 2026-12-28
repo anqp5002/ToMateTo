@@ -168,7 +168,7 @@ final class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: AppTokens.space12),
           Container(
             padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.space12,
+              horizontal: AppTokens.space8,
               vertical: AppTokens.space12,
             ),
             decoration: BoxDecoration(
@@ -176,42 +176,38 @@ final class _ProfileScreenState extends State<ProfileScreen> {
               borderRadius: BorderRadius.circular(AppTokens.controlRadius),
               border: Border.all(color: AppTokens.border),
             ),
-            child: Row(
-              children: [
-                if (profile.postCount != null)
-                  Expanded(
-                    child: Text(
-                      '${profile.postCount} bài viết',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: AppTokens.label,
-                        fontWeight: FontWeight.w600,
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  if (profile.postCount != null)
+                    Expanded(
+                      child: _MobileStatCell(
+                        count: profile.postCount!,
+                        label: 'bài viết',
                       ),
                     ),
-                  ),
-                if (profile.followerCount != null)
-                  Expanded(
-                    child: Text(
-                      '${profile.followerCount} người theo dõi',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: AppTokens.label,
-                        fontWeight: FontWeight.w600,
+                  if (profile.postCount != null &&
+                      profile.followerCount != null)
+                    const VerticalDivider(width: 1, color: AppTokens.border),
+                  if (profile.followerCount != null)
+                    Expanded(
+                      child: _MobileStatCell(
+                        count: profile.followerCount!,
+                        label: 'người theo dõi',
                       ),
                     ),
-                  ),
-                if (profile.followingCount != null)
-                  Expanded(
-                    child: Text(
-                      '${profile.followingCount} đang theo dõi',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: AppTokens.label,
-                        fontWeight: FontWeight.w600,
+                  if (profile.followerCount != null &&
+                      profile.followingCount != null)
+                    const VerticalDivider(width: 1, color: AppTokens.border),
+                  if (profile.followingCount != null)
+                    Expanded(
+                      child: _MobileStatCell(
+                        count: profile.followingCount!,
+                        label: 'đang theo dõi',
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -298,4 +294,41 @@ final class _ProfileScreenState extends State<ProfileScreen> {
       },
     );
   }
+}
+
+class _MobileStatCell extends StatelessWidget {
+  const _MobileStatCell({required this.count, required this.label});
+  final int count;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$count',
+          style: const TextStyle(
+            fontFamily: AppTokens.headingFont,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppTokens.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: AppTokens.muted,
+          ),
+        ),
+      ],
+    ),
+  );
 }

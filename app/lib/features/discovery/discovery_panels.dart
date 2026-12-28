@@ -14,10 +14,12 @@ class _Results<T> extends StatefulWidget {
     required this.load,
     required this.content,
     required this.refreshLabel,
+    this.centerRefresh = false,
   });
   final Future<T> Function() load;
   final Widget Function(T data) content;
   final String refreshLabel;
+  final bool centerRefresh;
 
   @override
   State<_Results<T>> createState() => _ResultsState<T>();
@@ -67,7 +69,9 @@ class _ResultsState<T> extends State<_Results<T>> {
             widget.content(snapshot.data as T),
           const SizedBox(height: AppTokens.space16),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: widget.centerRefresh
+                ? Alignment.center
+                : Alignment.centerLeft,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
               onPressed: reload,
@@ -193,6 +197,7 @@ class RandomDishPanel extends StatelessWidget {
   Widget build(BuildContext context) => _Results<Suggestion?>(
     load: repository.random,
     refreshLabel: 'Chọn món khác',
+    centerRefresh: true,
     content: (item) => item == null
         ? const Text('Chưa có món để gợi ý.')
         : Center(

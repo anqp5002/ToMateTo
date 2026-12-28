@@ -437,7 +437,10 @@ class _WebLayoutState extends State<_WebLayout> {
                         icon: Icons.home_outlined,
                         activeIcon: Icons.home_rounded,
                         label: 'Bảng tin',
-                        selected: path == '/' || path.startsWith('/posts/'),
+                        selected:
+                            path == '/' ||
+                            (path.startsWith('/posts/') &&
+                                path != '/posts/new'),
                         onTap: () => context.go('/'),
                       ),
                       const SizedBox(height: AppTokens.space4),

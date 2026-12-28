@@ -116,7 +116,7 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                 if (available)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space12,
+                      horizontal: AppTokens.space8,
                       vertical: AppTokens.space12,
                     ),
                     decoration: BoxDecoration(
@@ -126,45 +126,44 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                       ),
                       border: Border.all(color: AppTokens.border),
                     ),
-                    child: Row(
-                      children: [
-                        if (profile.postCount != null)
-                          Expanded(
-                            child: Text(
-                              '${profile.postCount} bài viết',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: AppTokens.label,
-                                fontWeight: FontWeight.w600,
-                                color: AppTokens.ink,
+                    child: IntrinsicHeight(
+                      child: Row(
+                        children: [
+                          if (profile.postCount != null)
+                            Expanded(
+                              child: _ProfileStatCell(
+                                count: profile.postCount!,
+                                label: 'bài viết',
                               ),
                             ),
-                          ),
-                        if (profile.followerCount != null)
-                          Expanded(
-                            child: Text(
-                              '${profile.followerCount} người theo dõi',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: AppTokens.label,
-                                fontWeight: FontWeight.w600,
-                                color: AppTokens.ink,
+                          if (profile.postCount != null &&
+                              profile.followerCount != null)
+                            const VerticalDivider(
+                              width: 1,
+                              color: AppTokens.border,
+                            ),
+                          if (profile.followerCount != null)
+                            Expanded(
+                              child: _ProfileStatCell(
+                                count: profile.followerCount!,
+                                label: 'người theo dõi',
                               ),
                             ),
-                          ),
-                        if (profile.followingCount != null)
-                          Expanded(
-                            child: Text(
-                              '${profile.followingCount} đang theo dõi',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: AppTokens.label,
-                                fontWeight: FontWeight.w600,
-                                color: AppTokens.ink,
+                          if (profile.followerCount != null &&
+                              profile.followingCount != null)
+                            const VerticalDivider(
+                              width: 1,
+                              color: AppTokens.border,
+                            ),
+                          if (profile.followingCount != null)
+                            Expanded(
+                              child: _ProfileStatCell(
+                                count: profile.followingCount!,
+                                label: 'đang theo dõi',
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 if (own)
@@ -632,6 +631,43 @@ class _ProfileMessage extends StatelessWidget {
             TextButton(onPressed: retry, child: const Text('Thử lại')),
         ],
       ),
+    ),
+  );
+}
+
+class _ProfileStatCell extends StatelessWidget {
+  const _ProfileStatCell({required this.count, required this.label});
+  final int count;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppTokens.space4),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$count',
+          style: const TextStyle(
+            fontFamily: AppTokens.headingFont,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppTokens.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: AppTokens.muted,
+          ),
+        ),
+      ],
     ),
   );
 }
