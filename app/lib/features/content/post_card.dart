@@ -33,7 +33,7 @@ final class PostCard extends StatefulWidget {
 final class _PostCardState extends State<PostCard> {
   bool _hovered = false;
 
-  static const double _avatarSize = 38;
+  static const double _avatarSize = 40;
   static const double _captionLineHeight = 1.55;
 
   List<String> _nonEmptyStrings(Object? raw) {
@@ -143,9 +143,10 @@ final class _PostCardState extends State<PostCard> {
     final String priceLabel = _formatPriceRange(post.priceRange);
     final String caption = post.caption.trim();
     final List<String> urls = _resolvedUrls();
-    final String footerSummary = urls.isNotEmpty
-        ? '${urls.length} ảnh'
-        : (isHomemade ? 'Có công thức' : (place.isNotEmpty ? place : ''));
+    final String imageCountLabel = urls.isNotEmpty ? '${urls.length} ảnh' : '';
+    final String footerSummary = urls.isEmpty && isHomemade
+        ? 'Có công thức'
+        : '';
 
     final double radius = widget.embedded ? 0 : AppTokens.panelRadius;
 
@@ -179,10 +180,11 @@ final class _PostCardState extends State<PostCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
+                // 1. Author header row
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppTokens.space16,
-                    AppTokens.space16,
+                    14,
                     AppTokens.space16,
                     AppTokens.space12,
                   ),
@@ -205,12 +207,48 @@ final class _PostCardState extends State<PostCard> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: AppTokens.bodyFont,
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
                                 color: AppTokens.ink,
                               ),
                             ),
-                            if (metaLine.isNotEmpty) ...<Widget>[
+                            if (place.isEmpty && isHomemade) ...<Widget>[
+                              const SizedBox(height: 2),
+                              Row(
+                                children: <Widget>[
+                                  if (timeLabel.isNotEmpty) ...<Widget>[
+                                    Text(
+                                      timeLabel,
+                                      style: const TextStyle(
+                                        fontFamily: AppTokens.bodyFont,
+                                        fontSize: AppTokens.label,
+                                        color: AppTokens.muted,
+                                      ),
+                                    ),
+                                    const Text(
+                                      ' · ',
+                                      style: TextStyle(
+                                        fontFamily: AppTokens.bodyFont,
+                                        fontSize: AppTokens.label,
+                                        color: AppTokens.muted,
+                                      ),
+                                    ),
+                                  ],
+                                  const Flexible(
+                                    child: Text(
+                                      'Tự nấu tại nhà',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTokens.bodyFont,
+                                        fontSize: AppTokens.label,
+                                        color: AppTokens.muted,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ] else if (metaLine.isNotEmpty) ...<Widget>[
                               const SizedBox(height: 2),
                               Text(
                                 metaLine,
@@ -226,12 +264,46 @@ final class _PostCardState extends State<PostCard> {
                           ],
                         ),
                       ),
+                      const Icon(
+                        Icons.more_horiz_rounded,
+                        size: 20,
+                        color: AppTokens.muted,
+                      ),
                     ],
                   ),
                 ),
+
+                // 2. Hero full-bleed photo immediately below author header
+                //    with dark warm pill overlays for price & photo count.
+                Stack(
+                  children: <Widget>[
+                    PhotoCollage(
+                      urls: urls,
+                      onTap: widget.onOpen,
+                      fallbackIndex: widget.index,
+                    ),
+                    if (imageCountLabel.isNotEmpty)
+                      Positioned(
+                        top: AppTokens.space12,
+                        right: AppTokens.space12,
+                        child: _PhotoOverlayPill(label: imageCountLabel),
+                      ),
+                    if (priceLabel.isNotEmpty)
+                      Positioned(
+                        bottom: AppTokens.space12,
+                        left: AppTokens.space12,
+                        child: _PhotoOverlayPill(label: priceLabel),
+                      ),
+                  ],
+                ),
+
+                // 3. Editorial heading, prose caption & place/recipe chip below photo
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTokens.space16,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppTokens.space16,
+                    14,
+                    AppTokens.space16,
+                    14,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -241,52 +313,44 @@ final class _PostCardState extends State<PostCard> {
                         post.dishName,
                         style: const TextStyle(
                           fontFamily: AppTokens.headingFont,
-                          fontSize: 22,
+                          fontSize: 23,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          height: 1.25,
+                          letterSpacing: -0.35,
+                          height: 1.24,
                           color: AppTokens.ink,
                         ),
                       ),
-                      if (isHomemade ||
-                          place.isNotEmpty ||
-                          priceLabel.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: AppTokens.space8),
+                      if (caption.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 6),
+                        Text(
+                          caption,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppTokens.bodyFont,
+                            fontSize: 15,
+                            height: _captionLineHeight,
+                            color: Color(0xFF4A4139),
+                          ),
+                        ),
+                      ],
+                      if (isHomemade || place.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 10),
                         Wrap(
                           spacing: AppTokens.space8,
                           runSpacing: AppTokens.space8,
                           children: <Widget>[
                             if (isHomemade)
-                              const AppChip(
-                                'Tự nấu · Có công thức',
-                                icon: Icons.menu_book_outlined,
+                              const _HomemadePill(
+                                label: 'Tự nấu · Có công thức',
                               )
                             else if (place.isNotEmpty)
-                              AppChip(place, icon: Icons.storefront_outlined),
-                            if (priceLabel.isNotEmpty)
-                              AppChip(
-                                priceLabel,
-                                icon: Icons.payments_outlined,
-                              ),
+                              AppChip(place, icon: Icons.location_on_outlined),
                           ],
                         ),
                       ],
-                      if (caption.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: AppTokens.space12),
-                        Text(
-                          caption,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppTokens.bodyFont,
-                            fontSize: AppTokens.body,
-                            height: _captionLineHeight,
-                            color: AppTokens.ink,
-                          ),
-                        ),
-                      ],
                       if (isHomemade) ...<Widget>[
-                        const SizedBox(height: AppTokens.space12),
+                        const SizedBox(height: 10),
                         Container(
                           padding: const EdgeInsets.all(AppTokens.space12),
                           decoration: BoxDecoration(
@@ -324,59 +388,105 @@ final class _PostCardState extends State<PostCard> {
                           ),
                         ),
                       ],
+                      if (footerSummary.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: AppTokens.space8),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                footerSummary,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: AppTokens.label,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTokens.muted,
+                                ),
+                              ),
+                            ),
+                            SlidingArrowCue(
+                              hovered: _hovered,
+                              size: 16,
+                              color: _hovered
+                                  ? AppTokens.brand
+                                  : AppTokens.muted,
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: AppTokens.space12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTokens.space16,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppTokens.innerRadius),
-                    child: PhotoCollage(
-                      urls: urls,
-                      onTap: widget.onOpen,
-                      fallbackIndex: widget.index,
-                    ),
-                  ),
-                ),
-                if (footerSummary.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppTokens.space16,
-                      AppTokens.space12,
-                      AppTokens.space16,
-                      AppTokens.space12,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            footerSummary,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: AppTokens.label,
-                              fontWeight: FontWeight.w500,
-                              color: AppTokens.muted,
-                            ),
-                          ),
-                        ),
-                        SlidingArrowCue(
-                          hovered: _hovered,
-                          size: 17,
-                          color: _hovered ? AppTokens.brand : AppTokens.muted,
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  const SizedBox(height: AppTokens.space16),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+final class _PhotoOverlayPill extends StatelessWidget {
+  const _PhotoOverlayPill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTokens.ink.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(AppTokens.chipRadius),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontFamily: AppTokens.bodyFont,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppTokens.surface,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final class _HomemadePill extends StatelessWidget {
+  const _HomemadePill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppTokens.successBackground,
+        borderRadius: BorderRadius.circular(AppTokens.chipRadius),
+        border: Border.all(color: AppTokens.success.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(
+            Icons.menu_book_outlined,
+            size: 14,
+            color: AppTokens.success,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: AppTokens.bodyFont,
+              fontSize: AppTokens.chipSize,
+              fontWeight: FontWeight.w600,
+              color: AppTokens.success,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -395,20 +505,27 @@ final class _AuthorAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (avatarUri.isEmpty) {
-      return _InitialCircle(initial: initial, size: size);
-    }
-    return ClipOval(
-      child: Image.network(
-        avatarUri,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        errorBuilder:
-            (BuildContext context, Object error, StackTrace? stackTrace) {
-              return _InitialCircle(initial: initial, size: size);
-            },
+    final Widget inner = avatarUri.isEmpty
+        ? _InitialCircle(initial: initial, size: size)
+        : ClipOval(
+            child: Image.network(
+              avatarUri,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder:
+                  (BuildContext context, Object error, StackTrace? stackTrace) {
+                    return _InitialCircle(initial: initial, size: size);
+                  },
+            ),
+          );
+    return Container(
+      padding: const EdgeInsets.all(1.5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: AppTokens.brandSoft, width: 1.5),
       ),
+      child: inner,
     );
   }
 }

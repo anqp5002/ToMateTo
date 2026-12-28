@@ -21,17 +21,68 @@ final class BrandHomeAction extends InheritedWidget {
       onPressed != oldWidget.onPressed;
 }
 
+/// Signals to child pages that the Desktop left sidebar is visible (and already
+/// hosts the brand mark and primary navigation).
+final class BrandShellScope extends InheritedWidget {
+  const BrandShellScope({
+    super.key,
+    required this.hasSidebar,
+    required super.child,
+  });
+
+  final bool hasSidebar;
+
+  static bool hasDesktopSidebar(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<BrandShellScope>()
+          ?.hasSidebar ??
+      false;
+
+  @override
+  bool updateShouldNotify(BrandShellScope oldWidget) =>
+      hasSidebar != oldWidget.hasSidebar;
+}
+
 final class BrandHeader extends StatelessWidget implements PreferredSizeWidget {
-  const BrandHeader({super.key, this.leading, this.actions});
+  const BrandHeader({super.key, this.leading, this.actions, this.desktopBody});
 
   final Widget? leading;
   final List<Widget>? actions;
+
+  /// Optional custom topbar content rendered on Desktop when the left sidebar
+  /// already shows the ToMateTo brand mark.
+  final Widget? desktopBody;
 
   @override
   Size get preferredSize => const Size.fromHeight(ContentTokens.headerHeight);
 
   @override
   Widget build(BuildContext context) {
+    final bool hasSidebar = BrandShellScope.hasDesktopSidebar(context);
+    if (hasSidebar && desktopBody != null) {
+      return Material(
+        color: AppTokens.surface,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: AppTokens.surface,
+            border: Border(bottom: BorderSide(color: AppTokens.border)),
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: SizedBox(
+              height: ContentTokens.headerHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space24,
+                ),
+                child: desktopBody,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final goHome = BrandHomeAction.of(context);
     const Widget wordmark = Row(
       mainAxisSize: MainAxisSize.min,
@@ -47,7 +98,7 @@ final class BrandHeader extends StatelessWidget implements PreferredSizeWidget {
               fontSize: AppTokens.brandSize,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.4,
-              color: AppTokens.ink,
+              color: AppTokens.brand,
             ),
           ),
         ),
@@ -88,7 +139,9 @@ final class BrandHeader extends StatelessWidget implements PreferredSizeWidget {
                 else
                   const SizedBox(width: AppTokens.space16),
                 Expanded(
-                  child: goHome == null
+                  child: hasSidebar
+                      ? const SizedBox.shrink()
+                      : goHome == null
                       ? wordmark
                       : Align(
                           alignment: Alignment.centerLeft,

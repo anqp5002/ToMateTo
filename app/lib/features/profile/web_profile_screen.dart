@@ -72,128 +72,175 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
         return _ProfileColumn(
           key: const PageStorageKey('profile-web'),
           children: [
-            _ProfileSection(
-              children: [
-                Row(
-                  children: [
-                    _ProfileAvatar(
-                      name: name,
-                      url: avatar == null || avatar.isEmpty
-                          ? null
-                          : widget.imageUri(avatar),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name?.trim().isNotEmpty == true
-                                ? name!
-                                : own
-                                ? 'Hồ sơ của tôi'
-                                : 'Hồ sơ người dùng',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          if (shown('bio') &&
-                              profile?.bio?.trim().isNotEmpty == true)
-                            Text(profile!.bio!),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (model.loading) const LinearProgressIndicator(),
-                if (model.failure != null)
-                  _ProfileMessage(
-                    message: notAvailable
-                        ? 'Hồ sơ này không khả dụng.'
-                        : own
-                        ? 'Chưa tải được thông tin hồ sơ. Tên hiển thị lấy từ phiên đăng nhập.'
-                        : 'Chưa tải được thông tin công khai của hồ sơ.',
-                    retry: notAvailable ? null : model.load,
-                  ),
-                if (available)
+            Material(
+              color: AppTokens.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+                side: const BorderSide(color: AppTokens.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space8,
-                      vertical: AppTokens.space12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTokens.canvas,
-                      borderRadius: BorderRadius.circular(
-                        AppTokens.controlRadius,
-                      ),
-                      border: Border.all(color: AppTokens.border),
-                    ),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        children: [
-                          if (profile.postCount != null)
-                            Expanded(
-                              child: _ProfileStatCell(
-                                count: profile.postCount!,
-                                label: 'bài viết',
-                              ),
-                            ),
-                          if (profile.postCount != null &&
-                              profile.followerCount != null)
-                            const VerticalDivider(
-                              width: 1,
-                              color: AppTokens.border,
-                            ),
-                          if (profile.followerCount != null)
-                            Expanded(
-                              child: _ProfileStatCell(
-                                count: profile.followerCount!,
-                                label: 'người theo dõi',
-                              ),
-                            ),
-                          if (profile.followerCount != null &&
-                              profile.followingCount != null)
-                            const VerticalDivider(
-                              width: 1,
-                              color: AppTokens.border,
-                            ),
-                          if (profile.followingCount != null)
-                            Expanded(
-                              child: _ProfileStatCell(
-                                count: profile.followingCount!,
-                                label: 'đang theo dõi',
-                              ),
-                            ),
+                    height: 104,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: <Color>[
+                          AppTokens.imageWarmStart,
+                          AppTokens.imageWarmEnd,
                         ],
                       ),
                     ),
                   ),
-                if (own)
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton(
-                        onPressed: widget.onEdit,
-                        child: const Text('Sửa hồ sơ'),
-                      ),
-                      OutlinedButton(
-                        onPressed: widget.onCollections,
-                        child: const Text('Bộ sưu tập'),
-                      ),
-                    ],
-                  )
-                else if (available) ...[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FollowButton(
-                      controller: follow,
-                      viewerId: widget.viewerId,
-                      onAuthRequired: widget.onLogin,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTokens.space24,
+                      AppTokens.space16,
+                      AppTokens.space24,
+                      AppTokens.space24,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            _ProfileAvatar(
+                              name: name,
+                              url: avatar == null || avatar.isEmpty
+                                  ? null
+                                  : widget.imageUri(avatar),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name?.trim().isNotEmpty == true
+                                        ? name!
+                                        : own
+                                        ? 'Hồ sơ của tôi'
+                                        : 'Hồ sơ người dùng',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineMedium,
+                                  ),
+                                  if (shown('bio') &&
+                                      profile?.bio?.trim().isNotEmpty == true)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        profile!.bio!,
+                                        style: const TextStyle(
+                                          color: AppTokens.muted,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (model.loading) const LinearProgressIndicator(),
+                        if (model.failure != null)
+                          _ProfileMessage(
+                            message: notAvailable
+                                ? 'Hồ sơ này không khả dụng.'
+                                : own
+                                ? 'Chưa tải được thông tin hồ sơ. Tên hiển thị lấy từ phiên đăng nhập.'
+                                : 'Chưa tải được thông tin công khai của hồ sơ.',
+                            retry: notAvailable ? null : model.load,
+                          ),
+                        if (available)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppTokens.space8,
+                              vertical: AppTokens.space12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTokens.canvas,
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.controlRadius,
+                              ),
+                              border: Border.all(color: AppTokens.border),
+                            ),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                children: [
+                                  if (profile.postCount != null)
+                                    Expanded(
+                                      child: _ProfileStatCell(
+                                        count: profile.postCount!,
+                                        label: 'bài viết',
+                                      ),
+                                    ),
+                                  if (profile.postCount != null &&
+                                      profile.followerCount != null)
+                                    const VerticalDivider(
+                                      width: 1,
+                                      color: AppTokens.border,
+                                    ),
+                                  if (profile.followerCount != null)
+                                    Expanded(
+                                      child: _ProfileStatCell(
+                                        count: profile.followerCount!,
+                                        label: 'người theo dõi',
+                                      ),
+                                    ),
+                                  if (profile.followerCount != null &&
+                                      profile.followingCount != null)
+                                    const VerticalDivider(
+                                      width: 1,
+                                      color: AppTokens.border,
+                                    ),
+                                  if (profile.followingCount != null)
+                                    Expanded(
+                                      child: _ProfileStatCell(
+                                        count: profile.followingCount!,
+                                        label: 'đang theo dõi',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (own)
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton(
+                                onPressed: widget.onEdit,
+                                child: const Text('Sửa hồ sơ'),
+                              ),
+                              OutlinedButton(
+                                onPressed: widget.onCollections,
+                                child: const Text('Bộ sưu tập'),
+                              ),
+                            ],
+                          )
+                        else if (available) ...[
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: FollowButton(
+                              controller: follow,
+                              viewerId: widget.viewerId,
+                              onAuthRequired: widget.onLogin,
+                            ),
+                          ),
+                          if (widget.viewerId != null)
+                            const Text('Theo dõi đang chờ API trên máy chủ.'),
+                        ],
+                      ],
                     ),
                   ),
-                  if (widget.viewerId != null)
-                    const Text('Theo dõi đang chờ API trên máy chủ.'),
                 ],
-              ],
+              ),
             ),
             if (own || available)
               _ProfileSection(
@@ -214,52 +261,73 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                         ),
                       ),
                   ],
-                  for (final (idx, post) in model.posts.indexed) ...[
-                    if (idx > 0)
-                      const Divider(height: 1, color: AppTokens.border),
-                    ListTile(
-                      key: ValueKey(post.id),
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: AppTokens.space4,
-                      ),
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppTokens.canvasWarm,
-                          borderRadius: BorderRadius.circular(
-                            AppTokens.innerRadius,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.restaurant_menu_outlined,
-                          size: 19,
-                          color: AppTokens.ink,
-                        ),
-                      ),
-                      title: Text(
-                        post.title ?? post.caption ?? 'Bài viết',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: AppTokens.ink,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${post.likeCount} lượt thích',
-                        style: const TextStyle(
-                          fontSize: AppTokens.label,
-                          color: AppTokens.muted,
-                        ),
-                      ),
-                      trailing: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppTokens.muted,
-                      ),
-                      onTap: () => widget.onOpenPost(post.id),
+                  if (model.posts.isNotEmpty)
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final bool twoCols = box.maxWidth >= 560;
+                        if (twoCols) {
+                          final double itemWidth = (box.maxWidth - 14) / 2;
+                          return Wrap(
+                            spacing: 14,
+                            runSpacing: 14,
+                            children: [
+                              for (final post in model.posts)
+                                SizedBox(
+                                  width: itemWidth,
+                                  child: _ProfilePostPhotoCard(
+                                    key: ValueKey(post.id),
+                                    post: post,
+                                    imageUri: widget.imageUri,
+                                    onTap: () => widget.onOpenPost(post.id),
+                                  ),
+                                ),
+                            ],
+                          );
+                        }
+                        return Column(
+                          children: [
+                            for (final (idx, post) in model.posts.indexed) ...[
+                              if (idx > 0)
+                                const Divider(
+                                  height: 1,
+                                  color: AppTokens.border,
+                                ),
+                              ListTile(
+                                key: ValueKey(post.id),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: AppTokens.space4,
+                                ),
+                                leading: _ProfilePostThumb(
+                                  imageUrl: post.imageUrl,
+                                  imageUri: widget.imageUri,
+                                ),
+                                title: Text(
+                                  post.title ?? post.caption ?? 'Bài viết',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTokens.ink,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${post.likeCount} lượt thích',
+                                  style: const TextStyle(
+                                    fontSize: AppTokens.label,
+                                    color: AppTokens.muted,
+                                  ),
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppTokens.muted,
+                                ),
+                                onTap: () => widget.onOpenPost(post.id),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
                     ),
-                  ],
                   if (model.postsFailure != null)
                     _ProfileMessage(
                       message: 'Chưa tải được bài viết.',
@@ -670,4 +738,161 @@ class _ProfileStatCell extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _ProfilePostPhotoCard extends StatelessWidget {
+  const _ProfilePostPhotoCard({
+    super.key,
+    required this.post,
+    required this.imageUri,
+    required this.onTap,
+  });
+
+  final ProfilePost post;
+  final Uri Function(String) imageUri;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? raw = post.imageUrl;
+    final String resolved = (raw != null && raw.isNotEmpty)
+        ? imageUri(raw).toString()
+        : '';
+    return Material(
+      color: AppTokens.canvas,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+        side: const BorderSide(color: AppTokens.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: AppTokens.canvasWarm,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 16 / 10,
+              child: resolved.isEmpty
+                  ? const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: <Color>[
+                            AppTokens.imageGoldStart,
+                            AppTokens.imageGoldEnd,
+                          ],
+                        ),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          Icons.restaurant_menu_outlined,
+                          size: 28,
+                          color: AppTokens.surface,
+                        ),
+                      ),
+                    )
+                  : Image.network(
+                      resolved,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const ColoredBox(
+                        color: AppTokens.canvasWarm,
+                        child: Center(
+                          child: Icon(
+                            Icons.restaurant_menu_outlined,
+                            size: 26,
+                            color: AppTokens.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppTokens.space12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    post.title ?? post.caption ?? 'Bài viết',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AppTokens.headingFont,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.favorite_border_rounded,
+                        size: 14,
+                        color: AppTokens.muted,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          '${post.likeCount} lượt thích',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppTokens.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfilePostThumb extends StatelessWidget {
+  const _ProfilePostThumb({required this.imageUrl, required this.imageUri});
+
+  final String? imageUrl;
+  final Uri Function(String) imageUri;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? raw = imageUrl;
+    final String resolved = (raw != null && raw.isNotEmpty)
+        ? imageUri(raw).toString()
+        : '';
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppTokens.innerRadius),
+      child: SizedBox(
+        width: 52,
+        height: 52,
+        child: resolved.isEmpty
+            ? const ColoredBox(
+                color: AppTokens.canvasWarm,
+                child: Icon(
+                  Icons.restaurant_menu_outlined,
+                  size: 20,
+                  color: AppTokens.ink,
+                ),
+              )
+            : Image.network(
+                resolved,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const ColoredBox(
+                  color: AppTokens.canvasWarm,
+                  child: Icon(
+                    Icons.restaurant_menu_outlined,
+                    size: 20,
+                    color: AppTokens.ink,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
 }

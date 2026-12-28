@@ -8,6 +8,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/transport/graphql_transport.dart';
 import '../../repositories/content_repository.dart';
 import '../../shared/widgets/brand_header.dart';
+import '../../shared/widgets/editorial_motion.dart';
 import '../app_home.dart';
 import '../auth/session_controller.dart';
 import '../content/compose_screen.dart';
@@ -289,6 +290,49 @@ class WebContent {
     ],
   );
 
+  Widget _accountPopup(BuildContext context, {bool avatarStyle = false}) {
+    final String initial = (session.displayName?.trim().isNotEmpty == true)
+        ? session.displayName!.trim().characters.first.toUpperCase()
+        : 'U';
+    return PopupMenuButton<String>(
+      tooltip: 'Tài khoản',
+      onSelected: (item) {
+        switch (item) {
+          case 'profile':
+            final id = session.userId;
+            if (id != null) context.push<void>(_profile(id));
+          case 'collections':
+            context.push<void>('/collections');
+          case 'logout':
+            logout(context);
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'profile', child: Text('Hồ sơ của tôi')),
+        PopupMenuItem(value: 'collections', child: Text('Bộ sưu tập')),
+        PopupMenuItem(value: 'logout', child: Text('Đăng xuất')),
+      ],
+      child: avatarStyle
+          ? Padding(
+              padding: const EdgeInsets.all(4),
+              child: CircleAvatar(
+                radius: 18,
+                backgroundColor: AppTokens.brandSoft,
+                child: Text(
+                  initial,
+                  style: const TextStyle(
+                    fontFamily: AppTokens.headingFont,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppTokens.brand,
+                  ),
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+
   Widget _home(BuildContext context, int? refreshRevision) => ListenableBuilder(
     listenable: session,
     builder: (context, _) => ContentHome(
@@ -299,11 +343,59 @@ class WebContent {
       viewerId: session.userId,
       openComposer: () => context.push<Object?>('/posts/new'),
       openPost: (id) => context.push<bool>(_post(id)),
+      onOpenSearch: () => context.push<void>('/search'),
       actions: (post) => _actions(context, post),
+      desktopRightActions: [
+        if (session.userId != null) ...[
+          Material(
+            color: AppTokens.brandSoft,
+            borderRadius: BorderRadius.circular(AppTokens.chipRadius),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => context.push<void>('/notifications'),
+              hoverColor: const Color(0xFFF3DDD6),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      Icons.notifications_outlined,
+                      size: 18,
+                      color: AppTokens.brand,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'Thông báo',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTokens.brand,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppTokens.space8),
+          _accountPopup(context, avatarStyle: true),
+        ] else
+          FilledButton(
+            onPressed: () => _login(context),
+            child: const Text('Đăng nhập'),
+          ),
+      ],
+      rightRailBuilder: (context, posts) => _FeedDiscoveryRail(
+        posts: posts,
+        resolveImageUri: gateway.imageUri,
+        onOpenRandom: () => context.push<void>('/random'),
+        onOpenPost: (id) => context.push<void>(_post(id)),
+      ),
       headerActions: [
         IconButton(
           tooltip: 'Tìm kiếm',
-          icon: const Icon(Icons.search),
+          icon: const Icon(Icons.search_rounded),
           onPressed: () => context.push<void>('/search'),
         ),
         IconButton(
@@ -317,25 +409,7 @@ class WebContent {
             child: const Text('Đăng nhập'),
           )
         else
-          PopupMenuButton<String>(
-            tooltip: 'Tài khoản',
-            onSelected: (item) {
-              switch (item) {
-                case 'profile':
-                  final id = session.userId;
-                  if (id != null) context.push<void>(_profile(id));
-                case 'collections':
-                  context.push<void>('/collections');
-                case 'logout':
-                  logout(context);
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'profile', child: Text('Hồ sơ của tôi')),
-              PopupMenuItem(value: 'collections', child: Text('Bộ sưu tập')),
-              PopupMenuItem(value: 'logout', child: Text('Đăng xuất')),
-            ],
-          ),
+          _accountPopup(context),
       ],
     ),
   );
@@ -363,14 +437,18 @@ class WebContent {
       final page = await gateway.myPosts(after: request.after);
       return Result.success(
         Page(
-          items: page.posts.map(
-            (post) => ProfilePost(
+          items: page.posts.map((post) {
+            final String? firstImage = post.images.isNotEmpty
+                ? post.images.first['url'] as String?
+                : null;
+            return ProfilePost(
               id: post.id,
               title: post.dishName,
+              imageUrl: firstImage,
               likeCount: post.json['likeCount'] as int? ?? 0,
               commentCount: 0,
-            ),
-          ),
+            );
+          }),
           hasMore:
               page.hasNext &&
               page.cursor != null &&
@@ -381,6 +459,273 @@ class WebContent {
     } on ContentFailure catch (error) {
       return Result.failed(error.failure);
     }
+  }
+}
+
+/// Editorial Right Discovery Rail matching Option A mockup:
+/// 1) Warm gradient "Hôm nay ăn gì?" quick spin card
+/// 2) "Đang được yêu thích" popular dishes card with real food thumbnails
+class _FeedDiscoveryRail extends StatelessWidget {
+  const _FeedDiscoveryRail({
+    required this.posts,
+    required this.resolveImageUri,
+    required this.onOpenRandom,
+    required this.onOpenPost,
+  });
+
+  final List<PostData> posts;
+  final Uri Function(String) resolveImageUri;
+  final VoidCallback onOpenRandom;
+  final ValueChanged<String> onOpenPost;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<PostData> popular = <PostData>[...posts]
+      ..sort((a, b) {
+        final int la = a.json['likeCount'] as int? ?? 0;
+        final int lb = b.json['likeCount'] as int? ?? 0;
+        return lb.compareTo(la);
+      });
+    final List<PostData> topThree = popular.take(3).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        // 1. Warm Gradient Quick Spin Card (DOC 6.3-B imageWarm gradient)
+        Container(
+          padding: const EdgeInsets.all(AppTokens.space16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[AppTokens.imageWarmStart, AppTokens.imageWarmEnd],
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Gợi ý nhanh',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppTokens.surface.withValues(alpha: 0.9),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Hôm nay ăn gì?',
+                style: TextStyle(
+                  fontFamily: AppTokens.headingFont,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: AppTokens.surface,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Quay ngẫu nhiên 1 món ngon từ cộng đồng Hà Nội.',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: AppTokens.surface.withValues(alpha: 0.92),
+                ),
+              ),
+              const SizedBox(height: AppTokens.space16),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: FilledButton(
+                  onPressed: onOpenRandom,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTokens.surface,
+                    foregroundColor: AppTokens.brand,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.controlRadius,
+                      ),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(Icons.casino_outlined, size: 18),
+                      SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Quay món ngay',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (topThree.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppTokens.space16),
+          // 2. Popular Dishes Card with real food thumbnails
+          Material(
+            color: AppTokens.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+              side: const BorderSide(color: AppTokens.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(AppTokens.space16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.local_fire_department_outlined,
+                        size: 19,
+                        color: AppTokens.brand,
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Đang được yêu thích',
+                          style: TextStyle(
+                            fontFamily: AppTokens.headingFont,
+                            fontSize: 17.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTokens.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppTokens.space12),
+                  for (final (i, post) in topThree.indexed) ...<Widget>[
+                    if (i > 0)
+                      const Divider(height: 12, color: AppTokens.border),
+                    _TrendingDishRow(
+                      post: post,
+                      resolveImageUri: resolveImageUri,
+                      onTap: () => onOpenPost(post.id),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _TrendingDishRow extends StatelessWidget {
+  const _TrendingDishRow({
+    required this.post,
+    required this.resolveImageUri,
+    required this.onTap,
+  });
+
+  final PostData post;
+  final Uri Function(String) resolveImageUri;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Object? rawRest = post.json['restaurant'];
+    final String place = rawRest is Map<String, Object?>
+        ? (rawRest['name'] as String?)?.trim() ?? ''
+        : '';
+    final int likes = post.json['likeCount'] as int? ?? 0;
+    final String sub = <String>[
+      if (place.isNotEmpty) place else 'Tự nấu',
+      '$likes lượt thích',
+    ].join(' · ');
+    final String? rawImg = post.images.isNotEmpty
+        ? post.images.first['url'] as String?
+        : null;
+    final String imgUrl = (rawImg != null && rawImg.isNotEmpty)
+        ? resolveImageUri(rawImg).toString()
+        : '';
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppTokens.innerRadius),
+      hoverColor: AppTokens.canvasWarm,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        child: Row(
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppTokens.innerRadius),
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child: imgUrl.isEmpty
+                    ? const ColoredBox(
+                        color: AppTokens.canvasWarm,
+                        child: Icon(
+                          Icons.ramen_dining_outlined,
+                          size: 20,
+                          color: AppTokens.brand,
+                        ),
+                      )
+                    : Image.network(
+                        imgUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const ColoredBox(
+                          color: AppTokens.canvasWarm,
+                          child: Icon(
+                            Icons.ramen_dining_outlined,
+                            size: 20,
+                            color: AppTokens.brand,
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    post.dishName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppTokens.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTokens.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -416,89 +761,190 @@ class _WebLayoutState extends State<_WebLayout> {
     final path = widget.path;
     final session = widget.session;
     final child = widget.child;
+    final goHome = BrandHomeAction.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final showMenu = constraints.maxWidth >= _sideMenuMinWidth;
-        final wide = constraints.maxWidth >= 1280;
-        return Row(
-          children: [
-            if (showMenu)
-              Material(
-                color: AppTokens.surface,
-                child: SizedBox(
-                  width: wide ? 232 : 180,
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space12,
-                      vertical: AppTokens.space16,
+        final wide = constraints.maxWidth >= 1200;
+        final bool isExplore =
+            path == '/explore' ||
+            path == '/trending' ||
+            path == '/nearby' ||
+            path == '/random' ||
+            path == '/assistant' ||
+            path == '/notifications';
+        final bool isFeed =
+            path == '/' || (path.startsWith('/posts/') && path != '/posts/new');
+
+        return BrandShellScope(
+          hasSidebar: showMenu,
+          child: Row(
+            children: [
+              if (showMenu)
+                Material(
+                  color: AppTokens.surface,
+                  child: SizedBox(
+                    width: wide ? 226 : 196,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        // Brand mark pinned at top of Desktop sidebar
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Tooltip(
+                              message: goHome != null ? 'Tải lại bảng tin' : '',
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  AppTokens.controlRadius,
+                                ),
+                                onTap: goHome,
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      EditorialBrandMark(size: 30),
+                                      SizedBox(width: 9),
+                                      Flexible(
+                                        child: Text(
+                                          'ToMateTo',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: AppTokens.headingFont,
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.4,
+                                            color: AppTokens.brand,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: ListView(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppTokens.space12,
+                              vertical: AppTokens.space4,
+                            ),
+                            children: [
+                              _EditorialSideItem(
+                                icon: Icons.home_outlined,
+                                activeIcon: Icons.home_rounded,
+                                label: 'Bảng tin',
+                                selected: isFeed,
+                                onTap: () => context.go('/'),
+                              ),
+                              const SizedBox(height: 4),
+                              _EditorialSideItem(
+                                icon: Icons.explore_outlined,
+                                activeIcon: Icons.explore_rounded,
+                                label: 'Khám phá',
+                                tooltip: 'Khám phá',
+                                selected: isExplore,
+                                onTap: () => context.push<void>('/explore'),
+                              ),
+                              const SizedBox(height: 4),
+                              _EditorialSideItem(
+                                icon: Icons.search_rounded,
+                                activeIcon: Icons.search_rounded,
+                                label: 'Tìm kiếm',
+                                tooltip: path == '/' ? null : 'Tìm kiếm',
+                                selected: path == '/search',
+                                onTap: () => context.push<void>('/search'),
+                              ),
+                              const SizedBox(height: 4),
+                              _EditorialSideItem(
+                                icon: Icons.bookmark_border_rounded,
+                                activeIcon: Icons.bookmark_rounded,
+                                label: 'Bộ sưu tập',
+                                selected: path.startsWith('/collections'),
+                                onTap: () => context.go('/collections'),
+                              ),
+                              ListenableBuilder(
+                                listenable: session,
+                                builder: (context, _) {
+                                  final id = session.userId;
+                                  if (id == null) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: _EditorialSideItem(
+                                      icon: Icons.person_outline_rounded,
+                                      activeIcon: Icons.person_rounded,
+                                      label: 'Hồ sơ',
+                                      selected: path.startsWith('/profiles/'),
+                                      onTap: () =>
+                                          context.go(WebContent._profile(id)),
+                                    ),
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: AppTokens.space16),
+                              SizedBox(
+                                height: 44,
+                                child: FilledButton(
+                                  onPressed: () => context.go('/posts/new'),
+                                  style: FilledButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: <Widget>[
+                                      Icon(Icons.add_rounded, size: 19),
+                                      SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          'Tạo bài mới',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    children: [
-                      _NavSidebarTile(
-                        icon: Icons.home_outlined,
-                        activeIcon: Icons.home_rounded,
-                        label: 'Bảng tin',
-                        selected:
-                            path == '/' ||
-                            (path.startsWith('/posts/') &&
-                                path != '/posts/new'),
-                        onTap: () => context.go('/'),
-                      ),
-                      const SizedBox(height: AppTokens.space4),
-                      _NavSidebarTile(
-                        icon: Icons.bookmark_border_rounded,
-                        activeIcon: Icons.bookmark_rounded,
-                        label: 'Bộ sưu tập',
-                        selected: path.startsWith('/collections'),
-                        onTap: () => context.go('/collections'),
-                      ),
-                      const SizedBox(height: AppTokens.space4),
-                      _NavSidebarTile(
-                        icon: Icons.add_circle_outline_rounded,
-                        activeIcon: Icons.add_circle_rounded,
-                        label: 'Tạo bài',
-                        selected: path == '/posts/new',
-                        onTap: () => context.go('/posts/new'),
-                      ),
-                      ListenableBuilder(
-                        listenable: session,
-                        builder: (context, _) {
-                          final id = session.userId;
-                          if (id == null) return const SizedBox.shrink();
-                          return Padding(
-                            padding: const EdgeInsets.only(
-                              top: AppTokens.space4,
-                            ),
-                            child: _NavSidebarTile(
-                              icon: Icons.person_outline_rounded,
-                              activeIcon: Icons.person_rounded,
-                              label: 'Hồ sơ',
-                              selected: path.startsWith('/profiles/'),
-                              onTap: () => context.go(WebContent._profile(id)),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
                   ),
                 ),
-              ),
-            if (showMenu)
-              const VerticalDivider(width: 1, color: AppTokens.border),
-            Expanded(key: const ValueKey('web-content'), child: child),
-          ],
+              if (showMenu)
+                const VerticalDivider(width: 1, color: AppTokens.border),
+              Expanded(key: const ValueKey('web-content'), child: child),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-class _NavSidebarTile extends StatelessWidget {
-  const _NavSidebarTile({
+/// Custom sidebar navigation button (deliberately not a `ListTile` so desktop
+/// navigation preserves strict layout/widget contracts while matching Option A).
+class _EditorialSideItem extends StatelessWidget {
+  const _EditorialSideItem({
     required this.icon,
     required this.activeIcon,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.tooltip,
   });
 
   final IconData icon;
@@ -506,35 +952,50 @@ class _NavSidebarTile extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      dense: false,
-      minVerticalPadding: 10,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-      ),
-      selected: selected,
-      selectedTileColor: AppTokens.brandSoft,
-      selectedColor: AppTokens.brand,
-      hoverColor: AppTokens.canvasWarm,
-      leading: Icon(
-        selected ? activeIcon : icon,
-        size: 21,
-        color: selected ? AppTokens.brand : AppTokens.muted,
-      ),
-      title: Text(
-        label,
-        style: TextStyle(
-          fontFamily: AppTokens.bodyFont,
-          fontSize: 14.5,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-          color: selected ? AppTokens.brand : AppTokens.ink,
+    final Widget item = Material(
+      color: selected ? AppTokens.brandSoft : Colors.transparent,
+      borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: selected ? AppTokens.brandSoft : AppTokens.canvasWarm,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppTokens.minTouch),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  selected ? activeIcon : icon,
+                  size: 20,
+                  color: selected ? AppTokens.brand : AppTokens.muted,
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTokens.bodyFont,
+                      fontSize: 14.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? AppTokens.brand : AppTokens.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-      onTap: onTap,
     );
+    if (tooltip == null) return item;
+    return Tooltip(message: tooltip!, child: item);
   }
 }
 

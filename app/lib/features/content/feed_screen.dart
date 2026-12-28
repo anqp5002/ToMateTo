@@ -27,6 +27,9 @@ class ContentHome extends StatefulWidget {
     this.openPost,
     this.openComposer,
     this.refreshRevision,
+    this.onOpenSearch,
+    this.desktopRightActions,
+    this.rightRailBuilder,
   });
 
   final ContentGateway gateway;
@@ -37,6 +40,19 @@ class ContentHome extends StatefulWidget {
   final Future<bool?> Function(String id)? openPost;
   final Future<Object?> Function()? openComposer;
   final int? refreshRevision;
+
+  /// Optional search callback rendered as a pill search trigger in the Desktop
+  /// editorial topbar (when inside Web sidebar shell).
+  final VoidCallback? onOpenSearch;
+
+  /// Optional right-side actions (notifications + account avatar) rendered in
+  /// the Desktop editorial topbar.
+  final List<Widget>? desktopRightActions;
+
+  /// Optional right discovery rail rendered beside the 580px feed column on
+  /// wide desktop viewports (>= 920px). Receives loaded posts for real photo matching.
+  final Widget Function(BuildContext context, List<PostData> posts)?
+  rightRailBuilder;
 
   @override
   State<ContentHome> createState() => _ContentHomeState();
@@ -106,6 +122,25 @@ class _ContentHomeState extends State<ContentHome> {
     );
   }
 
+  Future<void> _openPost(PostData post) async {
+    final openPost = widget.openPost;
+    final changed = openPost != null
+        ? await openPost(post.id)
+        : await Navigator.of(context).push<bool>(
+            MaterialPageRoute<bool>(
+              builder: (_) => PostDetailScreen(
+                id: post.id,
+                gateway: widget.gateway,
+                viewerId: widget.viewerId,
+                actions: widget.actions,
+              ),
+            ),
+          );
+    if (mounted && (changed == true || widget.actions != null)) {
+      await controller.refresh();
+    }
+  }
+
   Widget _buildCard(BuildContext context, int index) {
     final post = controller.posts[index];
     final bool hasActions = widget.actions != null;
@@ -114,24 +149,7 @@ class _ContentHomeState extends State<ContentHome> {
       index: index,
       embedded: hasActions,
       resolveImageUri: widget.gateway.imageUri,
-      onOpen: () async {
-        final openPost = widget.openPost;
-        final changed = openPost != null
-            ? await openPost(post.id)
-            : await Navigator.of(context).push<bool>(
-                MaterialPageRoute<bool>(
-                  builder: (_) => PostDetailScreen(
-                    id: post.id,
-                    gateway: widget.gateway,
-                    viewerId: widget.viewerId,
-                    actions: widget.actions,
-                  ),
-                ),
-              );
-        if (mounted && (changed == true || widget.actions != null)) {
-          await controller.refresh();
-        }
-      },
+      onOpen: () => _openPost(post),
     );
     final Widget item = !hasActions
         ? card
@@ -151,10 +169,33 @@ class _ContentHomeState extends State<ContentHome> {
                   const Divider(height: 1, color: AppTokens.border),
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space8,
+                      horizontal: AppTokens.space12,
                       vertical: AppTokens.space4,
                     ),
-                    child: widget.actions!(post),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(child: widget.actions!(post)),
+                        TextButton.icon(
+                          onPressed: () => _openPost(post),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTokens.brand,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          iconAlignment: IconAlignment.end,
+                          icon: const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'Xem chi tiết',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -163,264 +204,380 @@ class _ContentHomeState extends State<ContentHome> {
     return EditorialEntrance(index: index, child: item);
   }
 
-  Widget _buildMasthead(BuildContext context) {
-    final bool wide = MediaQuery.sizeOf(context).width >= 600;
+  Widget _modeSwitcher() {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppTokens.canvasWarm,
+        borderRadius: BorderRadius.circular(AppTokens.chipRadius),
+        border: Border.all(color: AppTokens.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _FeedModeTab(
+            label: 'Mới nhất',
+            selected: controller.mode == 'LATEST',
+            onTap: () => controller.setMode('LATEST'),
+          ),
+          const SizedBox(width: 2),
+          _FeedModeTab(
+            label: 'Đang nổi',
+            selected: controller.mode == 'TRENDING',
+            onTap: () => controller.setMode('TRENDING'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopTopbar(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        _modeSwitcher(),
+        const SizedBox(width: AppTokens.space16),
+        if (widget.onOpenSearch != null)
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: Tooltip(
+                  message: 'Tìm kiếm',
+                  child: Material(
+                    color: AppTokens.canvas,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTokens.chipRadius),
+                      side: const BorderSide(color: AppTokens.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: widget.onOpenSearch,
+                      hoverColor: AppTokens.canvasWarm,
+                      child: const SizedBox(
+                        height: 40,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.search_rounded,
+                                size: 18,
+                                color: AppTokens.muted,
+                              ),
+                              SizedBox(width: AppTokens.space8),
+                              Expanded(
+                                child: Text(
+                                  'Tìm món, quán, bài viết…',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: AppTokens.muted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          const Spacer(),
+        if (widget.desktopRightActions != null &&
+            widget.desktopRightActions!.isNotEmpty) ...<Widget>[
+          const SizedBox(width: AppTokens.space12),
+          ...widget.desktopRightActions!,
+        ],
+      ],
+    );
+  }
+
+  Widget _buildMobileMasthead(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppTokens.space12,
-        AppTokens.space24,
-        AppTokens.space12,
         AppTokens.space16,
+        AppTokens.space12,
+        AppTokens.space12,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'Bảng tin',
-                      style: TextStyle(
-                        fontFamily: AppTokens.headingFont,
-                        fontSize: wide
-                            ? AppTokens.titleWeb
-                            : AppTokens.titleMobile,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                        height: 1.15,
-                        color: AppTokens.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Món ngon và công thức mới từ cộng đồng',
-                      style: TextStyle(
-                        fontSize: AppTokens.label,
-                        color: AppTokens.muted,
-                      ),
-                    ),
-                  ],
+              const Expanded(
+                child: Text(
+                  'Bảng tin',
+                  style: TextStyle(
+                    fontFamily: AppTokens.headingFont,
+                    fontSize: AppTokens.titleMobile,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
+                    color: AppTokens.ink,
+                  ),
                 ),
               ),
-              const SizedBox(width: AppTokens.space12),
               PrimaryButton(
                 label: 'Tạo bài',
-                icon: Icons.edit_outlined,
+                icon: Icons.add_rounded,
                 onPressed: compose,
               ),
             ],
           ),
-          const SizedBox(height: AppTokens.space16),
-          Row(
-            children: <Widget>[
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: AppTokens.canvasWarm,
-                  borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-                  border: Border.all(color: AppTokens.border),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    _FeedModeTab(
-                      label: 'Mới nhất',
-                      selected: controller.mode == 'LATEST',
-                      onTap: () => controller.setMode('LATEST'),
-                    ),
-                    const SizedBox(width: 2),
-                    _FeedModeTab(
-                      label: 'Đang nổi',
-                      selected: controller.mode == 'TRENDING',
-                      onTap: () => controller.setMode('TRENDING'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppTokens.space16),
+          const SizedBox(height: AppTokens.space12),
+          Align(alignment: Alignment.centerLeft, child: _modeSwitcher()),
+          const SizedBox(height: AppTokens.space12),
           const Divider(height: 1, color: AppTokens.border),
         ],
       ),
     );
   }
 
+  Widget _buildFeedScrollView({
+    required bool showMobileMasthead,
+    required bool stretchInColumn,
+  }) {
+    Widget wrap(Widget child, {EdgeInsetsGeometry? padding}) {
+      if (stretchInColumn) {
+        return padding != null
+            ? Padding(padding: padding, child: child)
+            : child;
+      }
+      return _centeredContent(child, padding: padding);
+    }
+
+    return RefreshIndicator(
+      color: AppTokens.brand,
+      onRefresh: controller.refresh,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notice) {
+          if (notice.metrics.extentAfter < 300 && !controller.failed) {
+            unawaited(controller.loadMore());
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            if (showMobileMasthead)
+              SliverToBoxAdapter(child: wrap(_buildMobileMasthead(context)))
+            else
+              const SliverToBoxAdapter(
+                child: SizedBox(height: AppTokens.space24),
+              ),
+            if (controller.trendingSwitchFailed)
+              SliverToBoxAdapter(
+                child: wrap(
+                  _FeedErrorBanner(
+                    message: controller.posts.isEmpty
+                        ? 'Chưa tải được bài viết đang nổi.'
+                        : 'Chưa tải được bài viết đang nổi. Bạn đang xem bài viết mới nhất.',
+                    onRetry: () => controller.setMode('TRENDING'),
+                  ),
+                ),
+              )
+            else if (controller.posts.isEmpty && controller.failed)
+              SliverToBoxAdapter(
+                child: wrap(
+                  controller.failure?.kind == FailureKind.serviceUnavailable
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space12,
+                            vertical: AppTokens.space8,
+                          ),
+                          child: ServiceUnavailableBanner(
+                            onRetry: () => controller.loadMore(replace: true),
+                          ),
+                        )
+                      : _FeedErrorBanner(
+                          onRetry: () => controller.loadMore(replace: true),
+                        ),
+                ),
+              ),
+            if (!controller.busy &&
+                !controller.failed &&
+                controller.posts.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppTokens.space24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: AppTokens.canvasWarm,
+                            borderRadius: BorderRadius.circular(
+                              AppTokens.controlRadius,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.restaurant_menu_outlined,
+                            color: AppTokens.muted,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(height: AppTokens.space12),
+                        const Text(
+                          'Chưa có bài viết.',
+                          style: TextStyle(
+                            fontSize: AppTokens.body,
+                            fontWeight: FontWeight.w600,
+                            color: AppTokens.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (controller.posts.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: AppTokens.space32),
+                sliver: SliverList.builder(
+                  itemCount: controller.posts.length,
+                  itemBuilder: (context, index) => wrap(
+                    _buildCard(context, index),
+                    padding: EdgeInsets.fromLTRB(
+                      stretchInColumn ? 0 : AppTokens.space12,
+                      0,
+                      stretchInColumn ? 0 : AppTokens.space12,
+                      index == controller.posts.length - 1
+                          ? 0
+                          : AppTokens.space24,
+                    ),
+                  ),
+                ),
+              ),
+            if (controller.busy)
+              SliverToBoxAdapter(
+                child: wrap(
+                  const Padding(
+                    padding: EdgeInsets.all(AppTokens.space16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (controller.posts.isNotEmpty &&
+                controller.failed &&
+                !controller.trendingSwitchFailed)
+              SliverToBoxAdapter(
+                child: wrap(
+                  controller.failure?.kind == FailureKind.serviceUnavailable
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space12,
+                            vertical: AppTokens.space8,
+                          ),
+                          child: ServiceUnavailableBanner(
+                            onRetry: () => controller.loadMore(),
+                          ),
+                        )
+                      : _FeedErrorBanner(onRetry: () => controller.loadMore()),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppTokens.canvas,
-    appBar: BrandHeader(actions: widget.headerActions),
-    body: ListenableBuilder(
+  Widget build(BuildContext context) {
+    final bool hasDesktopSidebar = BrandShellScope.hasDesktopSidebar(context);
+    return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        if (controller.posts.isEmpty && controller.busy) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.space12,
-              vertical: AppTokens.space24,
-            ),
-            child: _centeredContent(const EditorialFeedSkeleton(count: 2)),
-          );
-        }
-        return RefreshIndicator(
-          color: AppTokens.brand,
-          onRefresh: controller.refresh,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notice) {
-              if (notice.metrics.extentAfter < 300 && !controller.failed) {
-                unawaited(controller.loadMore());
-              }
-              return false;
-            },
-            child: CustomScrollView(
-              controller: _scroll,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: _centeredContent(_buildMasthead(context)),
-                ),
-                if (controller.trendingSwitchFailed)
-                  SliverToBoxAdapter(
-                    child: _centeredContent(
-                      _FeedErrorBanner(
-                        message: controller.posts.isEmpty
-                            ? 'Chưa tải được bài viết đang nổi.'
-                            : 'Chưa tải được bài viết đang nổi. Bạn đang xem bài viết mới nhất.',
-                        onRetry: () => controller.setMode('TRENDING'),
-                      ),
-                    ),
-                  )
-                else if (controller.posts.isEmpty && controller.failed)
-                  SliverToBoxAdapter(
-                    child: _centeredContent(
-                      controller.failure?.kind == FailureKind.serviceUnavailable
-                          ? Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppTokens.space12,
-                                vertical: AppTokens.space8,
-                              ),
-                              child: ServiceUnavailableBanner(
-                                onRetry: () =>
-                                    controller.loadMore(replace: true),
-                              ),
-                            )
-                          : _FeedErrorBanner(
-                              onRetry: () => controller.loadMore(replace: true),
-                            ),
-                    ),
+        return Scaffold(
+          backgroundColor: AppTokens.canvas,
+          appBar: BrandHeader(
+            actions: widget.headerActions,
+            desktopBody: hasDesktopSidebar
+                ? _buildDesktopTopbar(context)
+                : null,
+          ),
+          body: controller.posts.isEmpty && controller.busy
+              ? SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space16,
+                    vertical: AppTokens.space24,
                   ),
-                if (!controller.busy &&
-                    !controller.failed &&
-                    controller.posts.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppTokens.space24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                color: AppTokens.canvasWarm,
-                                borderRadius: BorderRadius.circular(
-                                  AppTokens.controlRadius,
+                  child: _centeredContent(
+                    const EditorialFeedSkeleton(count: 2),
+                  ),
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final bool showRightRail =
+                        hasDesktopSidebar &&
+                        widget.rightRailBuilder != null &&
+                        constraints.maxWidth >= 900;
+                    if (!showRightRail) {
+                      return _buildFeedScrollView(
+                        showMobileMasthead: !hasDesktopSidebar,
+                        stretchInColumn: false,
+                      );
+                    }
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 940),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space24,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: _feedMaxWidth,
+                                  ),
+                                  child: _buildFeedScrollView(
+                                    showMobileMasthead: false,
+                                    stretchInColumn: true,
+                                  ),
                                 ),
                               ),
-                              child: const Icon(
-                                Icons.restaurant_menu_outlined,
-                                color: AppTokens.muted,
-                                size: 26,
+                              const SizedBox(width: AppTokens.space24),
+                              SizedBox(
+                                width: 292,
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppTokens.space24,
+                                  ),
+                                  child: widget.rightRailBuilder!(
+                                    context,
+                                    controller.posts,
+                                  ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: AppTokens.space12),
-                            const Text(
-                              'Chưa có bài viết.',
-                              style: TextStyle(
-                                fontSize: AppTokens.body,
-                                fontWeight: FontWeight.w600,
-                                color: AppTokens.ink,
-                              ),
-                            ),
-                            const SizedBox(height: AppTokens.space4),
-                            const Text(
-                              'Chia sẻ món ngon hoặc công thức đầu tiên của bạn.',
-                              style: TextStyle(
-                                fontSize: AppTokens.label,
-                                color: AppTokens.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (controller.posts.isNotEmpty)
-                  SliverPadding(
-                    padding: const EdgeInsets.only(bottom: AppTokens.space24),
-                    sliver: SliverList.builder(
-                      itemCount: controller.posts.length,
-                      itemBuilder: (context, index) => _centeredContent(
-                        _buildCard(context, index),
-                        padding: EdgeInsets.fromLTRB(
-                          AppTokens.space12,
-                          0,
-                          AppTokens.space12,
-                          index == controller.posts.length - 1
-                              ? 0
-                              : AppTokens.space16,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (controller.busy)
-                  SliverToBoxAdapter(
-                    child: _centeredContent(
-                      const Padding(
-                        padding: EdgeInsets.all(AppTokens.space16),
-                        child: Center(
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                            ],
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                if (controller.posts.isNotEmpty &&
-                    controller.failed &&
-                    !controller.trendingSwitchFailed)
-                  SliverToBoxAdapter(
-                    child: _centeredContent(
-                      controller.failure?.kind == FailureKind.serviceUnavailable
-                          ? Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppTokens.space12,
-                                vertical: AppTokens.space8,
-                              ),
-                              child: ServiceUnavailableBanner(
-                                onRetry: () => controller.loadMore(),
-                              ),
-                            )
-                          : _FeedErrorBanner(
-                              onRetry: () => controller.loadMore(),
-                            ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+                    );
+                  },
+                ),
         );
       },
-    ),
-  );
+    );
+  }
 }
 
 class _FeedModeTab extends StatelessWidget {
@@ -438,7 +595,7 @@ class _FeedModeTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: selected ? AppTokens.surface : Colors.transparent,
-      borderRadius: BorderRadius.circular(AppTokens.innerRadius - 1),
+      borderRadius: BorderRadius.circular(AppTokens.chipRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -446,11 +603,11 @@ class _FeedModeTab extends StatelessWidget {
         child: AnimatedContainer(
           duration: AppTokens.hoverDuration,
           curve: Curves.easeOut,
-          constraints: const BoxConstraints(minHeight: 38),
+          height: 34,
           padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppTokens.innerRadius - 1),
+            borderRadius: BorderRadius.circular(AppTokens.chipRadius),
             border: selected ? Border.all(color: AppTokens.border) : null,
           ),
           child: Text(
@@ -458,7 +615,7 @@ class _FeedModeTab extends StatelessWidget {
             style: TextStyle(
               fontFamily: AppTokens.bodyFont,
               fontSize: 14,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected ? AppTokens.brand : AppTokens.muted,
             ),
           ),
