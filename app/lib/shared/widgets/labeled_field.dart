@@ -29,7 +29,7 @@ final class LabeledField extends StatelessWidget {
   final bool enabled;
   final Key? fieldKey;
 
-  static const double _textareaMinHeight = 66.0;
+  static const double _textareaMinHeight = 76.0;
 
   @override
   Widget build(BuildContext context) {
@@ -45,12 +45,13 @@ final class LabeledField extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            fontSize: AppTokens.body,
+            fontFamily: AppTokens.bodyFont,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
             color: AppTokens.ink,
           ),
         ),
-        const SizedBox(height: ContentTokens.fieldGap),
+        const SizedBox(height: AppTokens.space8),
         TextFormField(
           autocorrect: false,
           enableSuggestions: false,
@@ -61,30 +62,36 @@ final class LabeledField extends StatelessWidget {
           minLines: minLines,
           maxLines: effectiveMaxLines,
           style: const TextStyle(
+            fontFamily: AppTokens.bodyFont,
             fontSize: AppTokens.body,
+            height: 1.5,
             color: AppTokens.ink,
           ),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: const TextStyle(
+              fontFamily: AppTokens.bodyFont,
               color: ContentTokens.placeholder,
               fontSize: AppTokens.body,
             ),
             helperText: helper,
             helperStyle: const TextStyle(
+              fontFamily: AppTokens.bodyFont,
               color: AppTokens.muted,
               fontSize: AppTokens.label,
             ),
             errorText: error,
             errorStyle: const TextStyle(
+              fontFamily: AppTokens.bodyFont,
               color: AppTokens.error,
               fontSize: AppTokens.label,
+              fontWeight: FontWeight.w500,
             ),
             filled: true,
-            fillColor: ContentTokens.white,
+            fillColor: AppTokens.surface,
             constraints: BoxConstraints(minHeight: minHeight),
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.space12,
+              horizontal: 14,
               vertical: AppTokens.space12,
             ),
             border: OutlineInputBorder(

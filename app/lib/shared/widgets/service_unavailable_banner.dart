@@ -24,13 +24,13 @@ final class ServiceUnavailableBanner extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space12,
-          vertical: AppTokens.space8,
+          horizontal: AppTokens.space16,
+          vertical: AppTokens.space12,
         ),
         decoration: BoxDecoration(
           color: AppTokens.errorBackground,
           borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-          border: Border.all(color: AppTokens.border),
+          border: Border.all(color: AppTokens.error.withValues(alpha: 0.28)),
         ),
         child: Row(
           children: <Widget>[
@@ -39,12 +39,13 @@ final class ServiceUnavailableBanner extends StatelessWidget {
               size: 20,
               color: AppTokens.error,
             ),
-            const SizedBox(width: AppTokens.space8),
+            const SizedBox(width: AppTokens.space12),
             Expanded(
               child: Text(
                 message,
                 style: const TextStyle(
-                  fontSize: AppTokens.body,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
                   color: AppTokens.error,
                 ),
               ),

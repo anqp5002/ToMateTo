@@ -7,18 +7,23 @@ final class AppPanel extends StatelessWidget {
     super.key,
     required this.title,
     required this.children,
+    this.subtitle,
     this.headerAction,
+    this.maxWidth,
   });
 
   final String title;
+  final String? subtitle;
   final List<Widget> children;
   final Widget? headerAction;
+  final double? maxWidth;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final bool wide = MediaQuery.sizeOf(context).width >= 820;
+    final Widget panel = Container(
       margin: const EdgeInsets.all(AppTokens.space12),
-      padding: const EdgeInsets.all(AppTokens.space16),
+      padding: EdgeInsets.all(wide ? AppTokens.space24 : AppTokens.space16),
       decoration: BoxDecoration(
         color: AppTokens.surface,
         borderRadius: BorderRadius.circular(AppTokens.panelRadius),
@@ -29,19 +34,41 @@ final class AppPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: AppTokens.titleMobile,
-                    fontWeight: FontWeight.w700,
-                    color: AppTokens.ink,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontFamily: AppTokens.headingFont,
+                        fontSize: wide
+                            ? AppTokens.titleWeb
+                            : AppTokens.titleMobile,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                        height: 1.2,
+                        color: AppTokens.ink,
+                      ),
+                    ),
+                    if (subtitle != null) ...<Widget>[
+                      const SizedBox(height: AppTokens.space4),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(
+                          fontFamily: AppTokens.bodyFont,
+                          fontSize: AppTokens.label,
+                          color: AppTokens.muted,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               if (headerAction != null) ...<Widget>[
-                const SizedBox(width: AppTokens.space8),
+                const SizedBox(width: AppTokens.space12),
                 headerAction!,
               ],
             ],
@@ -49,6 +76,14 @@ final class AppPanel extends StatelessWidget {
           const SizedBox(height: AppTokens.space16),
           ...children,
         ],
+      ),
+    );
+    if (maxWidth == null) return panel;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth!),
+        child: panel,
       ),
     );
   }
