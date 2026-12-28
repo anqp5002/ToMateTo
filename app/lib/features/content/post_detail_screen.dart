@@ -5,8 +5,8 @@ import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_chip.dart';
-import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
+import '../../shared/widgets/editorial_motion.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
 import 'edit_post_screen.dart';
 import 'image_carousel.dart';
@@ -147,18 +147,31 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           }
           return Center(
             child: Padding(
-              padding: const EdgeInsets.all(AppTokens.space16),
-              child: TextButton(
-                onPressed: retryLoad,
-                style: TextButton.styleFrom(foregroundColor: AppTokens.error),
-                child: const Text('Bài viết không khả dụng. Thử lại'),
+              padding: const EdgeInsets.all(AppTokens.space24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(
+                    Icons.article_outlined,
+                    size: 40,
+                    color: AppTokens.muted,
+                  ),
+                  const SizedBox(height: AppTokens.space12),
+                  TextButton(
+                    onPressed: retryLoad,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTokens.error,
+                    ),
+                    child: const Text('Bài viết không khả dụng. Thử lại'),
+                  ),
+                ],
               ),
             ),
           );
         }
         final post = snapshot.data;
         if (post == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const SingleChildScrollView(child: EditorialDetailSkeleton());
         }
         final recipe = post.json['recipe'] as Map<String, Object?>?;
         final ingredients = _nonEmptyStrings(recipe?['ingredients']);
@@ -181,236 +194,387 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         final isOwner =
             widget.viewerId != null && widget.viewerId == post.author['id'];
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: AppTokens.space24),
-          child: AppPanel(
-            title: 'Chi tiết bài',
-            children: [
-              ImageCarousel(urls: imageUrls, height: 220),
-              const SizedBox(height: AppTokens.space16),
-              Text(
-                post.dishName,
-                style: const TextStyle(
-                  fontSize: AppTokens.section,
-                  fontWeight: FontWeight.w700,
-                  color: AppTokens.ink,
-                ),
-              ),
-              const SizedBox(height: AppTokens.space8),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: authorName,
-                      style: const TextStyle(
-                        fontSize: AppTokens.body,
-                        fontWeight: FontWeight.w700,
-                        color: AppTokens.ink,
-                      ),
-                    ),
-                    if (locationLabel.isNotEmpty)
-                      TextSpan(
-                        text: ' · $locationLabel',
-                        style: const TextStyle(
-                          fontSize: AppTokens.body,
-                          color: AppTokens.muted,
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final bool wide = constraints.maxWidth >= 820;
+            final Widget mediaColumn = ImageCarousel(
+              urls: imageUrls,
+              height: wide ? 380 : 260,
+              borderRadius: AppTokens.panelRadius,
+            );
+
+            final Widget infoColumn = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (restaurant == null || post.priceRange != null) ...<Widget>[
+                  Wrap(
+                    spacing: AppTokens.space8,
+                    runSpacing: AppTokens.space8,
+                    children: <Widget>[
+                      if (restaurant == null)
+                        const AppChip(
+                          'Tự nấu tại nhà',
+                          icon: Icons.menu_book_outlined,
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              if (post.caption.trim().isNotEmpty) ...[
-                const SizedBox(height: AppTokens.space12),
+                      if (post.priceRange != null)
+                        AppChip(
+                          priceLabels[post.priceRange] ?? post.priceRange!,
+                          icon: Icons.payments_outlined,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppTokens.space12),
+                ],
                 Text(
-                  post.caption.trim(),
-                  style: const TextStyle(
-                    fontSize: AppTokens.body,
-                    height: 1.5,
+                  post.dishName,
+                  style: TextStyle(
+                    fontFamily: AppTokens.headingFont,
+                    fontSize: wide ? AppTokens.titleWeb : AppTokens.titleMobile,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                    height: 1.18,
                     color: AppTokens.ink,
                   ),
                 ),
-              ],
-              if (restaurant == null || post.priceRange != null) ...[
                 const SizedBox(height: AppTokens.space12),
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  children: [
-                    if (restaurant == null) const AppChip('Tự nấu tại nhà'),
-                    if (post.priceRange != null)
-                      AppChip(priceLabels[post.priceRange] ?? post.priceRange!),
-                  ],
-                ),
-              ],
-              if (restaurant != null &&
-                  (restaurantName.isNotEmpty ||
-                      restaurantAddress.isNotEmpty)) ...[
-                const SizedBox(height: AppTokens.space12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppTokens.space12),
-                  decoration: BoxDecoration(
-                    color: AppTokens.canvas,
-                    borderRadius: BorderRadius.circular(
-                      AppTokens.controlRadius,
-                    ),
-                    border: Border.all(color: AppTokens.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Text.rich(
+                  TextSpan(
                     children: [
-                      if (restaurantName.isNotEmpty)
-                        Text(
-                          'Quán: $restaurantName',
+                      TextSpan(
+                        text: authorName,
+                        style: const TextStyle(
+                          fontSize: AppTokens.body,
+                          fontWeight: FontWeight.w600,
+                          color: AppTokens.ink,
+                        ),
+                      ),
+                      if (locationLabel.isNotEmpty)
+                        TextSpan(
+                          text: ' · $locationLabel',
                           style: const TextStyle(
                             fontSize: AppTokens.body,
-                            fontWeight: FontWeight.w600,
-                            color: AppTokens.ink,
-                          ),
-                        ),
-                      if (restaurantAddress.isNotEmpty) ...[
-                        if (restaurantName.isNotEmpty)
-                          const SizedBox(height: AppTokens.space4),
-                        Text(
-                          'Địa chỉ quán: $restaurantAddress',
-                          style: const TextStyle(
-                            fontSize: AppTokens.chipSize,
                             color: AppTokens.muted,
                           ),
                         ),
-                      ],
                     ],
                   ),
                 ),
-              ],
-              if (post.json['latitude'] != null &&
-                  post.json['longitude'] != null) ...[
-                const SizedBox(height: AppTokens.space8),
-                Text(
-                  'Vị trí: ${post.json['latitude']}, ${post.json['longitude']}',
-                  style: const TextStyle(
-                    fontSize: AppTokens.chipSize,
-                    color: AppTokens.muted,
-                  ),
-                ),
-              ],
-              if (ingredients.isNotEmpty || instructions.isNotEmpty) ...[
-                const SizedBox(height: AppTokens.space16),
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(
-                      AppTokens.controlRadius,
+                if (post.caption.trim().isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppTokens.space16),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppTokens.proseMaxWidth,
                     ),
-                    border: Border.all(color: AppTokens.border),
+                    child: Text(
+                      post.caption.trim(),
+                      style: const TextStyle(
+                        fontSize: AppTokens.body,
+                        height: 1.65,
+                        color: AppTokens.ink,
+                      ),
+                    ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkWell(
-                        borderRadius: BorderRadius.circular(
-                          AppTokens.controlRadius,
-                        ),
-                        onTap: () =>
-                            setState(() => _recipeExpanded = !isRecipeExpanded),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: AppTokens.minTouch,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppTokens.space12,
-                              vertical: AppTokens.space8,
-                            ),
-                            child: Row(
-                              children: [
-                                Text(
-                                  isRecipeExpanded ? '▼' : '▶',
+                ],
+                if (restaurant != null &&
+                    (restaurantName.isNotEmpty ||
+                        restaurantAddress.isNotEmpty)) ...<Widget>[
+                  const SizedBox(height: AppTokens.space16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppTokens.space16),
+                    decoration: BoxDecoration(
+                      color: AppTokens.surface,
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.controlRadius,
+                      ),
+                      border: Border.all(color: AppTokens.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        if (restaurantName.isNotEmpty)
+                          Row(
+                            children: <Widget>[
+                              const Icon(
+                                Icons.storefront_outlined,
+                                size: 18,
+                                color: AppTokens.brand,
+                              ),
+                              const SizedBox(width: AppTokens.space8),
+                              Expanded(
+                                child: Text(
+                                  'Quán: $restaurantName',
                                   style: const TextStyle(
-                                    fontSize: AppTokens.chipSize,
-                                    color: AppTokens.ink,
-                                  ),
-                                ),
-                                const SizedBox(width: AppTokens.space8),
-                                const Text(
-                                  'Công thức',
-                                  style: TextStyle(
                                     fontSize: AppTokens.body,
                                     fontWeight: FontWeight.w600,
                                     color: AppTokens.ink,
                                   ),
                                 ),
-                              ],
+                              ),
+                            ],
+                          ),
+                        if (restaurantAddress.isNotEmpty) ...<Widget>[
+                          if (restaurantName.isNotEmpty)
+                            const SizedBox(height: AppTokens.space8),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              const Icon(
+                                Icons.location_on_outlined,
+                                size: 18,
+                                color: AppTokens.muted,
+                              ),
+                              const SizedBox(width: AppTokens.space8),
+                              Expanded(
+                                child: Text(
+                                  'Địa chỉ quán: $restaurantAddress',
+                                  style: const TextStyle(
+                                    fontSize: AppTokens.chipSize,
+                                    color: AppTokens.muted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                if (post.json['latitude'] != null &&
+                    post.json['longitude'] != null) ...<Widget>[
+                  const SizedBox(height: AppTokens.space8),
+                  Text(
+                    'Vị trí: ${post.json['latitude']}, ${post.json['longitude']}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTokens.muted,
+                    ),
+                  ),
+                ],
+                if (ingredients.isNotEmpty ||
+                    instructions.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppTokens.space16),
+                  Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: AppTokens.surface,
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.controlRadius,
+                      ),
+                      border: Border.all(color: AppTokens.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        InkWell(
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.controlRadius,
+                          ),
+                          onTap: () => setState(
+                            () => _recipeExpanded = !isRecipeExpanded,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: AppTokens.minTouch,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppTokens.space16,
+                                vertical: AppTokens.space12,
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  const Icon(
+                                    Icons.menu_book_outlined,
+                                    size: 18,
+                                    color: AppTokens.brand,
+                                  ),
+                                  const SizedBox(width: AppTokens.space8),
+                                  const Expanded(
+                                    child: Text(
+                                      'Công thức',
+                                      style: TextStyle(
+                                        fontFamily: AppTokens.headingFont,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTokens.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    isRecipeExpanded
+                                        ? Icons.keyboard_arrow_up_rounded
+                                        : Icons.keyboard_arrow_down_rounded,
+                                    size: 22,
+                                    color: AppTokens.muted,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
+                        if (isRecipeExpanded) ...<Widget>[
+                          const Divider(height: 1, color: AppTokens.border),
+                          Padding(
+                            padding: const EdgeInsets.all(AppTokens.space16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                if (ingredients.isNotEmpty) ...<Widget>[
+                                  const Text(
+                                    'Nguyên liệu',
+                                    style: TextStyle(
+                                      fontSize: AppTokens.label,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTokens.muted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppTokens.space4),
+                                  for (final line in ingredients)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        '• $line',
+                                        style: const TextStyle(
+                                          fontSize: AppTokens.body,
+                                          height: 1.55,
+                                          color: AppTokens.ink,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                                if (ingredients.isNotEmpty &&
+                                    instructions.isNotEmpty)
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      vertical: AppTokens.space12,
+                                    ),
+                                    child: Divider(
+                                      height: 1,
+                                      color: AppTokens.border,
+                                    ),
+                                  ),
+                                if (instructions.isNotEmpty) ...<Widget>[
+                                  const Text(
+                                    'Cách làm',
+                                    style: TextStyle(
+                                      fontSize: AppTokens.label,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTokens.muted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppTokens.space4),
+                                  for (final (i, line) in instructions.indexed)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Container(
+                                            width: 22,
+                                            height: 22,
+                                            margin: const EdgeInsets.only(
+                                              top: 2,
+                                              right: AppTokens.space8,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppTokens.brandSoft,
+                                              borderRadius:
+                                                  BorderRadius.circular(99),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Text(
+                                              '${i + 1}',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppTokens.brand,
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: Text(
+                                              line,
+                                              style: const TextStyle(
+                                                fontSize: AppTokens.body,
+                                                height: 1.55,
+                                                color: AppTokens.ink,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                if (widget.actions != null) ...<Widget>[
+                  const SizedBox(height: AppTokens.space16),
+                  const Divider(height: 1, color: AppTokens.border),
+                  const SizedBox(height: AppTokens.space8),
+                  widget.actions!(post),
+                ],
+                if (isOwner) ...<Widget>[
+                  const SizedBox(height: AppTokens.space16),
+                  Wrap(
+                    spacing: AppTokens.space8,
+                    runSpacing: AppTokens.space8,
+                    children: <Widget>[
+                      SecondaryButton(
+                        label: 'Sửa bài',
+                        icon: Icons.edit_outlined,
+                        onPressed: _busy ? null : () => _editPost(post),
                       ),
-                      if (isRecipeExpanded)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppTokens.space12,
-                            0,
-                            AppTokens.space12,
-                            AppTokens.space12,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (final line in ingredients)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: AppTokens.space4,
-                                  ),
-                                  child: Text(
-                                    '• $line',
-                                    style: const TextStyle(
-                                      fontSize: AppTokens.body,
-                                      height: 1.5,
-                                      color: AppTokens.ink,
-                                    ),
-                                  ),
-                                ),
-                              for (final line in instructions)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: AppTokens.space4,
-                                  ),
-                                  child: Text(
-                                    line,
-                                    style: const TextStyle(
-                                      fontSize: AppTokens.body,
-                                      height: 1.5,
-                                      color: AppTokens.ink,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                      SecondaryButton(
+                        label: 'Xóa bài',
+                        icon: Icons.delete_outline_rounded,
+                        onPressed: _busy ? null : () => _deletePost(post),
+                      ),
                     ],
                   ),
-                ),
+                ],
               ],
-              if (widget.actions != null) widget.actions!(post),
-              if (isOwner) ...[
-                const SizedBox(height: AppTokens.space16),
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space8,
-                  children: [
-                    SecondaryButton(
-                      label: 'Sửa bài',
-                      onPressed: _busy ? null : () => _editPost(post),
-                    ),
-                    SecondaryButton(
-                      label: 'Xóa bài',
-                      onPressed: _busy ? null : () => _deletePost(post),
-                    ),
-                  ],
+            );
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: wide ? AppTokens.space24 : AppTokens.space16,
+                vertical: wide ? AppTokens.space24 : AppTokens.space16,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1040),
+                  child: EditorialEntrance(
+                    child: wide
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(flex: 11, child: mediaColumn),
+                              const SizedBox(width: AppTokens.space32),
+                              Expanded(flex: 9, child: infoColumn),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              mediaColumn,
+                              const SizedBox(height: AppTokens.space16),
+                              infoColumn,
+                            ],
+                          ),
+                  ),
                 ),
-              ],
-            ],
-          ),
+              ),
+            );
+          },
         );
       },
     ),

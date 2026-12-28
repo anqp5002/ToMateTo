@@ -165,17 +165,54 @@ final class _ProfileScreenState extends State<ProfileScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 16,
-            children: [
-              if (profile.postCount != null)
-                Text('${profile.postCount} bài viết'),
-              if (profile.followerCount != null)
-                Text('${profile.followerCount} người theo dõi'),
-              if (profile.followingCount != null)
-                Text('${profile.followingCount} đang theo dõi'),
-            ],
+          const SizedBox(height: AppTokens.space12),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTokens.space12,
+              vertical: AppTokens.space12,
+            ),
+            decoration: BoxDecoration(
+              color: AppTokens.surface,
+              borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+              border: Border.all(color: AppTokens.border),
+            ),
+            child: Row(
+              children: [
+                if (profile.postCount != null)
+                  Expanded(
+                    child: Text(
+                      '${profile.postCount} bài viết',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: AppTokens.label,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                if (profile.followerCount != null)
+                  Expanded(
+                    child: Text(
+                      '${profile.followerCount} người theo dõi',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: AppTokens.label,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                if (profile.followingCount != null)
+                  Expanded(
+                    child: Text(
+                      '${profile.followingCount} đang theo dõi',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: AppTokens.label,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

@@ -426,25 +426,33 @@ class _WebLayoutState extends State<_WebLayout> {
               Material(
                 color: AppTokens.surface,
                 child: SizedBox(
-                  width: wide ? 228 : 172,
+                  width: wide ? 232 : 180,
                   child: ListView(
-                    padding: const EdgeInsets.all(AppTokens.space12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space12,
+                      vertical: AppTokens.space16,
+                    ),
                     children: [
-                      ListTile(
-                        leading: const Icon(Icons.home_outlined),
-                        title: const Text('Bảng tin'),
+                      _NavSidebarTile(
+                        icon: Icons.home_outlined,
+                        activeIcon: Icons.home_rounded,
+                        label: 'Bảng tin',
                         selected: path == '/' || path.startsWith('/posts/'),
                         onTap: () => context.go('/'),
                       ),
-                      ListTile(
-                        leading: const Icon(Icons.bookmark_border),
-                        title: const Text('Bộ sưu tập'),
+                      const SizedBox(height: AppTokens.space4),
+                      _NavSidebarTile(
+                        icon: Icons.bookmark_border_rounded,
+                        activeIcon: Icons.bookmark_rounded,
+                        label: 'Bộ sưu tập',
                         selected: path.startsWith('/collections'),
                         onTap: () => context.go('/collections'),
                       ),
-                      ListTile(
-                        leading: const Icon(Icons.add_circle_outline),
-                        title: const Text('Tạo bài'),
+                      const SizedBox(height: AppTokens.space4),
+                      _NavSidebarTile(
+                        icon: Icons.add_circle_outline_rounded,
+                        activeIcon: Icons.add_circle_rounded,
+                        label: 'Tạo bài',
                         selected: path == '/posts/new',
                         onTap: () => context.go('/posts/new'),
                       ),
@@ -453,11 +461,17 @@ class _WebLayoutState extends State<_WebLayout> {
                         builder: (context, _) {
                           final id = session.userId;
                           if (id == null) return const SizedBox.shrink();
-                          return ListTile(
-                            leading: const Icon(Icons.person_outline),
-                            title: const Text('Hồ sơ'),
-                            selected: path.startsWith('/profiles/'),
-                            onTap: () => context.go(WebContent._profile(id)),
+                          return Padding(
+                            padding: const EdgeInsets.only(
+                              top: AppTokens.space4,
+                            ),
+                            child: _NavSidebarTile(
+                              icon: Icons.person_outline_rounded,
+                              activeIcon: Icons.person_rounded,
+                              label: 'Hồ sơ',
+                              selected: path.startsWith('/profiles/'),
+                              onTap: () => context.go(WebContent._profile(id)),
+                            ),
                           );
                         },
                       ),
@@ -471,6 +485,52 @@ class _WebLayoutState extends State<_WebLayout> {
           ],
         );
       },
+    );
+  }
+}
+
+class _NavSidebarTile extends StatelessWidget {
+  const _NavSidebarTile({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      dense: false,
+      minVerticalPadding: 10,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+      ),
+      selected: selected,
+      selectedTileColor: AppTokens.brandSoft,
+      selectedColor: AppTokens.brand,
+      hoverColor: AppTokens.canvasWarm,
+      leading: Icon(
+        selected ? activeIcon : icon,
+        size: 21,
+        color: selected ? AppTokens.brand : AppTokens.muted,
+      ),
+      title: Text(
+        label,
+        style: TextStyle(
+          fontFamily: AppTokens.bodyFont,
+          fontSize: 14.5,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          color: selected ? AppTokens.brand : AppTokens.ink,
+        ),
+      ),
+      onTap: onTap,
     );
   }
 }

@@ -488,16 +488,47 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               );
             }
             final SocialPostSummary post = state.items[index];
-            return Card(
+            return Material(
+              color: AppTokens.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+                side: const BorderSide(color: AppTokens.border),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: ListTile(
                 key: Key('collection_item_${post.postId}'),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space16,
+                  vertical: AppTokens.space8,
+                ),
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppTokens.canvasWarm,
+                    borderRadius: BorderRadius.circular(AppTokens.innerRadius),
+                  ),
+                  child: const Icon(
+                    Icons.bookmark_border_rounded,
+                    size: 20,
+                    color: AppTokens.ink,
+                  ),
+                ),
                 title: Text(
                   post.captionExcerpt ?? 'Bài viết #${post.postId}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppTokens.ink,
+                  ),
                 ),
                 subtitle: Text(
                   '${post.authorDisplayName ?? 'Người dùng'} · ${post.likeCount} lượt thích',
+                  style: const TextStyle(
+                    fontSize: AppTokens.label,
+                    color: AppTokens.muted,
+                  ),
                 ),
                 trailing: IconButton(
                   key: Key('remove_saved_post_${post.postId}'),

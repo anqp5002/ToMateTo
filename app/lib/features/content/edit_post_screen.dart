@@ -361,8 +361,11 @@ class _EditPostScreenState extends State<EditPostScreen> {
       backgroundColor: AppTokens.canvas,
       appBar: const BrandHeader(),
       body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: AppTokens.space12),
         child: AppPanel(
           title: 'Chỉnh sửa bài',
+          subtitle: 'Cập nhật nội dung, quán ăn hoặc danh sách ảnh hiện có.',
+          maxWidth: 720,
           children: [
             PostFormFields(
               dishNameController: name,

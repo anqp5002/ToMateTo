@@ -8,12 +8,11 @@ import '../../core/session/session_store.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
 import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
+import '../../shared/widgets/editorial_motion.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
 import '../feed/feed_controller.dart';
 import 'compose_screen.dart';
-import 'content_tokens.dart';
 import 'post_card.dart';
 import 'post_detail_screen.dart';
 
@@ -109,9 +108,11 @@ class _ContentHomeState extends State<ContentHome> {
 
   Widget _buildCard(BuildContext context, int index) {
     final post = controller.posts[index];
+    final bool hasActions = widget.actions != null;
     final card = PostCard(
       post: post,
       index: index,
+      embedded: hasActions,
       resolveImageUri: widget.gateway.imageUri,
       onOpen: () async {
         final openPost = widget.openPost;
@@ -132,8 +133,121 @@ class _ContentHomeState extends State<ContentHome> {
         }
       },
     );
-    if (widget.actions == null) return card;
-    return Column(children: [card, widget.actions!(post)]);
+    final Widget item = !hasActions
+        ? card
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppTokens.surface,
+              borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+              border: Border.all(color: AppTokens.border),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppTokens.panelRadius - 1),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  card,
+                  const Divider(height: 1, color: AppTokens.border),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space8,
+                      vertical: AppTokens.space4,
+                    ),
+                    child: widget.actions!(post),
+                  ),
+                ],
+              ),
+            ),
+          );
+    return EditorialEntrance(index: index, child: item);
+  }
+
+  Widget _buildMasthead(BuildContext context) {
+    final bool wide = MediaQuery.sizeOf(context).width >= 600;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppTokens.space12,
+        AppTokens.space24,
+        AppTokens.space12,
+        AppTokens.space16,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Bảng tin',
+                      style: TextStyle(
+                        fontFamily: AppTokens.headingFont,
+                        fontSize: wide
+                            ? AppTokens.titleWeb
+                            : AppTokens.titleMobile,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                        height: 1.15,
+                        color: AppTokens.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Món ngon và công thức mới từ cộng đồng',
+                      style: TextStyle(
+                        fontSize: AppTokens.label,
+                        color: AppTokens.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppTokens.space12),
+              PrimaryButton(
+                label: 'Tạo bài',
+                icon: Icons.edit_outlined,
+                onPressed: compose,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space16),
+          Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppTokens.canvasWarm,
+                  borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+                  border: Border.all(color: AppTokens.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    _FeedModeTab(
+                      label: 'Mới nhất',
+                      selected: controller.mode == 'LATEST',
+                      onTap: () => controller.setMode('LATEST'),
+                    ),
+                    const SizedBox(width: 2),
+                    _FeedModeTab(
+                      label: 'Đang nổi',
+                      selected: controller.mode == 'TRENDING',
+                      onTap: () => controller.setMode('TRENDING'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space16),
+          const Divider(height: 1, color: AppTokens.border),
+        ],
+      ),
+    );
   }
 
   @override
@@ -144,9 +258,16 @@ class _ContentHomeState extends State<ContentHome> {
       listenable: controller,
       builder: (context, _) {
         if (controller.posts.isEmpty && controller.busy) {
-          return const Center(child: CircularProgressIndicator());
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTokens.space12,
+              vertical: AppTokens.space24,
+            ),
+            child: _centeredContent(const EditorialFeedSkeleton(count: 2)),
+          );
         }
         return RefreshIndicator(
+          color: AppTokens.brand,
           onRefresh: controller.refresh,
           child: NotificationListener<ScrollNotification>(
             onNotification: (notice) {
@@ -160,31 +281,7 @@ class _ContentHomeState extends State<ContentHome> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(
-                  child: _centeredContent(
-                    AppPanel(
-                      title: 'Bảng tin',
-                      children: [
-                        Wrap(
-                          spacing: AppTokens.space8,
-                          runSpacing: AppTokens.space8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _FeedModeChip(
-                              label: 'Mới nhất',
-                              selected: controller.mode == 'LATEST',
-                              onTap: () => controller.setMode('LATEST'),
-                            ),
-                            _FeedModeChip(
-                              label: 'Đang nổi',
-                              selected: controller.mode == 'TRENDING',
-                              onTap: () => controller.setMode('TRENDING'),
-                            ),
-                            PrimaryButton(label: 'Tạo bài', onPressed: compose),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: _centeredContent(_buildMasthead(context)),
                 ),
                 if (controller.trendingSwitchFailed)
                   SliverToBoxAdapter(
@@ -219,21 +316,54 @@ class _ContentHomeState extends State<ContentHome> {
                 if (!controller.busy &&
                     !controller.failed &&
                     controller.posts.isEmpty)
-                  const SliverFillRemaining(
+                  SliverFillRemaining(
                     hasScrollBody: false,
                     child: Center(
-                      child: Text(
-                        'Chưa có bài viết.',
-                        style: TextStyle(
-                          fontSize: AppTokens.body,
-                          color: AppTokens.muted,
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppTokens.space24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: AppTokens.canvasWarm,
+                                borderRadius: BorderRadius.circular(
+                                  AppTokens.controlRadius,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.restaurant_menu_outlined,
+                                color: AppTokens.muted,
+                                size: 26,
+                              ),
+                            ),
+                            const SizedBox(height: AppTokens.space12),
+                            const Text(
+                              'Chưa có bài viết.',
+                              style: TextStyle(
+                                fontSize: AppTokens.body,
+                                fontWeight: FontWeight.w600,
+                                color: AppTokens.ink,
+                              ),
+                            ),
+                            const SizedBox(height: AppTokens.space4),
+                            const Text(
+                              'Chia sẻ món ngon hoặc công thức đầu tiên của bạn.',
+                              style: TextStyle(
+                                fontSize: AppTokens.label,
+                                color: AppTokens.muted,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 if (controller.posts.isNotEmpty)
                   SliverPadding(
-                    padding: const EdgeInsets.only(bottom: AppTokens.space16),
+                    padding: const EdgeInsets.only(bottom: AppTokens.space24),
                     sliver: SliverList.builder(
                       itemCount: controller.posts.length,
                       itemBuilder: (context, index) => _centeredContent(
@@ -244,7 +374,7 @@ class _ContentHomeState extends State<ContentHome> {
                           AppTokens.space12,
                           index == controller.posts.length - 1
                               ? 0
-                              : AppTokens.space12,
+                              : AppTokens.space16,
                         ),
                       ),
                     ),
@@ -254,7 +384,13 @@ class _ContentHomeState extends State<ContentHome> {
                     child: _centeredContent(
                       const Padding(
                         padding: EdgeInsets.all(AppTokens.space16),
-                        child: Center(child: CircularProgressIndicator()),
+                        child: Center(
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -287,8 +423,8 @@ class _ContentHomeState extends State<ContentHome> {
   );
 }
 
-class _FeedModeChip extends StatelessWidget {
-  const _FeedModeChip({
+class _FeedModeTab extends StatelessWidget {
+  const _FeedModeTab({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -299,27 +435,37 @@ class _FeedModeChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: selected ? AppTokens.brand : ContentTokens.chipBackground,
-    borderRadius: BorderRadius.circular(AppTokens.chipRadius),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 32),
-        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: AppTokens.chipSize,
-            fontWeight: FontWeight.w600,
-            color: selected ? AppTokens.surface : AppTokens.ink,
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppTokens.surface : Colors.transparent,
+      borderRadius: BorderRadius.circular(AppTokens.innerRadius - 1),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: AppTokens.surface.withValues(alpha: 0.6),
+        child: AnimatedContainer(
+          duration: AppTokens.hoverDuration,
+          curve: Curves.easeOut,
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTokens.innerRadius - 1),
+            border: selected ? Border.all(color: AppTokens.border) : null,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: AppTokens.bodyFont,
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? AppTokens.brand : AppTokens.muted,
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _FeedErrorBanner extends StatelessWidget {
@@ -346,7 +492,7 @@ class _FeedErrorBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTokens.errorBackground,
         borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-        border: Border.all(color: AppTokens.border),
+        border: Border.all(color: AppTokens.error.withValues(alpha: 0.25)),
       ),
       child: Center(
         child: TextButton(

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/failure/app_failure.dart';
 import '../../core/result/result.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/editorial_motion.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
 import 'search_repository.dart';
 
@@ -119,134 +121,249 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Tìm kiếm')),
-    body: Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 840),
-        child: ListView(
-          key: const PageStorageKey('discovery-search'),
-          padding: const EdgeInsets.all(16),
-          children: [
-            TextField(
-              controller: input,
-              onChanged: (value) {
-                if (_tooShort || value.trim() != _lastQuery) {
-                  setState(() {
-                    _tooShort = false;
-                    _request++;
-                    _failure = null;
-                    _results = null;
-                    _loading = false;
-                  });
-                }
-              },
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                suffixIcon: IconButton(
-                  tooltip: 'Tìm ngay',
-                  icon: const Icon(Icons.search),
-                  onPressed: _loading ? null : () => _search(input.text),
-                ),
-                errorText: _tooShort
-                    ? 'Dịch vụ tìm kiếm cần ít nhất 2 ký tự.'
-                    : null,
-                labelText: 'Tìm món, quán hoặc bài đăng',
-                helperText: 'Nhập ít nhất 2 ký tự rồi bấm Tìm kiếm.',
-              ),
-              textInputAction: TextInputAction.search,
-              onSubmitted: _search,
+  Widget build(BuildContext context) {
+    final List<SearchHit> hits = _results ?? const <SearchHit>[];
+    return Scaffold(
+      backgroundColor: AppTokens.canvas,
+      appBar: AppBar(title: const Text('Tìm kiếm')),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            key: const PageStorageKey('discovery-search'),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTokens.space16,
+              vertical: AppTokens.space24,
             ),
-            if (!widget.postsOnly)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final choice in const <String?, String>{
-                      null: 'Tất cả',
-                      'DISH': 'Món',
-                      'RESTAURANT': 'Quán',
-                      'POST': 'Bài viết',
-                    }.entries)
-                      ChoiceChip(
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        visualDensity: VisualDensity.standard,
-                        label: Text(choice.value),
-                        selected: _type == choice.key,
-                        onSelected: (_) {
-                          if (_type == choice.key) return;
-                          setState(() {
-                            _type = choice.key;
-                            _request++;
-                            _loading = false;
-                            _results = null;
-                            _failure = null;
-                          });
-                          if (input.text.trim().isNotEmpty) _search(input.text);
-                        },
-                      ),
+            children: [
+              TextField(
+                controller: input,
+                onChanged: (value) {
+                  if (_tooShort || value.trim() != _lastQuery) {
+                    setState(() {
+                      _tooShort = false;
+                      _request++;
+                      _failure = null;
+                      _results = null;
+                      _loading = false;
+                    });
+                  }
+                },
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppTokens.muted,
+                  ),
+                  suffixIcon: IconButton(
+                    tooltip: 'Tìm ngay',
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    color: AppTokens.brand,
+                    onPressed: _loading ? null : () => _search(input.text),
+                  ),
+                  errorText: _tooShort
+                      ? 'Dịch vụ tìm kiếm cần ít nhất 2 ký tự.'
+                      : null,
+                  labelText: 'Tìm món, quán hoặc bài đăng',
+                  helperText: 'Nhập ít nhất 2 ký tự rồi bấm Tìm kiếm.',
+                ),
+                textInputAction: TextInputAction.search,
+                onSubmitted: _search,
+              ),
+              if (!widget.postsOnly)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppTokens.space12),
+                  child: Wrap(
+                    spacing: AppTokens.space8,
+                    runSpacing: AppTokens.space4,
+                    children: [
+                      for (final choice in const <String?, String>{
+                        null: 'Tất cả',
+                        'DISH': 'Món',
+                        'RESTAURANT': 'Quán',
+                        'POST': 'Bài viết',
+                      }.entries)
+                        ChoiceChip(
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          visualDensity: VisualDensity.standard,
+                          label: Text(choice.value),
+                          selected: _type == choice.key,
+                          onSelected: (_) {
+                            if (_type == choice.key) return;
+                            setState(() {
+                              _type = choice.key;
+                              _request++;
+                              _loading = false;
+                              _results = null;
+                              _failure = null;
+                            });
+                            if (input.text.trim().isNotEmpty) {
+                              _search(input.text);
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              const Padding(
+                padding: EdgeInsets.only(
+                  top: AppTokens.space12,
+                  bottom: AppTokens.space16,
+                ),
+                child: Text(
+                  'Bài mới có thể mất vài giây để xuất hiện.',
+                  style: TextStyle(
+                    fontSize: AppTokens.label,
+                    color: AppTokens.muted,
+                  ),
+                ),
+              ),
+              if (_loading)
+                const Column(
+                  children: <Widget>[
+                    LinearProgressIndicator(),
+                    SizedBox(height: AppTokens.space12),
+                    EditorialSkeletonBox(
+                      height: 64,
+                      radius: AppTokens.controlRadius,
+                    ),
+                    SizedBox(height: AppTokens.space8),
+                    EditorialSkeletonBox(
+                      height: 64,
+                      radius: AppTokens.controlRadius,
+                    ),
                   ],
                 ),
-              ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('Bài mới có thể mất vài giây để xuất hiện.'),
-            ),
-            if (_loading) const LinearProgressIndicator(),
-            if (_failure == FailureKind.serviceUnavailable)
-              ServiceUnavailableBanner(onRetry: () => _search(_lastQuery))
-            else if (_failure != null)
-              TextButton(
-                onPressed: () => _search(_lastQuery),
-                child: const Text('Tìm kiếm gặp lỗi. Thử lại'),
-              ),
-            if (_results?.isEmpty ?? false)
-              const Text('Chưa có kết quả phù hợp.'),
-            for (final hit in _results ?? const <SearchHit>[])
-              ListTile(
-                leading: CircleAvatar(
-                  child: Icon(switch (hit.kind) {
-                    'restaurant' => Icons.storefront_outlined,
-                    'post' => Icons.article_outlined,
-                    _ => Icons.ramen_dining_outlined,
-                  }),
+              if (_failure == FailureKind.serviceUnavailable)
+                ServiceUnavailableBanner(onRetry: () => _search(_lastQuery))
+              else if (_failure != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => _search(_lastQuery),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTokens.error,
+                    ),
+                    child: const Text('Tìm kiếm gặp lỗi. Thử lại'),
+                  ),
                 ),
-                title: Text(hit.name),
-                subtitle: Text(switch (hit.kind) {
-                  'post' => 'Bài viết',
-                  'restaurant' => 'Quán ăn',
-                  _ => 'Món ăn',
-                }),
-                trailing: widget.onOpenPost == null
-                    ? null
-                    : const Icon(Icons.chevron_right),
-                onTap: widget.onOpenPost == null
-                    ? null
-                    : () {
-                        final id = hit.postId;
-                        if (id != null) {
-                          widget.onOpenPost!(id);
-                          return;
-                        }
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => DiscoverySearchScreen(
-                              repository: widget.repository,
-                              initialQuery: hit.name,
-                              postsOnly: true,
-                              onOpenPost: widget.onOpenPost,
+              if (_results?.isEmpty ?? false)
+                Container(
+                  padding: const EdgeInsets.all(AppTokens.space24),
+                  decoration: BoxDecoration(
+                    color: AppTokens.surface,
+                    borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+                    border: Border.all(color: AppTokens.border),
+                  ),
+                  child: const Column(
+                    children: <Widget>[
+                      Icon(
+                        Icons.search_off_rounded,
+                        size: 32,
+                        color: AppTokens.muted,
+                      ),
+                      SizedBox(height: AppTokens.space8),
+                      Text(
+                        'Chưa có kết quả phù hợp.',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppTokens.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (hits.isNotEmpty)
+                Material(
+                  color: AppTokens.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+                    side: const BorderSide(color: AppTokens.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: <Widget>[
+                      for (final (index, hit) in hits.indexed) ...<Widget>[
+                        if (index > 0)
+                          const Divider(height: 1, color: AppTokens.border),
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTokens.space16,
+                            vertical: AppTokens.space8,
+                          ),
+                          leading: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: AppTokens.canvasWarm,
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.innerRadius,
+                              ),
+                            ),
+                            child: Icon(
+                              switch (hit.kind) {
+                                'restaurant' => Icons.storefront_outlined,
+                                'post' => Icons.article_outlined,
+                                _ => Icons.ramen_dining_outlined,
+                              },
+                              size: 20,
+                              color: AppTokens.ink,
                             ),
                           ),
-                        );
-                      },
-              ),
-          ],
+                          title: Text(
+                            hit.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppTokens.ink,
+                            ),
+                          ),
+                          subtitle: Text(
+                            switch (hit.kind) {
+                              'post' => 'Bài viết',
+                              'restaurant' => 'Quán ăn',
+                              _ => 'Món ăn',
+                            },
+                            style: const TextStyle(
+                              fontSize: AppTokens.label,
+                              color: AppTokens.muted,
+                            ),
+                          ),
+                          trailing: widget.onOpenPost == null
+                              ? null
+                              : const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppTokens.muted,
+                                ),
+                          onTap: widget.onOpenPost == null
+                              ? null
+                              : () {
+                                  final id = hit.postId;
+                                  if (id != null) {
+                                    widget.onOpenPost!(id);
+                                    return;
+                                  }
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => DiscoverySearchScreen(
+                                        repository: widget.repository,
+                                        initialQuery: hit.name,
+                                        postsOnly: true,
+                                        onOpenPost: widget.onOpenPost,
+                                      ),
+                                    ),
+                                  );
+                                },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

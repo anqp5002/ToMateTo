@@ -355,22 +355,58 @@ final class _CollectionListScreenState extends State<CollectionListScreen> {
               );
             }
             final CollectionSummary collection = state.items[index];
-            return Card(
+            return Material(
+              color: AppTokens.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+                side: const BorderSide(color: AppTokens.border),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: ListTile(
                 key: Key('collection_tile_${collection.id}'),
-                leading: Icon(
-                  collection.isDefault
-                      ? Icons.bookmark
-                      : Icons.collections_bookmark_outlined,
-                  color: AppTokens.brand,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space16,
+                  vertical: AppTokens.space8,
                 ),
-                title: Text(collection.name),
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: collection.isDefault
+                        ? AppTokens.brandSoft
+                        : AppTokens.canvasWarm,
+                    borderRadius: BorderRadius.circular(AppTokens.innerRadius),
+                  ),
+                  child: Icon(
+                    collection.isDefault
+                        ? Icons.bookmark_rounded
+                        : Icons.collections_bookmark_outlined,
+                    color: collection.isDefault
+                        ? AppTokens.brand
+                        : AppTokens.ink,
+                    size: 20,
+                  ),
+                ),
+                title: Text(
+                  collection.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppTokens.ink,
+                  ),
+                ),
                 subtitle: Text(
                   collection.isDefault
                       ? 'Mặc định · ${collection.itemCount} bài viết'
                       : '${collection.itemCount} bài viết',
+                  style: const TextStyle(
+                    fontSize: AppTokens.label,
+                    color: AppTokens.muted,
+                  ),
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTokens.muted,
+                ),
                 onTap: () => widget.onOpenCollection?.call(collection),
               ),
             );

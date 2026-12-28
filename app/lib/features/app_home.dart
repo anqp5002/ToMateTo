@@ -248,6 +248,8 @@ class _PostActionsState extends State<PostActions> {
   );
   @override
   Widget build(BuildContext context) => Wrap(
+    spacing: 4,
+    runSpacing: 4,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
       LikeButton(controller: like, onAuthRequired: widget.login),
@@ -257,9 +259,10 @@ class _PostActionsState extends State<PostActions> {
         onViewCollection: (_) => widget.openSaved(),
       ),
       if (widget.post.author['id'] is String)
-        TextButton(
+        TextButton.icon(
           onPressed: widget.openAuthor,
-          child: const Text('Xem tác giả'),
+          icon: const Icon(Icons.person_outline_rounded, size: 18),
+          label: const Text('Xem tác giả'),
         ),
     ],
   );

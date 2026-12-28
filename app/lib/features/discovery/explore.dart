@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_tokens.dart';
 import '../../core/transport/graphql_transport.dart';
 import '../../core/transport/transport_response.dart';
-import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/app_chip.dart';
+import '../../shared/widgets/editorial_motion.dart';
 import '../notifications/notification_screen.dart';
 import 'assistant_controller.dart';
 import 'assistant_screen.dart';
@@ -77,13 +79,14 @@ class Explore extends StatelessWidget {
       );
     }
     return Scaffold(
+      backgroundColor: AppTokens.canvas,
       appBar: AppBar(title: Text(title)),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
+          constraints: const BoxConstraints(maxWidth: 820),
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(AppTokens.space24),
             children: [
               if (mode == Section.trends)
                 TrendingPanel(repository: repository, onDish: search),
@@ -102,6 +105,22 @@ class Explore extends StatelessWidget {
     );
   }
 
+  void _open(BuildContext context, Section mode, String title, bool locked) {
+    if (onOpenSection != null) {
+      onOpenSection!(mode);
+      return;
+    }
+    if (locked) {
+      login();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => _page(context, mode, title),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = section;
@@ -114,90 +133,226 @@ class Explore extends StatelessWidget {
         Section.notifications => 'Thông báo',
       });
     }
-    Widget tile(
-      Section mode,
-      String title,
-      String hint,
-      IconData icon, {
+
+    Widget bentoCard({
+      required Section mode,
+      required String title,
+      required String hint,
+      required IconData icon,
+      required List<String> previewTags,
       bool account = false,
+      bool featured = false,
+      int index = 0,
     }) {
-      final locked = account && !loggedIn;
-      return Card(
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 10,
-          ),
-          leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-          title: Text(title),
-          subtitle: Text(locked ? 'Đăng nhập để tiếp tục' : hint),
-          trailing: Icon(locked ? Icons.lock_outline : Icons.chevron_right),
-          onTap: () => onOpenSection != null
-              ? onOpenSection!(mode)
-              : locked
-              ? login()
-              : Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (context) => _page(context, mode, title),
+      final bool locked = account && !loggedIn;
+      return EditorialEntrance(
+        index: index,
+        child: EditorialHoverSurface(
+          baseColor: featured ? AppTokens.brandSoft : AppTokens.surface,
+          hoverColor: featured
+              ? const Color(0xFFF4DFD8)
+              : const Color(0xFFFAF5EE),
+          borderColor: featured
+              ? AppTokens.brand.withValues(alpha: 0.24)
+              : AppTokens.border,
+          hoverBorderColor: featured ? AppTokens.brand : AppTokens.borderStrong,
+          onTap: () => _open(context, mode, title, locked),
+          builder: (context, hovered) => Padding(
+            padding: EdgeInsets.all(
+              featured ? AppTokens.space24 : AppTokens.space16,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: featured
+                            ? AppTokens.brand
+                            : AppTokens.canvasWarm,
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.innerRadius,
+                        ),
+                      ),
+                      child: Icon(
+                        icon,
+                        size: 20,
+                        color: featured ? AppTokens.surface : AppTokens.ink,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (locked)
+                      const Icon(
+                        Icons.lock_outline_rounded,
+                        size: 18,
+                        color: AppTokens.muted,
+                      )
+                    else
+                      SlidingArrowCue(
+                        hovered: hovered,
+                        icon: Icons.arrow_forward_rounded,
+                        color: featured
+                            ? AppTokens.brand
+                            : (hovered ? AppTokens.brand : AppTokens.muted),
+                      ),
+                  ],
+                ),
+                SizedBox(
+                  height: featured ? AppTokens.space16 : AppTokens.space12,
+                ),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: AppTokens.headingFont,
+                    fontSize: featured ? 24 : 19,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                    color: AppTokens.ink,
                   ),
                 ),
+                const SizedBox(height: AppTokens.space4),
+                Text(
+                  locked ? 'Đăng nhập để tiếp tục' : hint,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.45,
+                    color: AppTokens.muted,
+                  ),
+                ),
+                if (previewTags.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: AppTokens.space12),
+                  Wrap(
+                    spacing: AppTokens.space8,
+                    runSpacing: AppTokens.space8,
+                    children: <Widget>[
+                      for (final String tag in previewTags)
+                        AppChip(tag, accent: featured),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       );
     }
 
+    final Widget assistantCard = bentoCard(
+      mode: Section.assistant,
+      title: 'Trợ lý món ăn',
+      hint: 'Hỏi gợi ý theo khẩu vị, xem lại hội thoại và tạo bản nháp bài',
+      icon: Icons.chat_bubble_outline_rounded,
+      previewTags: const <String>['Gợi ý bữa tối', 'Tạo bản nháp', 'Lịch sử'],
+      account: true,
+      featured: true,
+      index: 0,
+    );
+    final Widget trendsCard = bentoCard(
+      mode: Section.trends,
+      title: 'Xu hướng',
+      hint: 'Các món đang được quan tâm trong 7 ngày',
+      icon: Icons.trending_up_rounded,
+      previewTags: const <String>['Top tuần này', 'Món nổi bật'],
+      index: 1,
+    );
+    final Widget dishCard = bentoCard(
+      mode: Section.dish,
+      title: 'Hôm nay ăn gì?',
+      hint: 'Quay ngẫu nhiên một món khi chưa biết chọn gì',
+      icon: Icons.casino_outlined,
+      previewTags: const <String>['Gợi ý nhanh', 'Mở bài liên quan'],
+      index: 2,
+    );
+    final Widget placesCard = bentoCard(
+      mode: Section.places,
+      title: 'Quán gần đây',
+      hint: 'Tìm quán ăn trên bản đồ trong bán kính 5 km',
+      icon: Icons.place_outlined,
+      previewTags: const <String>['Bán kính 5 km', 'Bản đồ quán'],
+      index: 3,
+    );
+    final Widget notificationsCard = bentoCard(
+      mode: Section.notifications,
+      title: 'Thông báo',
+      hint: 'Kiểm tra số thông báo chưa đọc và tương tác mới',
+      icon: Icons.notifications_outlined,
+      previewTags: const <String>['Chưa đọc', 'Cập nhật mới'],
+      account: true,
+      index: 4,
+    );
+
     return Scaffold(
+      backgroundColor: AppTokens.canvas,
       appBar: AppBar(title: const Text('Khám phá')),
       body: LayoutBuilder(
         builder: (context, box) {
-          final wide = box.maxWidth >= 850;
-          final width = wide ? 380.0 : box.maxWidth;
+          final bool wide = box.maxWidth >= 680;
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.symmetric(
+              horizontal: wide ? AppTokens.space24 : AppTokens.space16,
+              vertical: AppTokens.space16,
+            ),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppTokens.maxContentWidth,
-                ),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    for (final entry in [
-                      tile(
-                        Section.trends,
-                        'Xu hướng',
-                        'Các món đang được quan tâm',
-                        Icons.trending_up,
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'Chọn món và địa điểm phù hợp',
+                      style: TextStyle(
+                        fontFamily: AppTokens.headingFont,
+                        fontSize: wide ? 26 : 24,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                        color: AppTokens.ink,
                       ),
-                      tile(
-                        Section.places,
-                        'Quán gần đây',
-                        'Tìm trong bán kính 5 km',
-                        Icons.place_outlined,
+                    ),
+                    const SizedBox(height: AppTokens.space4),
+                    const Text(
+                      'Theo dõi xu hướng 7 ngày, tìm quán trong 5 km hoặc nhờ trợ lý gợi ý.',
+                      style: TextStyle(fontSize: 14, color: AppTokens.muted),
+                    ),
+                    const SizedBox(height: AppTokens.space16),
+                    if (wide) ...<Widget>[
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Expanded(flex: 7, child: assistantCard),
+                            const SizedBox(width: AppTokens.space12),
+                            Expanded(flex: 5, child: placesCard),
+                          ],
+                        ),
                       ),
-                      tile(
-                        Section.dish,
-                        'Hôm nay ăn gì?',
-                        'Quay ngẫu nhiên một món',
-                        Icons.casino_outlined,
+                      const SizedBox(height: AppTokens.space12),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Expanded(child: trendsCard),
+                            const SizedBox(width: AppTokens.space12),
+                            Expanded(child: dishCard),
+                            const SizedBox(width: AppTokens.space12),
+                            Expanded(child: notificationsCard),
+                          ],
+                        ),
                       ),
-                      tile(
-                        Section.assistant,
-                        'Trợ lý món ăn',
-                        'Hỏi và xem lại hội thoại',
-                        Icons.chat_outlined,
-                        account: true,
-                      ),
-                      tile(
-                        Section.notifications,
-                        'Thông báo',
-                        'Kiểm tra số thông báo chưa đọc',
-                        Icons.notifications_outlined,
-                        account: true,
-                      ),
-                    ])
-                      SizedBox(width: width, child: entry),
+                    ] else ...<Widget>[
+                      assistantCard,
+                      const SizedBox(height: AppTokens.space12),
+                      trendsCard,
+                      const SizedBox(height: AppTokens.space12),
+                      placesCard,
+                      const SizedBox(height: AppTokens.space12),
+                      dishCard,
+                      const SizedBox(height: AppTokens.space12),
+                      notificationsCard,
+                    ],
                   ],
                 ),
               ),

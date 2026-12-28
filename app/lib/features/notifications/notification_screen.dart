@@ -257,16 +257,57 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     ),
                   ),
                 if (count != null)
-                  ListTile(
-                    leading: const Icon(Icons.notifications_outlined),
-                    title: Text(
-                      count == 0
-                          ? 'Bạn đã đọc hết thông báo.'
-                          : 'Bạn có $count thông báo chưa đọc.',
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppTokens.space12),
+                    child: Material(
+                      color: AppTokens.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.panelRadius,
+                        ),
+                        side: const BorderSide(color: AppTokens.border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: count > 0
+                                ? AppTokens.brandSoft
+                                : AppTokens.canvasWarm,
+                            borderRadius: BorderRadius.circular(
+                              AppTokens.innerRadius,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.notifications_outlined,
+                            color: count > 0
+                                ? AppTokens.brand
+                                : AppTokens.muted,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(
+                          count == 0
+                              ? 'Bạn đã đọc hết thông báo.'
+                              : 'Bạn có $count thông báo chưa đọc.',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ),
                   ),
                 if (model.inbox == null && count != null)
-                  const Text('Danh sách chi tiết chưa khả dụng.'),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: AppTokens.space4),
+                    child: Text(
+                      'Danh sách chi tiết chưa khả dụng.',
+                      style: TextStyle(
+                        fontSize: AppTokens.label,
+                        color: AppTokens.muted,
+                      ),
+                    ),
+                  ),
                 if (model.inbox != null) ...[
                   if ((count ?? 0) > 0)
                     Align(
@@ -279,35 +320,62 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   if (model.items.isEmpty && !model.busy && model.error == null)
                     const Text('Chưa có thông báo.'),
                   for (final item in model.items)
-                    Card(
-                      color: item.read
-                          ? AppTokens.surface
-                          : AppTokens.successBackground,
-                      child: ListTile(
-                        leading: Icon(
-                          item.target == NotificationTarget.post
-                              ? Icons.article_outlined
-                              : Icons.person_outline,
-                        ),
-                        title: Text(
-                          item.title,
-                          style: TextStyle(
-                            fontWeight: item.read
-                                ? FontWeight.normal
-                                : FontWeight.bold,
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppTokens.space8),
+                      child: Material(
+                        color: item.read
+                            ? AppTokens.surface
+                            : const Color(0xFFFDF5F2),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.panelRadius,
+                          ),
+                          side: BorderSide(
+                            color: item.read
+                                ? AppTokens.border
+                                : AppTokens.brand.withValues(alpha: 0.3),
                           ),
                         ),
-                        subtitle: Text(item.time),
-                        trailing: item.read
-                            ? null
-                            : IconButton(
-                                tooltip: 'Đánh dấu đã đọc',
-                                icon: const Icon(Icons.done),
-                                onPressed: model.busy
-                                    ? null
-                                    : () => model.mark(item.id),
-                              ),
-                        onTap: widget.onOpen == null ? null : () => _open(item),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: Icon(
+                            item.target == NotificationTarget.post
+                                ? Icons.article_outlined
+                                : Icons.person_outline_rounded,
+                            color: item.read
+                                ? AppTokens.muted
+                                : AppTokens.brand,
+                          ),
+                          title: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontWeight: item.read
+                                  ? FontWeight.w400
+                                  : FontWeight.w600,
+                              color: AppTokens.ink,
+                            ),
+                          ),
+                          subtitle: Text(
+                            item.time,
+                            style: const TextStyle(
+                              fontSize: AppTokens.label,
+                              color: AppTokens.muted,
+                            ),
+                          ),
+                          trailing: item.read
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Đánh dấu đã đọc',
+                                  icon: const Icon(Icons.done_rounded),
+                                  color: AppTokens.brand,
+                                  onPressed: model.busy
+                                      ? null
+                                      : () => model.mark(item.id),
+                                ),
+                          onTap: widget.onOpen == null
+                              ? null
+                              : () => _open(item),
+                        ),
                       ),
                     ),
                   if (model.next != null)

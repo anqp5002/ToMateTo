@@ -114,17 +114,58 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                     retry: notAvailable ? null : model.load,
                   ),
                 if (available)
-                  Wrap(
-                    spacing: 14,
-                    runSpacing: 8,
-                    children: [
-                      if (profile.postCount != null)
-                        Text('${profile.postCount} bài viết'),
-                      if (profile.followerCount != null)
-                        Text('${profile.followerCount} người theo dõi'),
-                      if (profile.followingCount != null)
-                        Text('${profile.followingCount} đang theo dõi'),
-                    ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space12,
+                      vertical: AppTokens.space12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTokens.canvas,
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.controlRadius,
+                      ),
+                      border: Border.all(color: AppTokens.border),
+                    ),
+                    child: Row(
+                      children: [
+                        if (profile.postCount != null)
+                          Expanded(
+                            child: Text(
+                              '${profile.postCount} bài viết',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: AppTokens.label,
+                                fontWeight: FontWeight.w600,
+                                color: AppTokens.ink,
+                              ),
+                            ),
+                          ),
+                        if (profile.followerCount != null)
+                          Expanded(
+                            child: Text(
+                              '${profile.followerCount} người theo dõi',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: AppTokens.label,
+                                fontWeight: FontWeight.w600,
+                                color: AppTokens.ink,
+                              ),
+                            ),
+                          ),
+                        if (profile.followingCount != null)
+                          Expanded(
+                            child: Text(
+                              '${profile.followingCount} đang theo dõi',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: AppTokens.label,
+                                fontWeight: FontWeight.w600,
+                                color: AppTokens.ink,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 if (own)
                   Wrap(
@@ -174,19 +215,52 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                         ),
                       ),
                   ],
-                  for (final post in model.posts)
+                  for (final (idx, post) in model.posts.indexed) ...[
+                    if (idx > 0)
+                      const Divider(height: 1, color: AppTokens.border),
                     ListTile(
                       key: ValueKey(post.id),
-                      contentPadding: EdgeInsets.zero,
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: AppTokens.space4,
+                      ),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppTokens.canvasWarm,
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.innerRadius,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.restaurant_menu_outlined,
+                          size: 19,
+                          color: AppTokens.ink,
+                        ),
+                      ),
                       title: Text(
                         post.title ?? post.caption ?? 'Bài viết',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppTokens.ink,
+                        ),
                       ),
-                      subtitle: Text('${post.likeCount} lượt thích'),
-                      trailing: const Icon(Icons.chevron_right),
+                      subtitle: Text(
+                        '${post.likeCount} lượt thích',
+                        style: const TextStyle(
+                          fontSize: AppTokens.label,
+                          color: AppTokens.muted,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppTokens.muted,
+                      ),
                       onTap: () => widget.onOpenPost(post.id),
                     ),
+                  ],
                   if (model.postsFailure != null)
                     _ProfileMessage(
                       message: 'Chưa tải được bài viết.',
@@ -516,10 +590,15 @@ class _ProfileSection extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
+  Widget build(BuildContext context) => Material(
+    color: AppTokens.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+      side: const BorderSide(color: AppTokens.border),
+    ),
+    clipBehavior: Clip.antiAlias,
     child: Padding(
-      padding: const EdgeInsets.all(AppTokens.space16),
+      padding: const EdgeInsets.all(AppTokens.space24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,

@@ -73,6 +73,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   Widget _message(JsonMap row) {
     final user = row['role'] == 'user';
+    final failed = row['status'] == 'FAILED';
     final title = user
         ? 'Bạn'
         : row['status'] == 'FALLBACK'
@@ -83,61 +84,105 @@ class _AssistantScreenState extends State<AssistantScreen> {
       'FAILED' => 'Trợ lý chưa trả lời được.',
       _ => row['content']?.toString() ?? 'Chưa có dữ liệu.',
     };
-    return Align(
-      alignment: user ? Alignment.centerRight : Alignment.centerLeft,
-      child: FractionallySizedBox(
-        widthFactor: 0.86,
-        child: Card(
-          color: user ? AppTokens.successBackground : AppTokens.surface,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: user ? AppTokens.success : AppTokens.brand,
-                  ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppTokens.space12),
+      child: Align(
+        alignment: user ? Alignment.centerRight : Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppTokens.proseMaxWidth),
+          child: FractionallySizedBox(
+            widthFactor: 0.88,
+            child: Container(
+              padding: const EdgeInsets.all(AppTokens.space16),
+              decoration: BoxDecoration(
+                color: failed
+                    ? AppTokens.errorBackground
+                    : user
+                    ? AppTokens.canvasWarm
+                    : AppTokens.surface,
+                borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+                border: Border.all(
+                  color: failed
+                      ? AppTokens.error.withValues(alpha: 0.3)
+                      : AppTokens.border,
                 ),
-                const SizedBox(height: 6),
-                SelectableText(message),
-                if (chat.canRefresh(row))
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size.square(48),
-                    ),
-                    onPressed: chat.busy ? null : () => chat.refresh(),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Kiểm tra lại'),
-                  ),
-                if (chat.canRetry(row))
-                  Tooltip(
-                    message: 'Thử lại phản hồi',
-                    child: TextButton.icon(
-                      onPressed: chat.busy ? null : () => _send(retry: row),
-                      icon: const Icon(Icons.replay),
-                      label: const Text('Thử lại'),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: AppTokens.label,
+                      fontWeight: FontWeight.w600,
+                      color: failed
+                          ? AppTokens.error
+                          : user
+                          ? AppTokens.muted
+                          : AppTokens.brand,
                     ),
                   ),
-                if (chat.canDraft(row) && widget.onDraft != null)
-                  Tooltip(
-                    message: 'Dùng bản nháp',
-                    child: TextButton.icon(
-                      onPressed: chat.busy
-                          ? null
-                          : () async {
-                              final draft = await chat.draft(row);
-                              if (mounted && draft != null) {
-                                widget.onDraft?.call(draft);
-                              }
-                            },
-                      icon: const Icon(Icons.edit_note),
-                      label: const Text('Dùng để tạo bài'),
+                  const SizedBox(height: 6),
+                  SelectableText(
+                    message,
+                    style: const TextStyle(
+                      fontSize: AppTokens.body,
+                      height: 1.55,
+                      color: AppTokens.ink,
                     ),
                   ),
-              ],
+                  if (chat.canRefresh(row) ||
+                      chat.canRetry(row) ||
+                      (chat.canDraft(row) && widget.onDraft != null)) ...[
+                    const SizedBox(height: AppTokens.space8),
+                    Wrap(
+                      spacing: AppTokens.space8,
+                      runSpacing: AppTokens.space4,
+                      children: [
+                        if (chat.canRefresh(row))
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size.square(48),
+                            ),
+                            onPressed: chat.busy ? null : () => chat.refresh(),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Kiểm tra lại'),
+                          ),
+                        if (chat.canRetry(row))
+                          Tooltip(
+                            message: 'Thử lại phản hồi',
+                            child: TextButton.icon(
+                              onPressed: chat.busy
+                                  ? null
+                                  : () => _send(retry: row),
+                              icon: const Icon(Icons.replay_rounded, size: 18),
+                              label: const Text('Thử lại'),
+                            ),
+                          ),
+                        if (chat.canDraft(row) && widget.onDraft != null)
+                          Tooltip(
+                            message: 'Dùng bản nháp',
+                            child: OutlinedButton.icon(
+                              onPressed: chat.busy
+                                  ? null
+                                  : () async {
+                                      final draft = await chat.draft(row);
+                                      if (mounted && draft != null) {
+                                        widget.onDraft?.call(draft);
+                                      }
+                                    },
+                              icon: const Icon(
+                                Icons.edit_note_rounded,
+                                size: 18,
+                              ),
+                              label: const Text('Dùng để tạo bài'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -154,8 +199,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
     return '${two(local.hour)}:${two(local.minute)} · ${two(local.day)}/${two(local.month)}/${local.year}';
   }
 
-  Widget _composer() => Padding(
-    padding: const EdgeInsets.all(12),
+  Widget _composer() => Container(
+    decoration: const BoxDecoration(
+      color: AppTokens.surface,
+      border: Border(top: BorderSide(color: AppTokens.border)),
+    ),
+    padding: const EdgeInsets.all(AppTokens.space12),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -183,12 +232,19 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppTokens.space8),
         IconButton.filled(
           tooltip: 'Gửi câu hỏi',
-          style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(48),
+            backgroundColor: AppTokens.brand,
+            foregroundColor: AppTokens.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+            ),
+          ),
           onPressed: chat.busy ? null : () => _send(),
-          icon: const Icon(Icons.send),
+          icon: const Icon(Icons.send_rounded, size: 20),
         ),
       ],
     ),
@@ -198,6 +254,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: chat,
     builder: (context, child) => Scaffold(
+      backgroundColor: AppTokens.canvas,
       appBar: AppBar(
         title: const Text('Trợ lý món ăn'),
         actions: [
@@ -205,40 +262,63 @@ class _AssistantScreenState extends State<AssistantScreen> {
             IconButton(
               tooltip: 'Lịch sử',
               onPressed: chat.writing ? null : () => _select(null),
-              icon: const Icon(Icons.history),
+              icon: const Icon(Icons.history_rounded),
             ),
           IconButton(
             tooltip: 'Tải lại',
             onPressed: chat.busy ? null : () => chat.refresh(),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 820),
+            constraints: const BoxConstraints(maxWidth: 780),
             child: Column(
               children: [
                 if (chat.busy) const LinearProgressIndicator(),
                 if (chat.error != null)
-                  Material(
+                  Container(
+                    width: double.infinity,
                     color: AppTokens.errorBackground,
-                    child: ListTile(
-                      title: Text(chat.error!),
-                      trailing: TextButton(
-                        onPressed: chat.busy ? null : () => chat.refresh(),
-                        child: const Text('Tải lại'),
-                      ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space16,
+                      vertical: AppTokens.space8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            chat.error!,
+                            style: const TextStyle(color: AppTokens.error),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: chat.busy ? null : () => chat.refresh(),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTokens.error,
+                          ),
+                          child: const Text('Tải lại'),
+                        ),
+                      ],
                     ),
                   ),
                 Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    chat.session == null
-                        ? 'Nhập câu hỏi mới hoặc chọn hội thoại cũ'
-                        : 'Hội thoại #${chat.session}',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppTokens.space16,
+                    AppTokens.space16,
+                    AppTokens.space16,
+                    AppTokens.space8,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      chat.session == null
+                          ? 'Nhập câu hỏi mới hoặc chọn hội thoại cũ'
+                          : 'Hội thoại #${chat.session}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
                 ),
                 Expanded(
@@ -250,13 +330,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
                                 : chat.error != null
                                 ? ''
                                 : 'Chưa có tin nhắn.',
+                            style: const TextStyle(color: AppTokens.muted),
                           ),
                         )
                       : ListView.builder(
                           key: ValueKey(chat.session),
                           controller: scroll,
                           reverse: chat.session != null,
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(AppTokens.space16),
                           itemCount:
                               chat.rows.length + (chat.next != null ? 1 : 0),
                           itemBuilder: (context, i) {
@@ -270,19 +351,49 @@ class _AssistantScreenState extends State<AssistantScreen> {
                             }
                             final row = chat.rows[i];
                             if (chat.session != null) return _message(row);
-                            return Card(
-                              child: ListTile(
-                                leading: const Icon(Icons.chat_bubble_outline),
-                                title: Text('Hội thoại #${row['id']}'),
-                                subtitle: Text(
-                                  _formatTimestamp(
-                                    row['createdAt']?.toString(),
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppTokens.space8,
+                              ),
+                              child: Material(
+                                color: AppTokens.surface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppTokens.controlRadius,
+                                  ),
+                                  side: const BorderSide(
+                                    color: AppTokens.border,
                                   ),
                                 ),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: chat.writing
-                                    ? null
-                                    : () => _select(row['id'] as String),
+                                clipBehavior: Clip.antiAlias,
+                                child: ListTile(
+                                  leading: const Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    color: AppTokens.brand,
+                                  ),
+                                  title: Text(
+                                    'Hội thoại #${row['id']}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    _formatTimestamp(
+                                      row['createdAt']?.toString(),
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: AppTokens.label,
+                                      color: AppTokens.muted,
+                                    ),
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: AppTokens.muted,
+                                  ),
+                                  onTap: chat.writing
+                                      ? null
+                                      : () => _select(row['id'] as String),
+                                ),
                               ),
                             );
                           },

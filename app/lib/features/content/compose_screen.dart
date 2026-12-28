@@ -78,7 +78,7 @@ class PostFormFields extends StatelessWidget {
         const Text(
           'Khoảng giá',
           style: TextStyle(
-            fontSize: AppTokens.body,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
             color: AppTokens.ink,
           ),
@@ -128,6 +128,8 @@ class PostFormFields extends StatelessWidget {
           enabled: enabled,
         ),
         const SizedBox(height: AppTokens.space16),
+        const Divider(height: 1, color: AppTokens.border),
+        const SizedBox(height: AppTokens.space16),
         LabeledField(
           label: 'Cảm nhận (tùy chọn)',
           hint: 'Bạn thấy món này thế nào?',
@@ -136,6 +138,18 @@ class PostFormFields extends StatelessWidget {
           enabled: enabled,
         ),
         const SizedBox(height: AppTokens.space16),
+        const Divider(height: 1, color: AppTokens.border),
+        const SizedBox(height: AppTokens.space16),
+        const Text(
+          'Công thức tự nấu (tùy chọn)',
+          style: TextStyle(
+            fontFamily: AppTokens.headingFont,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppTokens.ink,
+          ),
+        ),
+        const SizedBox(height: AppTokens.space12),
         LabeledField(
           label: 'Nguyên liệu (tùy chọn)',
           minLines: 2,
@@ -610,8 +624,11 @@ class ComposeScreenState extends State<ComposeScreen> {
               : null,
         ),
         body: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: AppTokens.space12),
           child: AppPanel(
             title: 'Tạo bài đăng',
+            subtitle: 'Tên món bắt buộc; ảnh, quán và công thức là tùy chọn.',
+            maxWidth: 720,
             children: [
               PostFormFields(
                 dishNameController: name,

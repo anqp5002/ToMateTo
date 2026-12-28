@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../shared/widgets/app_chip.dart';
+import '../../shared/widgets/editorial_motion.dart';
 import 'browser_position.dart';
 import 'discovery_repository.dart';
 import 'places_map.dart';
@@ -32,21 +34,46 @@ class _ResultsState<T> extends State<_Results<T>> {
     future: request,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const LinearProgressIndicator();
+        return const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            LinearProgressIndicator(),
+            SizedBox(height: AppTokens.space16),
+            EditorialSkeletonBox(height: 64, radius: AppTokens.controlRadius),
+            SizedBox(height: AppTokens.space8),
+            EditorialSkeletonBox(height: 64, radius: AppTokens.controlRadius),
+          ],
+        );
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (snapshot.hasError)
-            const Text('Chưa tải được dữ liệu. Vui lòng thử lại.')
+            Container(
+              padding: const EdgeInsets.all(AppTokens.space16),
+              decoration: BoxDecoration(
+                color: AppTokens.errorBackground,
+                borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+                border: Border.all(
+                  color: AppTokens.error.withValues(alpha: 0.25),
+                ),
+              ),
+              child: const Text(
+                'Chưa tải được dữ liệu. Vui lòng thử lại.',
+                style: TextStyle(color: AppTokens.error),
+              ),
+            )
           else
             widget.content(snapshot.data as T),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: reload,
-            icon: const Icon(Icons.refresh),
-            label: Text(snapshot.hasError ? 'Thử lại' : widget.refreshLabel),
+          const SizedBox(height: AppTokens.space16),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: reload,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(snapshot.hasError ? 'Thử lại' : widget.refreshLabel),
+            ),
           ),
         ],
       );
@@ -71,27 +98,84 @@ class TrendingPanel extends StatelessWidget {
       children: [
         Text(
           'Món nổi bật trong 7 ngày',
-          style: Theme.of(context).textTheme.titleLarge,
+          style: Theme.of(context).textTheme.headlineMedium,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppTokens.space4),
+        const Text(
+          'Chọn một món để xem các bài viết liên quan.',
+          style: TextStyle(fontSize: 14, color: AppTokens.muted),
+        ),
+        const SizedBox(height: AppTokens.space16),
         if (data.waiting)
-          const Text('Đang chờ cập nhật xu hướng.')
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppTokens.space16),
+            decoration: BoxDecoration(
+              color: AppTokens.surface,
+              borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+              border: Border.all(color: AppTokens.border),
+            ),
+            child: const Text('Đang chờ cập nhật xu hướng.'),
+          )
         else if (data.names.isEmpty)
           const Text('Chưa có xu hướng.')
         else
-          for (final (index, name) in data.names.indexed)
-            Card(
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: AppTokens.successBackground,
-                  foregroundColor: AppTokens.success,
-                  child: Text('${index + 1}'),
-                ),
-                title: Text(name),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => onDish(name),
-              ),
+          Material(
+            color: AppTokens.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+              side: const BorderSide(color: AppTokens.border),
             ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: <Widget>[
+                for (final (index, name) in data.names.indexed) ...<Widget>[
+                  if (index > 0)
+                    const Divider(height: 1, color: AppTokens.border),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space16,
+                      vertical: AppTokens.space8,
+                    ),
+                    leading: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: index < 3
+                            ? AppTokens.brandSoft
+                            : AppTokens.canvasWarm,
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.innerRadius,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '${index + 1}',
+                        style: TextStyle(
+                          fontFamily: AppTokens.headingFont,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: index < 3 ? AppTokens.brand : AppTokens.muted,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppTokens.ink,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppTokens.muted,
+                    ),
+                    onTap: () => onDish(name),
+                  ),
+                ],
+              ],
+            ),
+          ),
       ],
     ),
   );
@@ -111,31 +195,76 @@ class RandomDishPanel extends StatelessWidget {
     refreshLabel: 'Chọn món khác',
     content: (item) => item == null
         ? const Text('Chưa có món để gợi ý.')
-        : Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.ramen_dining_outlined,
-                    size: 64,
-                    color: AppTokens.brand,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    item.name,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(item.reason, textAlign: TextAlign.center),
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: () => onDish(item.name),
-                    icon: const Icon(Icons.search),
-                    label: const Text('Xem bài về món này'),
-                  ),
-                ],
+        : Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppTokens.surface,
+                  borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+                  border: Border.all(color: AppTokens.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Container(
+                      height: 140,
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: <Color>[
+                            AppTokens.imageGoldStart,
+                            AppTokens.imageGoldEnd,
+                          ],
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: AppTokens.surface.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.panelRadius,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.ramen_dining_outlined,
+                          size: 34,
+                          color: AppTokens.brand,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(AppTokens.space24),
+                      child: Column(
+                        children: <Widget>[
+                          const AppChip('Gợi ý cho hôm nay', accent: true),
+                          const SizedBox(height: AppTokens.space12),
+                          Text(
+                            item.name,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: AppTokens.space8),
+                          Text(
+                            item.reason,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: AppTokens.muted),
+                          ),
+                          const SizedBox(height: AppTokens.space24),
+                          FilledButton.icon(
+                            onPressed: () => onDish(item.name),
+                            icon: const Icon(Icons.search_rounded, size: 18),
+                            label: const Text('Xem bài về món này'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -200,16 +329,17 @@ class _NearbyPanelState extends State<NearbyPanel> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Wrap(
-        spacing: 12,
-        runSpacing: 8,
+        spacing: AppTokens.space12,
+        runSpacing: AppTokens.space8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           FilledButton.icon(
             onPressed: _locating ? null : _locate,
-            icon: const Icon(Icons.my_location),
+            icon: const Icon(Icons.my_location_rounded, size: 18),
             label: Text(_locating ? 'Đang định vị…' : 'Dùng vị trí của tôi'),
           ),
           if (_center != null)
-            TextButton(
+            OutlinedButton(
               onPressed: _locating
                   ? null
                   : () => setState(() {
@@ -220,10 +350,20 @@ class _NearbyPanelState extends State<NearbyPanel> {
             ),
         ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: AppTokens.space12),
       if (_failed)
-        const Text(
-          'Không lấy được vị trí. Đang dùng vị trí mặc định tại $_defaultCity.',
+        Container(
+          margin: const EdgeInsets.only(bottom: AppTokens.space12),
+          padding: const EdgeInsets.all(AppTokens.space12),
+          decoration: BoxDecoration(
+            color: AppTokens.canvasWarm,
+            borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+            border: Border.all(color: AppTokens.border),
+          ),
+          child: const Text(
+            'Không lấy được vị trí. Đang dùng vị trí mặc định tại $_defaultCity.',
+            style: TextStyle(fontSize: 14, color: AppTokens.ink),
+          ),
         ),
       if (_locating)
         const LinearProgressIndicator()
@@ -243,9 +383,17 @@ class _NearbyPanelState extends State<NearbyPanel> {
                       : 'Trong 5 km quanh vị trí của bạn',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                if (pins.isNotEmpty)
-                  SizedBox(
+                const SizedBox(height: AppTokens.space12),
+                if (pins.isNotEmpty) ...[
+                  Container(
                     height: 300,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.panelRadius,
+                      ),
+                      border: Border.all(color: AppTokens.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
                     child:
                         widget.mapBuilder?.call(context, pins) ??
                         PlacesMap(
@@ -254,21 +402,86 @@ class _NearbyPanelState extends State<NearbyPanel> {
                           onSearch: widget.onSearch,
                         ),
                   ),
+                  const SizedBox(height: AppTokens.space16),
+                ],
                 if (data.places.length == 50)
-                  const Text('Đang hiển thị 50 quán gần nhất trong 5 km.'),
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: AppTokens.space8),
+                    child: Text(
+                      'Đang hiển thị 50 quán gần nhất trong 5 km.',
+                      style: TextStyle(
+                        fontSize: AppTokens.label,
+                        color: AppTokens.muted,
+                      ),
+                    ),
+                  ),
                 if (data.places.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 20),
                     child: Text('Không có quán trong bán kính 5 km.'),
-                  ),
-                for (final (i, p) in data.places.indexed)
-                  Card(
-                    child: ListTile(
-                      leading: CircleAvatar(child: Text('${i + 1}')),
-                      title: Text(p.name),
-                      subtitle: Text('${p.distance} m'),
-                      trailing: const Icon(Icons.search),
-                      onTap: () => widget.onSearch(p.name),
+                  )
+                else
+                  Material(
+                    color: AppTokens.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.panelRadius,
+                      ),
+                      side: const BorderSide(color: AppTokens.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: <Widget>[
+                        for (final (i, p) in data.places.indexed) ...<Widget>[
+                          if (i > 0)
+                            const Divider(height: 1, color: AppTokens.border),
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppTokens.space16,
+                              vertical: AppTokens.space4,
+                            ),
+                            leading: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: AppTokens.canvasWarm,
+                                borderRadius: BorderRadius.circular(
+                                  AppTokens.innerRadius,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '${i + 1}',
+                                style: const TextStyle(
+                                  fontFamily: AppTokens.headingFont,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTokens.ink,
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              p.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AppTokens.ink,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${p.distance} m',
+                              style: const TextStyle(
+                                fontSize: AppTokens.label,
+                                color: AppTokens.muted,
+                              ),
+                            ),
+                            trailing: const Icon(
+                              Icons.search_rounded,
+                              size: 20,
+                              color: AppTokens.muted,
+                            ),
+                            onTap: () => widget.onSearch(p.name),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
               ],
