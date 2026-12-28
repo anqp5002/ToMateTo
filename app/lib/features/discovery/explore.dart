@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -81,12 +83,17 @@ class Explore extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTokens.canvas,
       appBar: AppBar(title: Text(title)),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 820),
-          child: ListView(
-            padding: const EdgeInsets.all(AppTokens.space24),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final double side = math.max(
+            AppTokens.space24,
+            (box.maxWidth - 772) / 2,
+          );
+          return ListView(
+            padding: EdgeInsets.symmetric(
+              horizontal: side,
+              vertical: AppTokens.space24,
+            ),
             children: [
               if (mode == Section.trends)
                 TrendingPanel(repository: repository, onDish: search),
@@ -99,8 +106,8 @@ class Explore extends StatelessWidget {
                   mapBuilder: mapBuilder,
                 ),
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }

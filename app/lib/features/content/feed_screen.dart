@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -340,13 +341,23 @@ class _ContentHomeState extends State<ContentHome> {
 
   Widget _buildFeedScrollView({
     required bool showMobileMasthead,
-    required bool stretchInColumn,
+    double? desktopLeftInset,
+    double? desktopRightInset,
   }) {
+    final bool hasDesktopInsets =
+        desktopLeftInset != null && desktopRightInset != null;
     Widget wrap(Widget child, {EdgeInsetsGeometry? padding}) {
-      if (stretchInColumn) {
-        return padding != null
+      if (hasDesktopInsets) {
+        final Widget inner = padding != null
             ? Padding(padding: padding, child: child)
             : child;
+        return Padding(
+          padding: EdgeInsets.only(
+            left: desktopLeftInset,
+            right: desktopRightInset,
+          ),
+          child: inner,
+        );
       }
       return _centeredContent(child, padding: padding);
     }
@@ -448,9 +459,9 @@ class _ContentHomeState extends State<ContentHome> {
                   itemBuilder: (context, index) => wrap(
                     _buildCard(context, index),
                     padding: EdgeInsets.fromLTRB(
-                      stretchInColumn ? 0 : AppTokens.space12,
+                      hasDesktopInsets ? 0 : AppTokens.space12,
                       0,
-                      stretchInColumn ? 0 : AppTokens.space12,
+                      hasDesktopInsets ? 0 : AppTokens.space12,
                       index == controller.posts.length - 1
                           ? 0
                           : AppTokens.space24,
@@ -530,47 +541,51 @@ class _ContentHomeState extends State<ContentHome> {
                     if (!showRightRail) {
                       return _buildFeedScrollView(
                         showMobileMasthead: !hasDesktopSidebar,
-                        stretchInColumn: false,
                       );
                     }
-                    return Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 940),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppTokens.space24,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Expanded(
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: _feedMaxWidth,
-                                  ),
-                                  child: _buildFeedScrollView(
-                                    showMobileMasthead: false,
-                                    stretchInColumn: true,
-                                  ),
-                                ),
+                    const double rightRailWidth = 292;
+                    const double columnGap = AppTokens.space24;
+                    final double maxContent =
+                        constraints.maxWidth - (AppTokens.space24 * 2);
+                    final double groupWidth = math.min(maxContent, 896);
+                    final double feedWidth = math.min(
+                      _feedMaxWidth,
+                      groupWidth - columnGap - rightRailWidth,
+                    );
+                    final double totalGroup =
+                        feedWidth + columnGap + rightRailWidth;
+                    final double leftInset =
+                        (constraints.maxWidth - totalGroup) / 2;
+                    final double rightInset =
+                        constraints.maxWidth - leftInset - feedWidth;
+
+                    return Stack(
+                      children: <Widget>[
+                        _buildFeedScrollView(
+                          showMobileMasthead: false,
+                          desktopLeftInset: leftInset,
+                          desktopRightInset: rightInset,
+                        ),
+                        Positioned(
+                          top: 0,
+                          bottom: 0,
+                          left: leftInset + feedWidth + columnGap,
+                          width: rightRailWidth,
+                          child: ScrollConfiguration(
+                            behavior: ScrollConfiguration.of(context)
+                                .copyWith(scrollbars: false),
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: AppTokens.space24,
                               ),
-                              const SizedBox(width: AppTokens.space24),
-                              SizedBox(
-                                width: 292,
-                                child: SingleChildScrollView(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: AppTokens.space24,
-                                  ),
-                                  child: widget.rightRailBuilder!(
-                                    context,
-                                    controller.posts,
-                                  ),
-                                ),
+                              child: widget.rightRailBuilder!(
+                                context,
+                                controller.posts,
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     );
                   },
                 ),

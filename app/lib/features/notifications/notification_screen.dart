@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -237,12 +239,11 @@ class _NotificationScreenState extends State<NotificationScreen> {
             ),
           ],
         ),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 780),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
+        body: LayoutBuilder(
+          builder: (context, box) {
+            final double side = math.max(16.0, (box.maxWidth - 748) / 2);
+            return ListView(
+              padding: EdgeInsets.symmetric(horizontal: side, vertical: 16),
               children: [
                 if (model.busy) const LinearProgressIndicator(),
                 if (model.error != null)
@@ -387,8 +388,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     ),
                 ],
               ],
-            ),
-          ),
+            );
+          },
         ),
       );
     },

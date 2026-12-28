@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/failure/app_failure.dart';
@@ -126,14 +128,16 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     return Scaffold(
       backgroundColor: AppTokens.canvas,
       appBar: AppBar(title: const Text('Tìm kiếm')),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: ListView(
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final double side = math.max(
+            AppTokens.space16,
+            (box.maxWidth - 728) / 2,
+          );
+          return ListView(
             key: const PageStorageKey('discovery-search'),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.space16,
+            padding: EdgeInsets.symmetric(
+              horizontal: side,
               vertical: AppTokens.space24,
             ),
             children: [
@@ -361,8 +365,8 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                   ),
                 ),
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }

@@ -832,92 +832,97 @@ class _WebLayoutState extends State<_WebLayout> {
                           ),
                         ),
                         Expanded(
-                          child: ListView(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppTokens.space12,
-                              vertical: AppTokens.space4,
-                            ),
-                            children: [
-                              _EditorialSideItem(
-                                icon: Icons.home_outlined,
-                                activeIcon: Icons.home_rounded,
-                                label: 'Bảng tin',
-                                selected: isFeed,
-                                onTap: () => context.go('/'),
+                          child: ScrollConfiguration(
+                            behavior: ScrollConfiguration.of(context)
+                                .copyWith(scrollbars: false),
+                            child: ListView(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppTokens.space12,
+                                vertical: AppTokens.space4,
                               ),
-                              const SizedBox(height: 4),
-                              _EditorialSideItem(
-                                icon: Icons.explore_outlined,
-                                activeIcon: Icons.explore_rounded,
-                                label: 'Khám phá',
-                                tooltip: 'Khám phá',
-                                selected: isExplore,
-                                onTap: () => context.push<void>('/explore'),
-                              ),
-                              const SizedBox(height: 4),
-                              _EditorialSideItem(
-                                icon: Icons.search_rounded,
-                                activeIcon: Icons.search_rounded,
-                                label: 'Tìm kiếm',
-                                tooltip: path == '/' ? null : 'Tìm kiếm',
-                                selected: path == '/search',
-                                onTap: () => context.push<void>('/search'),
-                              ),
-                              const SizedBox(height: 4),
-                              _EditorialSideItem(
-                                icon: Icons.bookmark_border_rounded,
-                                activeIcon: Icons.bookmark_rounded,
-                                label: 'Bộ sưu tập',
-                                selected: path.startsWith('/collections'),
-                                onTap: () => context.go('/collections'),
-                              ),
-                              ListenableBuilder(
-                                listenable: session,
-                                builder: (context, _) {
-                                  final id = session.userId;
-                                  if (id == null) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: _EditorialSideItem(
-                                      icon: Icons.person_outline_rounded,
-                                      activeIcon: Icons.person_rounded,
-                                      label: 'Hồ sơ',
-                                      selected: path.startsWith('/profiles/'),
-                                      onTap: () =>
-                                          context.go(WebContent._profile(id)),
-                                    ),
-                                  );
-                                },
-                              ),
-                              const SizedBox(height: AppTokens.space16),
-                              SizedBox(
-                                height: 44,
-                                child: FilledButton(
-                                  onPressed: () => context.go('/posts/new'),
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                  ),
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: <Widget>[
-                                      Icon(Icons.add_rounded, size: 19),
-                                      SizedBox(width: 6),
-                                      Flexible(
-                                        child: Text(
-                                          'Tạo bài mới',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                              children: [
+                                _EditorialSideItem(
+                                  icon: Icons.home_outlined,
+                                  activeIcon: Icons.home_rounded,
+                                  label: 'Bảng tin',
+                                  selected: isFeed,
+                                  onTap: () => context.go('/'),
+                                ),
+                                const SizedBox(height: 4),
+                                _EditorialSideItem(
+                                  icon: Icons.explore_outlined,
+                                  activeIcon: Icons.explore_rounded,
+                                  label: 'Khám phá',
+                                  tooltip: 'Khám phá',
+                                  selected: isExplore,
+                                  onTap: () => context.push<void>('/explore'),
+                                ),
+                                const SizedBox(height: 4),
+                                _EditorialSideItem(
+                                  icon: Icons.search_rounded,
+                                  activeIcon: Icons.search_rounded,
+                                  label: 'Tìm kiếm',
+                                  tooltip: path == '/' ? null : 'Tìm kiếm',
+                                  selected: path == '/search',
+                                  onTap: () => context.push<void>('/search'),
+                                ),
+                                const SizedBox(height: 4),
+                                _EditorialSideItem(
+                                  icon: Icons.bookmark_border_rounded,
+                                  activeIcon: Icons.bookmark_rounded,
+                                  label: 'Bộ sưu tập',
+                                  selected: path.startsWith('/collections'),
+                                  onTap: () => context.go('/collections'),
+                                ),
+                                ListenableBuilder(
+                                  listenable: session,
+                                  builder: (context, _) {
+                                    final id = session.userId;
+                                    if (id == null) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: _EditorialSideItem(
+                                        icon: Icons.person_outline_rounded,
+                                        activeIcon: Icons.person_rounded,
+                                        label: 'Hồ sơ',
+                                        selected: path.startsWith('/profiles/'),
+                                        onTap: () =>
+                                            context.go(WebContent._profile(id)),
                                       ),
-                                    ],
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: AppTokens.space16),
+                                SizedBox(
+                                  height: 44,
+                                  child: FilledButton(
+                                    onPressed: () => context.go('/posts/new'),
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                    ),
+                                    child: const Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: <Widget>[
+                                        Icon(Icons.add_rounded, size: 19),
+                                        SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            'Tạo bài mới',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ],
