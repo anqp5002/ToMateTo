@@ -52,12 +52,21 @@ async function run() {
     const ports = testPorts();
     if (!ports) continue;
     const origin = 'http://localhost:' + ports[2];
-    const browser = await chromium.connectOverCDP('http://127.0.0.1:' + ports[1]);
+    // Chrome's process can appear before the debugging port is listening.
+    // Retry discovery only. Never rerun a test that has already started.
+    let browser;
+    try {
+      browser = await chromium.connectOverCDP('http://127.0.0.1:' + ports[1], { timeout: 5000 });
+    } catch (error) {
+      if (error.message.includes('ECONNREFUSED')) continue;
+      throw error;
+    }
     const page = browser.contexts().flatMap(c => c.pages())
       .find(p => p.url().startsWith(origin + '/static/index.html?managerUrl='));
     if (!page) {
       if (runner.exitCode !== null) return runner.exitCode;
-      throw Error('Expected the Flutter test page.');
+      await browser.close(); // Disconnect this CDP client while the test page opens.
+      continue;
     }
     const frame = () => page.frames().find(f => f.url().split('#')[0] === origin + '/web_review.html');
     // Wait for the original test server to answer. Never alter application

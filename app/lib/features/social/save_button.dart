@@ -82,14 +82,20 @@ final class SaveButton extends StatelessWidget {
     required this.controller,
     this.onAuthRequired,
     this.onViewCollection,
+    this.requiresLogin = false,
     super.key,
   });
 
   final SaveController controller;
   final VoidCallback? onAuthRequired;
   final ValueChanged<String>? onViewCollection;
+  final bool requiresLogin;
 
   Future<void> _openPicker(BuildContext context) async {
+    if (requiresLogin) {
+      onAuthRequired?.call();
+      return;
+    }
     if (controller.isSubmitting) return;
     if (controller.stale) {
       final failure = await controller.refresh();

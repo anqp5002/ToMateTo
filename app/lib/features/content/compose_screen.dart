@@ -68,6 +68,11 @@ class PostFormFields extends StatelessWidget {
         const SizedBox(height: AppTokens.space16),
         imageSection,
         const SizedBox(height: AppTokens.space16),
+        Text(
+          'Địa điểm ăn quán',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: AppTokens.space8),
         LabeledField(
           label: 'Quán (tùy chọn)',
           hint: 'Tên quán',
@@ -76,7 +81,7 @@ class PostFormFields extends StatelessWidget {
         ),
         const SizedBox(height: AppTokens.space16),
         const Text(
-          'Khoảng giá',
+          'Khoảng giá (tùy chọn)',
           style: TextStyle(
             fontSize: 14.5,
             fontWeight: FontWeight.w600,
@@ -152,6 +157,7 @@ class PostFormFields extends StatelessWidget {
         const SizedBox(height: AppTokens.space12),
         LabeledField(
           label: 'Nguyên liệu (tùy chọn)',
+          hint: 'Mỗi dòng một nguyên liệu, ví dụ: 200 g thịt bò',
           minLines: 2,
           controller: ingredientsController,
           enabled: enabled,
@@ -159,6 +165,7 @@ class PostFormFields extends StatelessWidget {
         const SizedBox(height: AppTokens.space16),
         LabeledField(
           label: 'Các bước (tùy chọn)',
+          hint: 'Mỗi dòng một bước, ví dụ: Đun sôi nước dùng',
           minLines: 2,
           controller: stepsController,
           enabled: enabled,
@@ -584,8 +591,9 @@ class ComposeScreenState extends State<ComposeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SecondaryButton(
-          label: 'Chọn ảnh',
+        OutlinedButton.icon(
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('Chọn ảnh'),
           onPressed:
               controller.busy ||
                   controller.outcomeUnknown ||
@@ -593,6 +601,7 @@ class ComposeScreenState extends State<ComposeScreen> {
               ? null
               : pick,
         ),
+        const Text('JPG, PNG, WebP · tối đa 10 MB mỗi ảnh'),
         if (controller.images.isNotEmpty) ...[
           const SizedBox(height: AppTokens.space12),
           _buildImageCollagePreview(controller.images),

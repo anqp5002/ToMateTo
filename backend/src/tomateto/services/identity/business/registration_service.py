@@ -170,6 +170,7 @@ class RegistrationService:
                 username=request.username,
                 username_normalized=username_normalized,
                 password_hash=request.password_hash,
+                public_profile_fields=["displayName", "avatarUrl", "bio"],
             )
             self.auth.accounts.save(user)
             self.on_registered(self.session, user)

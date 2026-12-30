@@ -121,10 +121,8 @@ final class _PostCardState extends State<PostCard> {
         : '';
 
     final String timeLabel = _formatCreatedAt(post.json['createdAt']);
-    final String metaLine = <String>[
-      if (timeLabel.isNotEmpty) timeLabel,
-      if (place.isNotEmpty) place,
-    ].join(' · ');
+    final String metaLine = <String>[if (timeLabel.isNotEmpty) timeLabel]
+        .join(' · ');
 
     final Object? rawRecipe = post.json['recipe'];
     final JsonMap? recipe = rawRecipe is JsonMap ? rawRecipe : null;
@@ -275,27 +273,28 @@ final class _PostCardState extends State<PostCard> {
 
                 // 2. Hero full-bleed photo immediately below author header
                 //    with dark warm pill overlays for price & photo count.
-                Stack(
-                  children: <Widget>[
-                    PhotoCollage(
-                      urls: urls,
-                      onTap: widget.onOpen,
-                      fallbackIndex: widget.index,
-                    ),
-                    if (imageCountLabel.isNotEmpty)
-                      Positioned(
-                        top: AppTokens.space12,
-                        right: AppTokens.space12,
-                        child: _PhotoOverlayPill(label: imageCountLabel),
+                if (urls.isNotEmpty)
+                  Stack(
+                    children: <Widget>[
+                      PhotoCollage(
+                        urls: urls,
+                        onTap: widget.onOpen,
+                        fallbackIndex: widget.index,
                       ),
-                    if (priceLabel.isNotEmpty)
-                      Positioned(
-                        bottom: AppTokens.space12,
-                        left: AppTokens.space12,
-                        child: _PhotoOverlayPill(label: priceLabel),
-                      ),
-                  ],
-                ),
+                      if (imageCountLabel.isNotEmpty)
+                        Positioned(
+                          top: AppTokens.space12,
+                          right: AppTokens.space12,
+                          child: _PhotoOverlayPill(label: imageCountLabel),
+                        ),
+                      if (priceLabel.isNotEmpty)
+                        Positioned(
+                          bottom: AppTokens.space12,
+                          left: AppTokens.space12,
+                          child: _PhotoOverlayPill(label: priceLabel),
+                        ),
+                    ],
+                  ),
 
                 // 3. Editorial heading, prose caption & place/recipe chip below photo
                 Padding(
@@ -334,7 +333,9 @@ final class _PostCardState extends State<PostCard> {
                           ),
                         ),
                       ],
-                      if (isHomemade || place.isNotEmpty) ...<Widget>[
+                      if (isHomemade ||
+                          place.isNotEmpty ||
+                          (urls.isEmpty && priceLabel.isNotEmpty)) ...<Widget>[
                         const SizedBox(height: 10),
                         Wrap(
                           spacing: AppTokens.space8,
@@ -346,6 +347,11 @@ final class _PostCardState extends State<PostCard> {
                               )
                             else if (place.isNotEmpty)
                               AppChip(place, icon: Icons.location_on_outlined),
+                            if (urls.isEmpty && priceLabel.isNotEmpty)
+                              AppChip(
+                                priceLabel,
+                                icon: Icons.payments_outlined,
+                              ),
                           ],
                         ),
                       ],

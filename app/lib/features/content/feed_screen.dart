@@ -28,6 +28,7 @@ class ContentHome extends StatefulWidget {
     this.openPost,
     this.openComposer,
     this.refreshRevision,
+    this.showCreateAction = true,
     this.onOpenSearch,
     this.desktopRightActions,
     this.rightRailBuilder,
@@ -41,6 +42,7 @@ class ContentHome extends StatefulWidget {
   final Future<bool?> Function(String id)? openPost;
   final Future<Object?> Function()? openComposer;
   final int? refreshRevision;
+  final bool showCreateAction;
 
   /// Optional search callback rendered as a pill search trigger in the Desktop
   /// editorial topbar (when inside Web sidebar shell).
@@ -323,11 +325,12 @@ class _ContentHomeState extends State<ContentHome> {
                   ),
                 ),
               ),
-              PrimaryButton(
-                label: 'Tạo bài',
-                icon: Icons.add_rounded,
-                onPressed: compose,
-              ),
+              if (widget.showCreateAction)
+                PrimaryButton(
+                  label: 'Tạo bài',
+                  icon: Icons.add_rounded,
+                  onPressed: compose,
+                ),
             ],
           ),
           const SizedBox(height: AppTokens.space12),

@@ -21,7 +21,7 @@ abstract final class AppTokens {
   static const Color errorBackground = Color(0xFFFBE8E5);
   static const Color success = Color(0xFF225C43);
   static const Color successBackground = Color(0xFFE8F1EA);
-  static const Color focus = Color(0xFF145CC4);
+  static const Color focus = brand;
   static const Color imageWarmStart = Color(0xFFE6AA74);
   static const Color imageWarmEnd = Color(0xFFA6422F);
   static const Color imageGoldStart = Color(0xFFE9C780);

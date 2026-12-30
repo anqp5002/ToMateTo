@@ -7,8 +7,7 @@ import '../../core/transport/graphql_transport.dart';
 import 'recovery_controller.dart';
 
 const recoveryEmailInstructions =
-    'Nếu địa chỉ email hợp lệ, bạn sẽ nhận được một mã OTP qua email, '
-    'vui lòng nhập mã đó bên dưới.';
+    'Nếu địa chỉ email hợp lệ, bạn sẽ nhận được một mã OTP qua email.';
 
 class RecoveryScreen extends StatefulWidget {
   const RecoveryScreen({
@@ -169,7 +168,11 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (enteringEmail || enteringOtp) ...[
-                    const Text(recoveryEmailInstructions),
+                    Text(
+                      enteringOtp
+                          ? '$recoveryEmailInstructions Vui lòng nhập mã bên dưới.'
+                          : recoveryEmailInstructions,
+                    ),
                     const SizedBox(height: 12),
                     TextField(
                       autocorrect: false,

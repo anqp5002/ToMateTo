@@ -23,6 +23,7 @@ class AuthScreen extends StatefulWidget {
     required this.register,
     this.initialEmail = '',
     this.expired = false,
+    this.forPostAction = false,
     this.returnTarget,
   });
 
@@ -31,6 +32,7 @@ class AuthScreen extends StatefulWidget {
   final bool register;
   final String initialEmail;
   final bool expired;
+  final bool forPostAction;
   final InternalTarget? returnTarget;
 
   @override
@@ -275,6 +277,10 @@ class _AuthScreenState extends State<AuthScreen> {
                             ],
                           ),
                           const SizedBox(height: AppTokens.space16),
+                          if (widget.forPostAction &&
+                              !widget.expired &&
+                              !widget.register)
+                            const Text('Đăng nhập để thích hoặc lưu bài viết.'),
                           if (widget.expired)
                             Container(
                               margin: const EdgeInsets.only(

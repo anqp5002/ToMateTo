@@ -121,9 +121,10 @@ class AppHome extends StatelessWidget {
       post: post,
       repo: repo,
       login: login,
+      requiresLogin: uid == null,
       openAuthor: () => profile(post.author['id'] as String),
-      openSaved: () async {
-        final r = await repo.savedCollection(postId: post.id);
+      openSaved: (id) async {
+        final r = await repo.findCollection(id);
         if (!context.mounted) return;
         if (r is Success<CollectionSummary?> && r.value != null) {
           await collection(r.value!);
@@ -226,10 +227,13 @@ class PostActions extends StatefulWidget {
     required this.login,
     required this.openSaved,
     required this.openAuthor,
+    this.requiresLogin = false,
   });
   final PostData post;
   final SocialRepository repo;
-  final VoidCallback login, openSaved, openAuthor;
+  final VoidCallback login, openAuthor;
+  final ValueChanged<String> openSaved;
+  final bool requiresLogin;
   @override
   State<PostActions> createState() => _PostActionsState();
 }
@@ -252,11 +256,16 @@ class _PostActionsState extends State<PostActions> {
     runSpacing: 4,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      LikeButton(controller: like, onAuthRequired: widget.login),
+      LikeButton(
+        controller: like,
+        onAuthRequired: widget.login,
+        requiresLogin: widget.requiresLogin,
+      ),
       SaveButton(
         controller: save,
         onAuthRequired: widget.login,
-        onViewCollection: (_) => widget.openSaved(),
+        onViewCollection: widget.openSaved,
+        requiresLogin: widget.requiresLogin,
       ),
       if (widget.post.author['id'] is String)
         TextButton.icon(

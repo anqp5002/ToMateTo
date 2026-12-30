@@ -49,12 +49,22 @@ final class LikeController extends PostActionController<LikeState> {
 
 /// Nút Thích trên thẻ bài / chi tiết bài (WP43-S9.1, TC-FE-1301).
 final class LikeButton extends StatelessWidget {
-  const LikeButton({required this.controller, this.onAuthRequired, super.key});
+  const LikeButton({
+    required this.controller,
+    this.onAuthRequired,
+    this.requiresLogin = false,
+    super.key,
+  });
 
   final LikeController controller;
   final VoidCallback? onAuthRequired;
+  final bool requiresLogin;
 
   Future<void> _handleTap(BuildContext context) async {
+    if (requiresLogin) {
+      onAuthRequired?.call();
+      return;
+    }
     if (controller.isSubmitting) return;
     final bool desired = !controller.liked;
     final AppFailure? failure = controller.stale

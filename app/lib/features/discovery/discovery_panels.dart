@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -185,7 +187,7 @@ class TrendingPanel extends StatelessWidget {
   );
 }
 
-class RandomDishPanel extends StatelessWidget {
+class RandomDishPanel extends StatefulWidget {
   const RandomDishPanel({
     super.key,
     required this.repository,
@@ -193,9 +195,33 @@ class RandomDishPanel extends StatelessWidget {
   });
   final DiscoveryRepository repository;
   final ValueChanged<String> onDish;
+
+  @override
+  State<RandomDishPanel> createState() => _RandomDishPanelState();
+}
+
+class _RandomDishPanelState extends State<RandomDishPanel> {
+  String? _lastDish;
+  bool _repeated = false;
+
+  Future<Suggestion?> _pick() async {
+    final first = await widget.repository.random();
+    var result = first;
+    if (first != null && first.name == _lastDish) {
+      try {
+        result = await widget.repository.random() ?? first;
+      } on Exception {
+        // A valid first result remains usable if the extra draw fails.
+      }
+    }
+    _repeated = result != null && result.name == _lastDish;
+    _lastDish = result?.name;
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) => _Results<Suggestion?>(
-    load: repository.random,
+    load: _pick,
     refreshLabel: 'Chọn món khác',
     centerRefresh: true,
     content: (item) => item == null
@@ -260,8 +286,15 @@ class RandomDishPanel extends StatelessWidget {
                             style: const TextStyle(color: AppTokens.muted),
                           ),
                           const SizedBox(height: AppTokens.space24),
+                          if (_repeated)
+                            const Padding(
+                              padding: EdgeInsets.only(
+                                bottom: AppTokens.space12,
+                              ),
+                              child: Text('Chưa chọn được món khác.'),
+                            ),
                           FilledButton.icon(
-                            onPressed: () => onDish(item.name),
+                            onPressed: () => widget.onDish(item.name),
                             icon: const Icon(Icons.search_rounded, size: 18),
                             label: const Text('Xem bài về món này'),
                           ),
@@ -304,15 +337,21 @@ const _defaultCity = 'Hà Nội';
 class _NearbyPanelState extends State<NearbyPanel> {
   Position? _center;
   bool _locating = false;
-  bool _failed = false;
+  String? _locationNotice;
   int _generation = 0;
 
   Future<void> _locate() async {
     if (_locating) return;
-    setState(() => _locating = true);
+    setState(() {
+      _locating = true;
+      _locationNotice = null;
+    });
     Position? position;
+    var timedOut = false;
     try {
       position = await widget.locate().timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      timedOut = true;
     } on Exception {
       position = null;
     }
@@ -323,7 +362,11 @@ class _NearbyPanelState extends State<NearbyPanel> {
     }
     setState(() {
       _center = position;
-      _failed = position == null;
+      _locationNotice = position != null
+          ? null
+          : timedOut
+          ? 'Quá thời gian định vị. Đang dùng vị trí mặc định tại $_defaultCity.'
+          : 'Không lấy được vị trí. Đang dùng vị trí mặc định tại $_defaultCity.';
       _locating = false;
       _generation++;
     });
@@ -356,7 +399,7 @@ class _NearbyPanelState extends State<NearbyPanel> {
         ],
       ),
       const SizedBox(height: AppTokens.space12),
-      if (_failed)
+      if (_locationNotice case final notice?)
         Container(
           margin: const EdgeInsets.only(bottom: AppTokens.space12),
           padding: const EdgeInsets.all(AppTokens.space12),
@@ -365,9 +408,9 @@ class _NearbyPanelState extends State<NearbyPanel> {
             borderRadius: BorderRadius.circular(AppTokens.controlRadius),
             border: Border.all(color: AppTokens.border),
           ),
-          child: const Text(
-            'Không lấy được vị trí. Đang dùng vị trí mặc định tại $_defaultCity.',
-            style: TextStyle(fontSize: 14, color: AppTokens.ink),
+          child: Text(
+            notice,
+            style: const TextStyle(fontSize: 14, color: AppTokens.ink),
           ),
         ),
       if (_locating)

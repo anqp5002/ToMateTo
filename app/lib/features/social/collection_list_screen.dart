@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/brand_header.dart';
+
 import '../../core/failure/app_failure.dart';
 import '../../core/result/page.dart' as core;
 import '../../core/result/page_request.dart';
@@ -235,20 +237,22 @@ final class _CollectionListScreenState extends State<CollectionListScreen> {
       final AppFailure? failure = state.failure;
 
       return Scaffold(
-        appBar: AppBar(
-          title: const Text('Bộ sưu tập'),
+        appBar: BrandHeader.forScreen(
+          context,
+          title: 'Bộ sưu tập',
           actions: <Widget>[
-            TextButton.icon(
-              key: const Key('create_collection_button'),
-              onPressed:
-                  widget.controller.isCreating ||
-                      state.phase == ListPhase.loadingMore ||
-                      state.phase == ListPhase.loading
-                  ? null
-                  : _showCreateDialog,
-              icon: const Icon(Icons.add),
-              label: const Text('Tạo bộ'),
-            ),
+            if (state.phase != ListPhase.empty)
+              TextButton.icon(
+                key: const Key('create_collection_button'),
+                onPressed:
+                    widget.controller.isCreating ||
+                        state.phase == ListPhase.loadingMore ||
+                        state.phase == ListPhase.loading
+                    ? null
+                    : _showCreateDialog,
+                icon: const Icon(Icons.add),
+                label: const Text('Tạo bộ sưu tập'),
+              ),
           ],
         ),
         body: Align(
@@ -278,9 +282,13 @@ final class _CollectionListScreenState extends State<CollectionListScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const Text('Chưa có bộ sưu tập nào.'),
+                const Text(
+                  'Chưa có bộ sưu tập nào. Bộ “Đã lưu” được tạo khi bạn lưu bài lần đầu.',
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: AppTokens.space12),
                 FilledButton.icon(
+                  key: const Key('create_collection_button'),
                   onPressed: _showCreateDialog,
                   icon: const Icon(Icons.add),
                   label: const Text('Tạo bộ sưu tập'),
@@ -490,7 +498,7 @@ final class _CreateCollectionDialogState
     actions: <Widget>[
       TextButton(
         onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-        child: const Text('Huỷ'),
+        child: const Text('Hủy'),
       ),
       FilledButton(
         key: const Key('confirm_create_collection_button'),

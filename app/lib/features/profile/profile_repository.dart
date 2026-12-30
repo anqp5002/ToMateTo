@@ -42,11 +42,12 @@ final class ProfilePost {
     this.caption,
     this.title,
     this.imageUrl,
+    this.restaurantName,
     required this.likeCount,
     required this.commentCount,
   });
   final String id;
-  final String? caption, imageUrl, title;
+  final String? caption, imageUrl, title, restaurantName;
   final int likeCount, commentCount;
   factory ProfilePost.fromJson(JsonMap json) => ProfilePost(
     id: json['postId'] as String,
@@ -61,6 +62,54 @@ final class ProfileRepository {
   const ProfileRepository(this._transport);
   final GraphQLTransport _transport;
 
+  Future<Result<Profile>> ownProfile() async {
+    final response = await _transport.query(
+      'query OwnProfile { myProfile { id displayName bio avatarUrl visibleFields } }',
+      auth: AuthMode.required,
+    );
+    return _readProfile(response, 'myProfile');
+  }
+
+  Future<Result<Profile>> updateProfile({
+    required String displayName,
+    required String bio,
+    String? avatarUploadId,
+  }) async {
+    final response = await _transport.mutate(
+      r'''mutation UpdateProfile($input: UpdateProfileInput!) {
+        updateProfile(input: $input) { id displayName bio avatarUrl visibleFields }
+      }''',
+      variables: {
+        'input': {
+          'displayName': displayName,
+          'bio': bio,
+          'avatarUploadId': ?avatarUploadId,
+        },
+      },
+    );
+    return _readProfile(response, 'updateProfile', mutation: true);
+  }
+
+  Future<Result<List<String>>> updateVisibility(List<String> fields) async {
+    final response = await _transport.mutate(
+      r'''mutation SetProfileVisibility($fields: [String!]!) {
+        setProfileVisibility(fields: $fields) { success visibleFields }
+      }''',
+      variables: {'fields': fields},
+    );
+    if (!response.isSuccess) {
+      return Result.failed(AppFailure.fromTransport(response, mutation: true));
+    }
+    final payload = response.data?['setProfileVisibility'];
+    if (payload is JsonMap && payload['success'] == true) {
+      final saved = payload['visibleFields'];
+      if (saved is List<Object?> && saved.every((field) => field is String)) {
+        return Result.success(saved.cast<String>());
+      }
+    }
+    return Result.failed(AppFailure(FailureKind.internalError));
+  }
+
   Future<Result<Profile>> profile(String userId) async {
     final response = await _transport.query(
       r'''query Profile($userId: ID!) {
@@ -69,12 +118,22 @@ final class ProfileRepository {
     }''',
       variables: {'userId': userId},
     );
+    return _readProfile(response, 'profile');
+  }
+
+  Result<Profile> _readProfile(
+    TransportResponse response,
+    String field, {
+    bool mutation = false,
+  }) {
     if (!response.isSuccess) {
-      return Result.failed(AppFailure.fromTransport(response));
+      return Result.failed(
+        AppFailure.fromTransport(response, mutation: mutation),
+      );
     }
     try {
       return Result.success(
-        Profile.fromJson(response.data!['profile']! as JsonMap),
+        Profile.fromJson(response.data![field]! as JsonMap),
       );
     } on Object {
       return Result.failed(AppFailure(FailureKind.internalError));

@@ -51,12 +51,17 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       allowAndroidEmulatorHttp:
           kDebugMode && defaultTargetPlatform == TargetPlatform.android,
     );
-    final AccountSessionStore store =
-        !kIsWeb &&
-            (defaultTargetPlatform == TargetPlatform.android ||
-                defaultTargetPlatform == TargetPlatform.iOS)
-        ? const SecureAccountSessionStore(FlutterSecureStorage())
-        : MemorySessionStore();
+    final AccountSessionStore store = kIsWeb
+        ? const SecureAccountSessionStore(
+            FlutterSecureStorage(
+              webOptions: WebOptions(useSessionStorage: true),
+            ),
+          )
+        : switch (defaultTargetPlatform) {
+            TargetPlatform.android || TargetPlatform.iOS =>
+              const SecureAccountSessionStore(FlutterSecureStorage()),
+            _ => MemorySessionStore(),
+          };
     final GraphQLTransport? transport = endpoint != null
         ? GraphQLTransport(
             endpoint: endpoint,
@@ -72,7 +77,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
       readDeviceId: loginDeviceId.read,
     );
     _smoke = kDebugMode && endpoint == null ? SmokeController(null) : null;
-    unawaited(_session.restore());
+    final sessionRestoration = _session.restore();
     final gateway = transport == null || endpoint == null
         ? null
         : GraphQLContentRepository(
@@ -95,6 +100,10 @@ final class _ToMateToAppState extends State<ToMateToApp> {
           );
     _router = buildAppRouter(
       navigation: _navigation,
+      redirect: kIsWeb
+          ? (_, _) =>
+                _session.restored ? null : sessionRestoration.then((_) => null)
+          : null,
       webContent: kIsWeb && gateway != null && transport != null
           ? WebContent(
               gateway: gateway,
@@ -123,6 +132,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
         register: state.uri.path == '/register',
         initialEmail: state.extra is String ? state.extra! as String : '',
         expired: state.extra == true,
+        forPostAction: kIsWeb && state.uri.queryParameters['reason'] == 'post',
         returnTarget: kIsWeb
             ? InternalTarget.tryParse(state.uri.queryParameters['returnTo'])
             : null,

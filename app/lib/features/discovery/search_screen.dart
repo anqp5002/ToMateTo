@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/brand_header.dart';
+
 import '../../core/failure/app_failure.dart';
 import '../../core/result/result.dart';
 import '../../core/theme/app_tokens.dart';
@@ -85,7 +87,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   Future<void> _search(String input, {bool updateUrl = true}) async {
     final String query = input.trim();
     if (_loading && query == _lastQuery) return;
-    if (query.runes.length < 2) {
+    if (query.characters.length < 2) {
       _request++;
       _results = null;
       _loading = false;
@@ -127,7 +129,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     final List<SearchHit> hits = _results ?? const <SearchHit>[];
     return Scaffold(
       backgroundColor: AppTokens.canvas,
-      appBar: AppBar(title: const Text('Tìm kiếm')),
+      appBar: BrandHeader.forScreen(context, title: 'Tìm kiếm'),
       body: LayoutBuilder(
         builder: (context, box) {
           final double side = math.max(
@@ -211,19 +213,20 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                     ],
                   ),
                 ),
-              const Padding(
-                padding: EdgeInsets.only(
-                  top: AppTokens.space12,
-                  bottom: AppTokens.space16,
-                ),
-                child: Text(
-                  'Bài mới có thể mất vài giây để xuất hiện.',
-                  style: TextStyle(
-                    fontSize: AppTokens.label,
-                    color: AppTokens.muted,
+              if (hits.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(
+                    top: AppTokens.space12,
+                    bottom: AppTokens.space16,
+                  ),
+                  child: Text(
+                    'Bài mới có thể mất vài giây để xuất hiện.',
+                    style: TextStyle(
+                      fontSize: AppTokens.label,
+                      color: AppTokens.muted,
+                    ),
                   ),
                 ),
-              ),
               if (_loading)
                 const Column(
                   children: <Widget>[
@@ -326,7 +329,10 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                           subtitle: Text(
                             switch (hit.kind) {
                               'post' => 'Bài viết',
-                              'restaurant' => 'Quán ăn',
+                              'restaurant' =>
+                                hit.address?.trim().isNotEmpty == true
+                                    ? 'Quán ăn · ${hit.address!.trim()}'
+                                    : 'Quán ăn',
                               _ => 'Món ăn',
                             },
                             style: const TextStyle(
@@ -334,18 +340,30 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                               color: AppTokens.muted,
                             ),
                           ),
-                          trailing: widget.onOpenPost == null
+                          trailing:
+                              (hit.kind == 'restaurant' ||
+                                  widget.onOpenPost == null)
                               ? null
                               : const Icon(
                                   Icons.chevron_right_rounded,
                                   color: AppTokens.muted,
                                 ),
-                          onTap: widget.onOpenPost == null
+                          onTap:
+                              (hit.kind == 'restaurant' ||
+                                  widget.onOpenPost == null)
                               ? null
                               : () {
                                   final id = hit.postId;
                                   if (id != null) {
                                     widget.onOpenPost!(id);
+                                    return;
+                                  }
+                                  if (widget.onQueryChanged != null) {
+                                    setState(() {
+                                      _type = 'POST';
+                                      input.text = hit.name;
+                                    });
+                                    _search(hit.name);
                                     return;
                                   }
                                   Navigator.of(context).push(

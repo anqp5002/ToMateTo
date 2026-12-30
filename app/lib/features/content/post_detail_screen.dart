@@ -188,15 +188,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         final restaurantName = (restaurant?['name'] as String?)?.trim() ?? '';
         final restaurantAddress =
             (restaurant?['address'] as String?)?.trim() ?? '';
-        final locationLabel = restaurantName.isNotEmpty
-            ? restaurantName
-            : post.address.trim();
         final isOwner =
             widget.viewerId != null && widget.viewerId == post.author['id'];
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final bool wide = constraints.maxWidth >= 820;
+            final bool wide =
+                constraints.maxWidth >= 820 && imageUrls.isNotEmpty;
             final Widget mediaColumn = ImageCarousel(
               urls: imageUrls,
               height: wide ? 380 : 260,
@@ -248,14 +246,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           color: AppTokens.ink,
                         ),
                       ),
-                      if (locationLabel.isNotEmpty)
-                        TextSpan(
-                          text: ' · $locationLabel',
-                          style: const TextStyle(
-                            fontSize: AppTokens.body,
-                            color: AppTokens.muted,
-                          ),
-                        ),
                     ],
                   ),
                 ),
@@ -565,8 +555,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
-                              mediaColumn,
-                              const SizedBox(height: AppTokens.space16),
+                              if (imageUrls.isNotEmpty) ...[
+                                mediaColumn,
+                                const SizedBox(height: AppTokens.space16),
+                              ],
                               infoColumn,
                             ],
                           ),
