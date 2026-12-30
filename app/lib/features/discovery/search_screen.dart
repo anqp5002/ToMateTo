@@ -20,11 +20,15 @@ class DiscoverySearchScreen extends StatefulWidget {
     this.postsOnly = false,
     this.onQueryChanged,
     this.initialType,
+    this.autofocus = false,
+    this.imageUri,
   });
   final String initialQuery;
   final ValueChanged<String>? onOpenPost;
   final bool postsOnly;
   final String? initialType;
+  final bool autofocus;
+  final Uri Function(String)? imageUri;
   final void Function(String query, String? type)? onQueryChanged;
 
   final DiscoverySearchRepository repository;
@@ -124,9 +128,34 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     });
   }
 
+  Widget? _thumbnail(SearchHit hit) {
+    final image = hit.imageUrl;
+    final resolve = widget.imageUri;
+    if (image == null || resolve == null) return null;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppTokens.innerRadius),
+      child: Image.network(
+        resolve(image).toString(),
+        width: 48,
+        height: 48,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const SizedBox.square(
+          dimension: 48,
+          child: Icon(Icons.article_outlined),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final List<SearchHit> hits = _results ?? const <SearchHit>[];
+    final hits = _results ?? const <SearchHit>[];
+    final ordered = _type != null
+        ? hits
+        : [
+            ...hits.where((hit) => hit.kind == 'post'),
+            ...hits.where((hit) => hit.kind != 'post'),
+          ];
     return Scaffold(
       backgroundColor: AppTokens.canvas,
       appBar: BrandHeader.forScreen(context, title: 'Tìm kiếm'),
@@ -145,6 +174,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
             children: [
               TextField(
                 controller: input,
+                autofocus: widget.autofocus,
                 onChanged: (value) {
                   if (_tooShort || value.trim() != _lastQuery) {
                     setState(() {
@@ -292,7 +322,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                   clipBehavior: Clip.antiAlias,
                   child: Column(
                     children: <Widget>[
-                      for (final (index, hit) in hits.indexed) ...<Widget>[
+                      for (final (index, hit) in ordered.indexed) ...<Widget>[
                         if (index > 0)
                           const Divider(height: 1, color: AppTokens.border),
                         ListTile(
@@ -300,25 +330,27 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                             horizontal: AppTokens.space16,
                             vertical: AppTokens.space8,
                           ),
-                          leading: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: AppTokens.canvasWarm,
-                              borderRadius: BorderRadius.circular(
-                                AppTokens.innerRadius,
+                          leading:
+                              _thumbnail(hit) ??
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: AppTokens.canvasWarm,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTokens.innerRadius,
+                                  ),
+                                ),
+                                child: Icon(
+                                  switch (hit.kind) {
+                                    'restaurant' => Icons.storefront_outlined,
+                                    'post' => Icons.article_outlined,
+                                    _ => Icons.ramen_dining_outlined,
+                                  },
+                                  size: 20,
+                                  color: AppTokens.ink,
+                                ),
                               ),
-                            ),
-                            child: Icon(
-                              switch (hit.kind) {
-                                'restaurant' => Icons.storefront_outlined,
-                                'post' => Icons.article_outlined,
-                                _ => Icons.ramen_dining_outlined,
-                              },
-                              size: 20,
-                              color: AppTokens.ink,
-                            ),
-                          ),
                           title: Text(
                             hit.name,
                             style: const TextStyle(
@@ -328,13 +360,21 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                           ),
                           subtitle: Text(
                             switch (hit.kind) {
-                              'post' => 'Bài viết',
+                              'post' => [
+                                'Bài viết',
+                                if (hit.author?.trim().isNotEmpty == true)
+                                  hit.author!.trim(),
+                                if (hit.caption?.trim().isNotEmpty == true)
+                                  hit.caption!.trim(),
+                              ].join(' · '),
                               'restaurant' =>
                                 hit.address?.trim().isNotEmpty == true
                                     ? 'Quán ăn · ${hit.address!.trim()}'
                                     : 'Quán ăn',
                               _ => 'Món ăn',
                             },
+                            maxLines: hit.kind == 'post' ? 3 : 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: AppTokens.label,
                               color: AppTokens.muted,

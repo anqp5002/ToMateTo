@@ -47,7 +47,12 @@ void main() {
                 'edges': [
                   {
                     'node': {
-                      'post': {'id': '42', 'dishName': 'Bún bò Huế'},
+                      'post': {
+                        'id': '42',
+                        'dishName': 'Bún bò Huế',
+                        'caption': 'Mô tả món trong kết quả',
+                        'author': {'displayName': 'Minh'},
+                      },
                     },
                   },
                 ],
@@ -229,6 +234,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, '/search');
     expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
     await tester.enterText(find.byType(TextField), 'Bún');
     final detail = router.push<bool>('/posts/42');
     await tester.pumpAndSettle();
@@ -282,6 +291,10 @@ void main() {
     expect(
       router.routeInformationProvider.value.uri.queryParameters['q'],
       'Bún',
+    );
+    expect(
+      find.text('Bài viết · Minh · Mô tả món trong kết quả'),
+      findsOneWidget,
     );
     await tester.tap(find.text('Bún bò Huế'));
     await tester.pumpAndSettle();

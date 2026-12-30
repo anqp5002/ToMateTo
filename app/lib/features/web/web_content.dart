@@ -290,6 +290,8 @@ class WebContent {
             path: 'search',
             builder: (context, state) => DiscoverySearchScreen(
               repository: search,
+              autofocus: state.uri.queryParameters['q']?.isNotEmpty != true,
+              imageUri: gateway.imageUri,
               initialQuery: state.uri.queryParameters['q'] ?? '',
               initialType:
                   _searchTypes.contains(state.uri.queryParameters['type'])
@@ -402,10 +404,10 @@ class WebContent {
 
   List<Widget> _accountActions(BuildContext context, Uri uri) => [
     if (session.userId != null)
-      IconButton(
-        tooltip: 'Thông báo',
-        icon: const Icon(Icons.notifications_outlined),
-        onPressed: () => context.push<void>('/notifications'),
+      NotificationDropdown(
+        key: ValueKey(session.userId),
+        api: transport,
+        onViewAll: () => context.push<void>('/notifications'),
       ),
     if (session.userId == null)
       TextButton(

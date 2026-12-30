@@ -4,7 +4,16 @@ import '../../core/transport/graphql_transport.dart';
 import '../../core/transport/transport_response.dart';
 
 class SearchHit {
-  const SearchHit(this.name, this.kind, this.postId, {this.address});
+  const SearchHit(
+    this.name,
+    this.kind,
+    this.postId, {
+    this.address,
+    this.caption,
+    this.author,
+    this.imageUrl,
+  });
+  final String? caption, author, imageUrl;
   final String? address;
   final String name;
   final String kind;
@@ -27,7 +36,7 @@ final class DiscoverySearchRepository {
           edges { node {
             dish { name }
             restaurant { name address }
-            post { id dishName }
+            post { id dishName caption author { displayName } images { url } }
           } }
         }
       }''',
@@ -69,6 +78,15 @@ final class DiscoverySearchRepository {
           key,
           key == 'post' ? value['id'] as String? : null,
           address: key == 'restaurant' ? value['address'] as String? : null,
+          caption: value['caption'] as String?,
+          author: switch (value['author']) {
+            {'displayName': final String name} => name,
+            _ => null,
+          },
+          imageUrl: switch (value['images']) {
+            [{'url': final String url}, ...] when url.isNotEmpty => url,
+            _ => null,
+          },
         );
       }
     }

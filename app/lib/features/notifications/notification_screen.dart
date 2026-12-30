@@ -162,6 +162,128 @@ class NotificationBell extends StatelessWidget {
   );
 }
 
+class NotificationDropdown extends StatefulWidget {
+  const NotificationDropdown({
+    super.key,
+    required this.api,
+    required this.onViewAll,
+  });
+
+  final GraphQLTransport api;
+  final VoidCallback onViewAll;
+
+  @override
+  State<NotificationDropdown> createState() => _NotificationDropdownState();
+}
+
+class _NotificationDropdownState extends State<NotificationDropdown> {
+  late final _model = NotificationController(widget.api);
+  final _menu = MenuController();
+  bool _unreadOnly = false;
+
+  @override
+  void dispose() {
+    _model.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+    controller: _menu,
+    useRootOverlay: true,
+    alignmentOffset: const Offset(0, 6),
+    style: MenuStyle(
+      alignment: AlignmentDirectional.bottomEnd,
+      backgroundColor: const WidgetStatePropertyAll(AppTokens.surface),
+      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+          side: const BorderSide(color: AppTokens.border),
+        ),
+      ),
+    ),
+    onOpen: () {
+      setState(() => _unreadOnly = false);
+      unawaited(_model.load());
+    },
+    builder: (context, menu, child) => NotificationBell(
+      controller: _model,
+      onOpen: () => menu.isOpen ? menu.close() : menu.open(),
+    ),
+    menuChildren: [
+      Builder(
+        builder: (context) => SizedBox(
+          width: math.min(360, MediaQuery.sizeOf(context).width - 24),
+          child: Padding(
+            padding: const EdgeInsets.all(AppTokens.space16),
+            child: ListenableBuilder(
+              listenable: _model,
+              builder: (context, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Thông báo',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: AppTokens.space8),
+                  Wrap(
+                    spacing: AppTokens.space8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Tất cả'),
+                        selected: !_unreadOnly,
+                        onSelected: (_) => setState(() => _unreadOnly = false),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Chưa đọc'),
+                        selected: _unreadOnly,
+                        onSelected: (_) => setState(() => _unreadOnly = true),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: AppTokens.space24),
+                  if (_model.busy)
+                    const LinearProgressIndicator()
+                  else if (_model.error case final message?)
+                    Text(message)
+                  else if (_model.unread case final count?)
+                    Text(
+                      count == 0
+                          ? 'Bạn không có thông báo chưa đọc.'
+                          : '$count thông báo chưa đọc.',
+                    ),
+                  if (!_model.busy &&
+                      _model.error == null &&
+                      (!_unreadOnly || (_model.unread ?? 0) > 0)) ...[
+                    const SizedBox(height: AppTokens.space8),
+                    const Text(
+                      'Danh sách chi tiết chưa khả dụng.',
+                      style: TextStyle(color: AppTokens.muted),
+                    ),
+                  ],
+                  const SizedBox(height: AppTokens.space8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () {
+                        _menu.close();
+                        widget.onViewAll();
+                      },
+                      child: const Text('Xem tất cả'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({
     super.key,

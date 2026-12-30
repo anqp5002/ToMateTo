@@ -9,22 +9,12 @@ final class EditorialBrandMark extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: AppTokens.brand,
-        borderRadius: BorderRadius.circular(AppTokens.innerRadius),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.local_dining_rounded,
-        size: size * 0.6,
-        color: AppTokens.surface,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Image.asset(
+    'web/favicon.png',
+    width: size,
+    height: size,
+    excludeFromSemantics: true,
+  );
 }
 
 /// Restrained staggered fade + 10px upward slide on first mount (ease-out, zero bounce).

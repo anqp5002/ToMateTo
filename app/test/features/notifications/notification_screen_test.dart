@@ -46,6 +46,54 @@ class _SlowInbox extends _Inbox {
 }
 
 void main() {
+  testWidgets('Web bell opens an anchored dropdown with the real count', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 760);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPhysicalSize);
+    final fake = FakeSocialTransport()
+      ..enqueueData({'unreadNotificationCount': 3});
+    var opened = false;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(
+            actions: [
+              NotificationDropdown(
+                api: fake.transport,
+                onViewAll: () => opened = true,
+              ),
+            ],
+          ),
+          body: const Text('Bảng tin'),
+        ),
+      ),
+    );
+
+    final bell = find.byTooltip('Thông báo');
+    await t.tap(bell);
+    await t.pumpAndSettle();
+    final unread = find.text('3 thông báo chưa đọc.');
+    expect(unread, findsOneWidget);
+    expect(t.getTopLeft(unread).dy, greaterThan(t.getBottomLeft(bell).dy));
+    expect(t.getTopRight(unread).dx, lessThan(390));
+    expect(find.text('Bảng tin'), findsOneWidget);
+
+    await t.tap(find.text('Chưa đọc'));
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Chưa đọc'))
+          .selected,
+      isTrue,
+    );
+    await t.tap(find.text('Xem tất cả'));
+    await t.pumpAndSettle();
+    expect(opened, isTrue);
+    expect(unread, findsNothing);
+  });
   testWidgets(
     'Notifications route post and profile IDs once and retain the list on failure',
     (t) async {
