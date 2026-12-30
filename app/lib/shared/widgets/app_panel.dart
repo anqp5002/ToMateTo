@@ -10,7 +10,7 @@ final class AppPanel extends StatelessWidget {
     this.headerAction,
   });
 
-  final String title;
+  final String? title;
   final List<Widget> children;
   final Widget? headerAction;
 
@@ -28,25 +28,27 @@ final class AppPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: AppTokens.titleMobile,
-                    fontWeight: FontWeight.w700,
-                    color: AppTokens.ink,
+          if (title != null) ...[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    title!,
+                    style: const TextStyle(
+                      fontSize: AppTokens.titleMobile,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.ink,
+                    ),
                   ),
                 ),
-              ),
-              if (headerAction != null) ...<Widget>[
-                const SizedBox(width: AppTokens.space8),
-                headerAction!,
+                if (headerAction != null) ...<Widget>[
+                  const SizedBox(width: AppTokens.space8),
+                  headerAction!,
+                ],
               ],
-            ],
-          ),
-          const SizedBox(height: AppTokens.space16),
+            ),
+            const SizedBox(height: AppTokens.space16),
+          ],
           ...children,
         ],
       ),

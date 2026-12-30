@@ -22,6 +22,7 @@ GoRouter buildAppRouter({
   Widget Function(BuildContext, GoRouterState)? recoveryPage,
   Widget Function(BuildContext, GoRouterState, String)? resourcePage,
   RouteBase? webContent,
+  GoRouterRedirect? redirect,
 }) {
   final Map<String, String> auth = {
     '/login': 'Đăng nhập',
@@ -30,6 +31,7 @@ GoRouter buildAppRouter({
     '/reset-password': 'Đặt mật khẩu mới',
   };
   return GoRouter(
+    redirect: redirect,
     routes: <RouteBase>[
       webContent ??
           GoRoute(path: '/', builder: (context, state) => home(context)),

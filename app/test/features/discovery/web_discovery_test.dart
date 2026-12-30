@@ -38,6 +38,88 @@ Widget wrap(Widget child) => MaterialApp(
 
 void main() {
   testWidgets(
+    'assistant hides empty sessions and allows loading older history',
+    (tester) async {
+      final fake = FakeSocialTransport()
+        ..enqueueData({
+          'assistantSessions': {
+            'edges': [
+              {
+                'node': {'id': '9', 'lastMessageAt': null},
+              },
+            ],
+            'pageInfo': {'hasNextPage': true, 'endCursor': 'older'},
+          },
+        })
+        ..enqueueData({
+          'assistantSessions': {
+            'edges': [
+              {
+                'node': {'id': '4', 'lastMessageAt': '2026-12-26T12:00:00Z'},
+              },
+            ],
+            'pageInfo': {'hasNextPage': false},
+          },
+        });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AssistantScreen(
+            repository: AssistantRepository(fake.transport),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hội thoại #9'), findsNothing);
+      await tester.tap(find.text('Tải thêm'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hội thoại #4'), findsOneWidget);
+      expect(fake.calls.last.variables['page'], {'after': 'older'});
+    },
+  );
+  testWidgets('random dish retries a repeat once and keeps a valid result', (
+    tester,
+  ) async {
+    Map<String, Object> dish(String name) => {
+      'randomDish': {
+        'state': 'READY',
+        'dish': {'name': name},
+      },
+    };
+
+    final fake = FakeSocialTransport()
+      ..enqueueData(dish('Cơm tấm'))
+      ..enqueueData(dish('Cơm tấm'))
+      ..enqueueData(dish('Bún bò'))
+      ..enqueueData(dish('Bún bò'))
+      ..enqueueData(dish('Bún bò'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RandomDishPanel(
+            repository: DiscoveryRepository(fake.transport),
+            onDish: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Cơm tấm'), findsOneWidget);
+    expect(fake.calls, hasLength(1));
+
+    await tester.tap(find.text('Chọn món khác'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bún bò'), findsOneWidget);
+    expect(fake.calls, hasLength(3));
+
+    await tester.tap(find.text('Chọn món khác'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bún bò'), findsOneWidget);
+    expect(find.text('Chưa chọn được món khác.'), findsOneWidget);
+    expect(fake.calls, hasLength(5));
+  });
+  testWidgets(
     'Default 15s transport: a 20s answer is recovered by reading history, never resending',
     (t) async {
       Map<String, Object> reply(String status) => {
@@ -457,6 +539,9 @@ void main() {
       await t.tap(find.text('Dùng vị trí của tôi'));
       if (mode == 'timeout') await t.pump(const Duration(seconds: 10));
       await t.pumpAndSettle();
+      if (mode == 'timeout') {
+        expect(find.textContaining('Quá thời gian định vị'), findsOneWidget);
+      }
       expect(calls, 1);
       expect(
         fake.calls.last.variables.containsKey('location'),

@@ -147,8 +147,10 @@ void main() {
   testWidgets('direct post URL loads a post on a narrow layout', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(390, 820));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 820);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final router = await start(tester, '/posts/42');
     expect(find.text('Bún bò Huế'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -214,8 +216,10 @@ void main() {
     final initialOption = GoRouter.optionURLReflectsImperativeAPIs;
     GoRouter.optionURLReflectsImperativeAPIs = true;
     addTearDown(() => GoRouter.optionURLReflectsImperativeAPIs = initialOption);
-    await tester.binding.setSurfaceSize(const Size(1280, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final router = await start(tester, '/');
     expect(find.byTooltip('Tìm kiếm'), findsOneWidget);
     expect(find.byTooltip('Khám phá'), findsOneWidget);
@@ -241,10 +245,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tìm món'), findsNothing);
     expect(find.byTooltip('Tìm kiếm'), findsOneWidget);
-    expect(find.byTooltip('Khám phá'), findsOneWidget);
-    await tester.tap(find.byTooltip('Khám phá'));
+    expect(find.byType(NavigationBar), findsOneWidget);
+    final explore = find.widgetWithText(NavigationDestination, 'Khám phá');
+    await tester.tap(explore);
     await tester.pumpAndSettle();
     expect(find.text('Quán gần đây'), findsOneWidget);
+  });
+
+  testWidgets('guest Like asks for sign in with the post as return target', (
+    tester,
+  ) async {
+    final router = await start(tester, '/posts/42');
+    final like = find.byKey(const Key('like_button'));
+    await tester.ensureVisible(like);
+    await tester.tap(like);
+    await tester.pumpAndSettle();
+    final location = router.routeInformationProvider.value.uri;
+    expect(location.path, '/login');
+    expect(location.queryParameters['reason'], 'post');
+    expect(location.queryParameters['returnTo'], '/posts/42');
+    expect(location.queryParameters['expired'], isNull);
   });
 
   testWidgets('search submit updates URL, result opens Duy search target', (
@@ -308,7 +328,7 @@ void main() {
     tester,
   ) async {
     final router = await start(tester, '/me/edit', viewer: '12');
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, '/profiles/12');
   });
@@ -339,13 +359,13 @@ void main() {
       expect(tester.widget<FilledButton>(save).onPressed, isNull);
       expect(find.text('Chưa tải được thiết lập hiện tại'), findsWidgets);
       await tester.enterText(find.byType(TextField).last, 'Món Việt');
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
       expect(find.text('Bỏ thay đổi?'), findsOneWidget);
       await tester.tap(find.text('Tiếp tục chỉnh'));
       await tester.pumpAndSettle();
       expect(find.text('Món Việt'), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bỏ thay đổi'));
       await tester.pumpAndSettle();

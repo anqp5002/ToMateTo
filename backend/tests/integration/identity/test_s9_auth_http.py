@@ -115,6 +115,11 @@ def test_auth_lifecycle(client: TestClient, account_connection: Connection) -> N
     assert account_connection.execute(
         select(User.username, User.username_normalized).where(User.id == account_id)
     ).one() == ("Minh_2026", "minh_2026")
+    public_fields = account_connection.scalar(
+        select(User.public_profile_fields).where(User.id == account_id)
+    )
+    assert public_fields == ["displayName", "avatarUrl", "bio"]
+    assert account_connection.scalar(select(User.public_profile_fields).where(User.id == 1)) == []
     assert result["expiresInSeconds"] == 900
     assert result["refreshExpiresInSeconds"] == 1209600
     event = account_connection.execute(

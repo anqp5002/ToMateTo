@@ -8,7 +8,6 @@ import '../../core/session/session_store.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
 import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_panel.dart';
 import '../../shared/widgets/brand_header.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
 import '../feed/feed_controller.dart';
@@ -28,6 +27,7 @@ class ContentHome extends StatefulWidget {
     this.openPost,
     this.openComposer,
     this.refreshRevision,
+    this.showCreateAction = true,
   });
 
   final ContentGateway gateway;
@@ -38,6 +38,7 @@ class ContentHome extends StatefulWidget {
   final Future<bool?> Function(String id)? openPost;
   final Future<Object?> Function()? openComposer;
   final int? refreshRevision;
+  final bool showCreateAction;
 
   @override
   State<ContentHome> createState() => _ContentHomeState();
@@ -109,9 +110,10 @@ class _ContentHomeState extends State<ContentHome> {
 
   Widget _buildCard(BuildContext context, int index) {
     final post = controller.posts[index];
-    final card = PostCard(
+    return PostCard(
       post: post,
       index: index,
+      actions: widget.actions?.call(post),
       resolveImageUri: widget.gateway.imageUri,
       onOpen: () async {
         final openPost = widget.openPost;
@@ -132,8 +134,6 @@ class _ContentHomeState extends State<ContentHome> {
         }
       },
     );
-    if (widget.actions == null) return card;
-    return Column(children: [card, widget.actions!(post)]);
   }
 
   @override
@@ -161,28 +161,31 @@ class _ContentHomeState extends State<ContentHome> {
               slivers: [
                 SliverToBoxAdapter(
                   child: _centeredContent(
-                    AppPanel(
-                      title: 'Bảng tin',
-                      children: [
-                        Wrap(
-                          spacing: AppTokens.space8,
-                          runSpacing: AppTokens.space8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _FeedModeChip(
-                              label: 'Mới nhất',
-                              selected: controller.mode == 'LATEST',
-                              onTap: () => controller.setMode('LATEST'),
-                            ),
-                            _FeedModeChip(
-                              label: 'Đang nổi',
-                              selected: controller.mode == 'TRENDING',
-                              onTap: () => controller.setMode('TRENDING'),
-                            ),
+                    Padding(
+                      padding: const EdgeInsets.all(AppTokens.space12),
+                      child: Wrap(
+                        spacing: AppTokens.space8,
+                        runSpacing: AppTokens.space8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Bảng tin',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          _FeedModeChip(
+                            label: 'Mới nhất',
+                            selected: controller.mode == 'LATEST',
+                            onTap: () => controller.setMode('LATEST'),
+                          ),
+                          _FeedModeChip(
+                            label: 'Đang nổi',
+                            selected: controller.mode == 'TRENDING',
+                            onTap: () => controller.setMode('TRENDING'),
+                          ),
+                          if (widget.showCreateAction)
                             PrimaryButton(label: 'Tạo bài', onPressed: compose),
-                          ],
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

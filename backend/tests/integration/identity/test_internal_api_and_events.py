@@ -49,9 +49,10 @@ def _make_client(
 
 
 def test_graphql_parts_register_the_account_operations() -> None:
-    assert {part.__name__ for part in graphql_parts.QUERY} == {"AuthQuery"}
+    assert {part.__name__ for part in graphql_parts.QUERY} == {"AuthQuery", "ProfileQuery"}
     assert {part.__name__ for part in graphql_parts.MUTATION} == {
         "AuthMutation",
+        "ProfileMutation",
         "RecoveryMutation",
     }
 

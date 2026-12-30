@@ -500,7 +500,7 @@ void main() {
   );
 
   testWidgets(
-    'PostCard renders fallback image, dish, author/place, and open button without like/save',
+    'PostCard renders dish and author without a placeholder or duplicate venue',
     (tester) async {
       var opened = false;
       const post = PostData({
@@ -529,10 +529,10 @@ void main() {
           ),
         ),
       );
-      expect(find.text('🍜'), findsOneWidget);
+      expect(find.byType(PhotoCollage), findsNothing);
       expect(find.text('Cơm tấm'), findsOneWidget);
       expect(find.text('Chi'), findsOneWidget);
-      expect(find.text('Cơm Tấm Ba Ghiền'), findsWidgets);
+      expect(find.text('Cơm Tấm Ba Ghiền'), findsOneWidget);
       expect(find.text('Xem bài'), findsNothing);
       expect(find.text('Thích'), findsNothing);
       expect(find.text('Lưu'), findsNothing);
@@ -639,7 +639,7 @@ void main() {
   );
 
   testWidgets(
-    'PostCard without images, caption, or priceRange renders fallback cleanly on 360x800',
+    'PostCard without images or optional fields stays compact on 360x800',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1;
@@ -669,7 +669,7 @@ void main() {
       expect(find.text('L'), findsOneWidget);
       expect(find.text('Lan'), findsOneWidget);
       expect(find.text('Hủ tiếu Nam Vang'), findsOneWidget);
-      expect(find.text('🍜'), findsOneWidget);
+      expect(find.byType(PhotoCollage), findsNothing);
       expect(find.text('Xem bài'), findsNothing);
       expect(tester.takeException(), isNull);
     },

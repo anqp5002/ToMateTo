@@ -1,10 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+
+import '../../shared/widgets/brand_header.dart';
+
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/failure/app_failure.dart';
+import '../../core/result/result.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../repositories/content_repository.dart';
 import '../social/social_controls.dart';
 import 'profile_controller.dart';
 import 'profile_repository.dart';
@@ -16,6 +21,7 @@ class WebProfileScreen extends StatefulWidget {
     required this.viewerId,
     required this.sessionName,
     required this.imageUri,
+    this.loadOwnAvatar,
     required this.onOpenPost,
     required this.onCreate,
     required this.onEdit,
@@ -26,6 +32,7 @@ class WebProfileScreen extends StatefulWidget {
   final ProfileController controller;
   final String? viewerId, sessionName;
   final Uri Function(String) imageUri;
+  final Future<Uint8List?> Function(Uri)? loadOwnAvatar;
   final ValueChanged<String> onOpenPost;
   final VoidCallback onCreate, onEdit, onCollections, onLogin;
 
@@ -51,7 +58,10 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(own ? 'Hồ sơ của tôi' : 'Hồ sơ')),
+    appBar: BrandHeader.forScreen(
+      context,
+      title: own ? 'Hồ sơ của tôi' : 'Hồ sơ',
+    ),
     body: ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -78,6 +88,7 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                   children: [
                     _ProfileAvatar(
                       name: name,
+                      load: own ? widget.loadOwnAvatar : null,
                       url: avatar == null || avatar.isEmpty
                           ? null
                           : widget.imageUri(avatar),
@@ -98,6 +109,10 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                           if (shown('bio') &&
                               profile?.bio?.trim().isNotEmpty == true)
                             Text(profile!.bio!),
+                          if (own &&
+                              available &&
+                              !profile.visibleFields.contains('displayName'))
+                            const Text('Tên hiển thị đang riêng tư'),
                         ],
                       ),
                     ),
@@ -135,10 +150,11 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                         onPressed: widget.onEdit,
                         child: const Text('Sửa hồ sơ'),
                       ),
-                      OutlinedButton(
-                        onPressed: widget.onCollections,
-                        child: const Text('Bộ sưu tập'),
-                      ),
+                      if (MediaQuery.sizeOf(context).width < 820)
+                        OutlinedButton(
+                          onPressed: widget.onCollections,
+                          child: const Text('Bộ sưu tập'),
+                        ),
                     ],
                   )
                 else if (available) ...[
@@ -178,12 +194,39 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                     ListTile(
                       key: ValueKey(post.id),
                       contentPadding: EdgeInsets.zero,
+                      leading: post.imageUrl == null
+                          ? const Icon(Icons.article_outlined)
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                widget.imageUri(post.imageUrl!).toString(),
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.square(
+                                      dimension: 48,
+                                      child: Icon(Icons.image_outlined),
+                                    ),
+                              ),
+                            ),
                       title: Text(
                         post.title ?? post.caption ?? 'Bài viết',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text('${post.likeCount} lượt thích'),
+                      subtitle: Text(
+                        [
+                          if (post.title != null &&
+                              post.caption?.trim().isNotEmpty == true)
+                            post.caption!.trim(),
+                          if (post.restaurantName?.trim().isNotEmpty == true)
+                            post.restaurantName!.trim(),
+                          '${post.likeCount} lượt thích',
+                        ].join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => widget.onOpenPost(post.id),
                     ),
@@ -212,12 +255,27 @@ class WebProfileEditor extends StatefulWidget {
   const WebProfileEditor({
     super.key,
     required this.load,
+    required this.saveProfile,
+    required this.saveVisibility,
+    required this.uploadAvatar,
+    required this.loadAvatar,
+    required this.onSaved,
     required this.sessionName,
     required this.imageUri,
     required this.onBack,
   });
 
   final Future<Profile?> Function() load;
+  final Future<Result<Profile>> Function({
+    required String displayName,
+    required String bio,
+    String? avatarUploadId,
+  })
+  saveProfile;
+  final Future<Result<List<String>>> Function(List<String>) saveVisibility;
+  final Future<String> Function(Uint8List, String)? uploadAvatar;
+  final Future<Uint8List?> Function(Uri)? loadAvatar;
+  final VoidCallback onSaved;
   final String? sessionName;
   final Uri Function(String) imageUri;
   final VoidCallback onBack;
@@ -229,13 +287,32 @@ class WebProfileEditor extends StatefulWidget {
 class WebProfileEditorState extends State<WebProfileEditor> {
   late final _name = TextEditingController(text: widget.sessionName ?? '');
   final _bio = TextEditingController();
-  bool _loading = true, _picking = false;
-  String? _avatar, _imageError;
+  bool _loading = true, _picking = false, _saving = false;
+  String? _avatar, _imageError, _avatarName, _status;
   Uint8List? _preview;
   Set<String>? _initialFields;
   final _changes = <String, bool>{};
   String _initialName = '', _initialBio = '';
   Future<bool>? _exit;
+
+  bool get _infoChanged =>
+      _name.text != _initialName ||
+      _bio.text != _initialBio ||
+      _preview != null;
+
+  void _undoInfo() => setState(() {
+    _name.text = _initialName;
+    _bio.text = _initialBio;
+    _preview = null;
+    _avatarName = null;
+    _imageError = null;
+    _status = null;
+  });
+
+  void _undoVisibility() => setState(() {
+    _changes.clear();
+    _status = null;
+  });
 
   @override
   void initState() {
@@ -257,12 +334,9 @@ class WebProfileEditorState extends State<WebProfileEditor> {
   }
 
   Future<bool> confirmExit() {
+    if (_saving) return Future.value(false);
     if (_loading) return Future.value(true);
-    if (_name.text == _initialName &&
-        _bio.text == _initialBio &&
-        _preview == null &&
-        _changes.isEmpty &&
-        !_picking) {
+    if (!_infoChanged && _changes.isEmpty && !_picking) {
       return Future.value(true);
     }
     return _exit ??= showDialog<bool>(
@@ -302,7 +376,12 @@ class WebProfileEditorState extends State<WebProfileEditor> {
         return;
       }
       final bytes = await image.readAsBytes();
-      if (mounted) setState(() => _preview = bytes);
+      if (mounted) {
+        setState(() {
+          _preview = bytes;
+          _avatarName = image.name;
+        });
+      }
     } on Exception {
       if (mounted) {
         setState(() => _imageError = 'Chưa mở được ảnh. Vui lòng chọn lại.');
@@ -312,46 +391,153 @@ class WebProfileEditorState extends State<WebProfileEditor> {
     }
   }
 
+  String _saveFailure(AppFailure failure) => switch (failure.kind) {
+    FailureKind.validation =>
+      'Thông tin hoặc ảnh chưa hợp lệ. Vui lòng kiểm tra lại.',
+    FailureKind.unauthenticated => 'Phiên đã hết hạn. Vui lòng đăng nhập lại.',
+    FailureKind.outcomeUnknown => 'Chưa xác nhận được kết quả lưu. Hãy kiểm tra lại hồ sơ trước khi gửi lại.',
+    _ => 'Chưa lưu được hồ sơ. Vui lòng thử lại sau.',
+  };
+
+  Future<void> _saveInfo() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _status = 'Vui lòng nhập tên hiển thị.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _status = null;
+    });
+    try {
+      final bytes = _preview;
+      final uploadId = bytes == null
+          ? null
+          : await widget.uploadAvatar!(bytes, _avatarName!);
+      final result = await widget.saveProfile(
+        displayName: name,
+        bio: _bio.text.trim(),
+        avatarUploadId: uploadId,
+      );
+      if (!mounted) return;
+      if (result is Success<Profile>) widget.onSaved();
+      setState(() {
+        switch (result) {
+          case Success<Profile>(:final value):
+            _name.text = _initialName = value.displayName ?? name;
+            _bio.text = _initialBio = value.bio ?? '';
+            _avatar = value.avatarUrl;
+            _preview = null;
+            _avatarName = null;
+            _imageError = null;
+            _status = 'Đã lưu thông tin hồ sơ.';
+          case Failure<Profile>(:final failure):
+            _status = _saveFailure(failure);
+        }
+      });
+    } on ContentFailure catch (error) {
+      if (mounted) setState(() => _status = _saveFailure(error.failure));
+    } on Exception {
+      if (mounted) setState(() => _status = 'Chưa gửi được ảnh đại diện.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _savePublicFields() async {
+    final fields = {..._initialFields!};
+    for (final change in _changes.entries) {
+      if (change.value) {
+        fields.add(change.key);
+      } else {
+        fields.remove(change.key);
+      }
+    }
+    setState(() {
+      _saving = true;
+      _status = null;
+    });
+    try {
+      final result = await widget.saveVisibility(fields.toList());
+      if (!mounted) return;
+      if (result is Success<List<String>>) widget.onSaved();
+      setState(() {
+        switch (result) {
+          case Success<List<String>>(:final value):
+            _initialFields = value.toSet();
+            _changes.clear();
+            _status = 'Đã lưu quyền công khai.';
+          case Failure<List<String>>(:final failure):
+            _status = _saveFailure(failure);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Widget _visibility(String field, String label) {
     final original = _initialFields?.contains(field);
     final selected = _changes[field] ?? original;
-    return CheckboxListTile(
-      contentPadding: EdgeInsets.zero,
-      value: selected,
-      tristate: true,
-      title: Text(label),
-      subtitle: Text(switch (selected) {
-        true => 'Công khai',
-        false => 'Riêng tư',
-        null => 'Chưa tải được thiết lập hiện tại',
-      }),
-      onChanged: (_) {
-        final next = selected != true;
-        setState(() {
-          if (next == original) {
-            _changes.remove(field);
-          } else {
-            _changes[field] = next;
-          }
-        });
-      },
+    final enabled = !_saving && _initialFields != null;
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        enabled: enabled,
+        isDense: true,
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<bool>(
+          key: ValueKey('profile-visibility-$field'),
+          value: selected,
+          isExpanded: true,
+          disabledHint: const Text('Chưa tải được thiết lập hiện tại'),
+          items: const [
+            DropdownMenuItem(value: true, child: Text('Công khai')),
+            DropdownMenuItem(value: false, child: Text('Riêng tư')),
+          ],
+          onChanged: enabled
+              ? (next) {
+                  if (next == null) return;
+                  setState(() {
+                    if (next == original) {
+                      _changes.remove(field);
+                    } else {
+                      _changes[field] = next;
+                    }
+                  });
+                }
+              : null,
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Chỉnh sửa hồ sơ'),
-      leading: BackButton(onPressed: widget.onBack),
+    appBar: BrandHeader.forScreen(
+      context,
+      title: 'Chỉnh sửa hồ sơ',
+      leading: IconButton(
+        tooltip: 'Quay lại',
+        icon: const Icon(Icons.arrow_back),
+        onPressed: widget.onBack,
+      ),
     ),
     body: _loading
         ? const Center(child: CircularProgressIndicator())
         : _ProfileColumn(
             children: [
               if (_initialFields == null)
-                const _ProfileMessage(
-                  message: 'Chưa tải được hồ sơ đã lưu. Dữ liệu nhập dưới đây chỉ dùng để xem thử.',
+                _ProfileMessage(
+                  message: 'Chưa tải được hồ sơ đã lưu.',
+                  retry: () {
+                    setState(() => _loading = true);
+                    _load();
+                  },
                 ),
+              if (_status != null) _ProfileMessage(message: _status!),
+              if (_saving) const LinearProgressIndicator(),
               _ProfileSection(
                 title: 'Thông tin cá nhân',
                 children: [
@@ -362,20 +548,27 @@ class WebProfileEditorState extends State<WebProfileEditor> {
                     children: [
                       _ProfileAvatar(
                         name: _name.text,
+                        load: widget.loadAvatar,
                         preview: _preview,
                         url: _avatar == null ? null : widget.imageUri(_avatar!),
                       ),
                       OutlinedButton.icon(
-                        onPressed: _picking ? null : _pickAvatar,
+                        onPressed:
+                            _picking || _saving || widget.uploadAvatar == null
+                            ? null
+                            : _pickAvatar,
                         icon: const Icon(Icons.photo_outlined),
                         label: const Text('Chọn ảnh đại diện'),
                       ),
                       if (_preview != null)
                         TextButton(
-                          onPressed: () => setState(() {
-                            _preview = null;
-                            _imageError = null;
-                          }),
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() {
+                                  _preview = null;
+                                  _avatarName = null;
+                                  _imageError = null;
+                                }),
                           child: const Text('Bỏ ảnh vừa chọn'),
                         ),
                     ],
@@ -386,31 +579,40 @@ class WebProfileEditorState extends State<WebProfileEditor> {
                       style: const TextStyle(color: AppTokens.error),
                     ),
                   TextField(
+                    enabled: !_saving,
                     controller: _name,
+                    onChanged: (_) => setState(() {}),
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'Tên hiển thị',
                     ),
                   ),
                   TextField(
+                    enabled: !_saving,
                     controller: _bio,
+                    onChanged: (_) => setState(() {}),
                     minLines: 3,
                     maxLines: 5,
                     decoration: const InputDecoration(labelText: 'Giới thiệu'),
                   ),
-                  const Text(
-                    'Lưu thông tin và ảnh đại diện đang chờ dịch vụ hồ sơ.',
-                  ),
                   Wrap(
                     spacing: 12,
                     children: [
-                      const FilledButton(
-                        onPressed: null,
-                        child: Text('Lưu thông tin'),
+                      FilledButton(
+                        onPressed:
+                            _initialFields == null ||
+                                _saving ||
+                                _picking ||
+                                !_infoChanged
+                            ? null
+                            : _saveInfo,
+                        child: const Text('Lưu thông tin'),
                       ),
                       TextButton(
-                        onPressed: widget.onBack,
-                        child: const Text('Hủy chỉnh sửa'),
+                        onPressed: _saving || _picking || !_infoChanged
+                            ? null
+                            : _undoInfo,
+                        child: const Text('Hoàn tác thông tin'),
                       ),
                     ],
                   ),
@@ -423,17 +625,26 @@ class WebProfileEditorState extends State<WebProfileEditor> {
                   _visibility('avatarUrl', 'Ảnh đại diện'),
                   _visibility('bio', 'Giới thiệu'),
                   const Text('Email luôn được giữ riêng tư.'),
-                  const Text('Lưu quyền công khai đang chờ dịch vụ hồ sơ.'),
+                  const Text(
+                    'Khi tên hiển thị ở chế độ Riêng tư, người khác thấy tên tác giả là “Người dùng”.',
+                  ),
                   Wrap(
                     spacing: 12,
                     children: [
-                      const FilledButton(
-                        onPressed: null,
-                        child: Text('Lưu công khai'),
+                      FilledButton(
+                        onPressed:
+                            _initialFields == null ||
+                                _saving ||
+                                _changes.isEmpty
+                            ? null
+                            : _savePublicFields,
+                        child: const Text('Lưu công khai'),
                       ),
                       TextButton(
-                        onPressed: widget.onBack,
-                        child: const Text('Hủy tùy chỉnh'),
+                        onPressed: _saving || _changes.isEmpty
+                            ? null
+                            : _undoVisibility,
+                        child: const Text('Hoàn tác quyền công khai'),
                       ),
                     ],
                   ),
@@ -451,30 +662,64 @@ class WebProfileEditorState extends State<WebProfileEditor> {
   }
 }
 
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({this.name, this.url, this.preview});
+class _ProfileAvatar extends StatefulWidget {
+  const _ProfileAvatar({this.name, this.url, this.preview, this.load});
   final String? name;
   final Uri? url;
   final Uint8List? preview;
+  final Future<Uint8List?> Function(Uri)? load;
+
+  @override
+  State<_ProfileAvatar> createState() => _ProfileAvatarState();
+}
+
+class _ProfileAvatarState extends State<_ProfileAvatar> {
+  Future<Uint8List?>? _privateAvatar;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAvatar();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProfileAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.url != oldWidget.url) _loadAvatar();
+  }
+
+  void _loadAvatar() {
+    final url = widget.url;
+    _privateAvatar = url == null ? null : widget.load?.call(url);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final trimmed = name?.trim() ?? '';
+    final trimmed = widget.name?.trim() ?? '';
     final fallback = CircleAvatar(
       radius: 32,
       child: trimmed.isEmpty
           ? const Icon(Icons.person_outline)
           : Text(trimmed.characters.first.toUpperCase()),
     );
+    final url = widget.url;
+    final preview = widget.preview;
     if (url == null && preview == null) return fallback;
+    Widget image(Uint8List bytes) => Image.memory(
+      bytes,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback,
+    );
     return ClipOval(
       child: SizedBox.square(
         dimension: 64,
         child: preview != null
-            ? Image.memory(
-                preview!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
+            ? image(preview)
+            : _privateAvatar != null
+            ? FutureBuilder<Uint8List?>(
+                future: _privateAvatar,
+                builder: (_, snapshot) =>
+                    snapshot.hasData ? image(snapshot.data!) : fallback,
               )
             : Image.network(
                 url.toString(),

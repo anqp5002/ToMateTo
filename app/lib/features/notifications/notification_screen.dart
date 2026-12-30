@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/brand_header.dart';
+
 import '../../core/theme/app_tokens.dart';
 import '../../core/failure/app_failure.dart';
 import '../../core/transport/graphql_transport.dart';
@@ -174,8 +176,10 @@ class NotificationScreen extends StatefulWidget {
 
 class _NotificationScreenState extends State<NotificationScreen> {
   late NotificationController model;
+  bool _opening = false;
 
   void _bind() {
+    _opening = false;
     final current = model =
         widget.controller ?? NotificationController(widget.api);
     // The shared bell may already be mounted when the inbox is built.
@@ -208,16 +212,23 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   Future<void> _open(Notice n) async {
-    var opened = false;
+    final open = widget.onOpen;
+    if (_opening || open == null) return;
+    final current = model;
+    _opening = true;
+    String? message;
     try {
-      opened = await widget.onOpen!(n.target, n.targetId);
+      if (n.targetId.trim().isEmpty || !await open(n.target, n.targetId)) {
+        message = 'Nội dung không còn khả dụng.';
+      }
     } on Exception {
-      opened = false;
+      message = 'Chưa mở được nội dung. Vui lòng thử lại.';
+    } finally {
+      if (identical(model, current)) _opening = false;
     }
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nội dung không còn khả dụng.')),
-      );
+    if (message != null && mounted && identical(model, current)) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -227,8 +238,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
     builder: (context, child) {
       final count = model.unread;
       return Scaffold(
-        appBar: AppBar(
-          title: const Text('Thông báo'),
+        appBar: BrandHeader.forScreen(
+          context,
+          title: 'Thông báo',
           actions: [
             IconButton(
               onPressed: model.busy ? null : () => model.load(),
@@ -257,16 +269,19 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     ),
                   ),
                 if (count != null)
-                  ListTile(
-                    leading: const Icon(Icons.notifications_outlined),
-                    title: Text(
-                      count == 0
-                          ? 'Bạn đã đọc hết thông báo.'
-                          : 'Bạn có $count thông báo chưa đọc.',
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.notifications_outlined),
+                      title: Text(
+                        count == 0
+                            ? 'Bạn đã đọc hết thông báo.'
+                            : 'Bạn có $count thông báo chưa đọc.',
+                      ),
+                      subtitle: model.inbox == null
+                          ? const Text('Danh sách chi tiết chưa khả dụng.')
+                          : null,
                     ),
                   ),
-                if (model.inbox == null && count != null)
-                  const Text('Danh sách chi tiết chưa khả dụng.'),
                 if (model.inbox != null) ...[
                   if ((count ?? 0) > 0)
                     Align(

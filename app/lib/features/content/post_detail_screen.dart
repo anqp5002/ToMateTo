@@ -175,19 +175,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         final restaurantName = (restaurant?['name'] as String?)?.trim() ?? '';
         final restaurantAddress =
             (restaurant?['address'] as String?)?.trim() ?? '';
-        final locationLabel = restaurantName.isNotEmpty
-            ? restaurantName
-            : post.address.trim();
         final isOwner =
             widget.viewerId != null && widget.viewerId == post.author['id'];
 
         return SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: AppTokens.space24),
           child: AppPanel(
-            title: 'Chi tiết bài',
+            title: null,
             children: [
-              ImageCarousel(urls: imageUrls, height: 220),
-              const SizedBox(height: AppTokens.space16),
               Text(
                 post.dishName,
                 style: const TextStyle(
@@ -208,17 +203,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         color: AppTokens.ink,
                       ),
                     ),
-                    if (locationLabel.isNotEmpty)
-                      TextSpan(
-                        text: ' · $locationLabel',
-                        style: const TextStyle(
-                          fontSize: AppTokens.body,
-                          color: AppTokens.muted,
-                        ),
-                      ),
                   ],
                 ),
               ),
+              if (imageUrls.isNotEmpty) ...[
+                const SizedBox(height: AppTokens.space16),
+                ImageCarousel(urls: imageUrls, height: 220),
+              ],
+              if (restaurant == null && post.address.trim().isNotEmpty)
+                Text(post.address.trim()),
               if (post.caption.trim().isNotEmpty) ...[
                 const SizedBox(height: AppTokens.space12),
                 Text(
@@ -324,12 +317,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                             ),
                             child: Row(
                               children: [
-                                Text(
-                                  isRecipeExpanded ? '▼' : '▶',
-                                  style: const TextStyle(
-                                    fontSize: AppTokens.chipSize,
-                                    color: AppTokens.ink,
-                                  ),
+                                Icon(
+                                  isRecipeExpanded
+                                      ? Icons.keyboard_arrow_up
+                                      : Icons.keyboard_arrow_down,
+                                  color: AppTokens.ink,
                                 ),
                                 const SizedBox(width: AppTokens.space8),
                                 const Text(

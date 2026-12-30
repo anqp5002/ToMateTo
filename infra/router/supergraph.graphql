@@ -273,6 +273,8 @@ type Mutation
   resendResetOtp(input: ResendResetOtpInput!): AcceptedPayload! @join__field(graph: IDENTITY)
   verifyPasswordResetOtp(input: VerifyPasswordResetOtpInput!): ResetGrant! @join__field(graph: IDENTITY)
   resetPassword(input: ResetPasswordInput!): SuccessPayload! @join__field(graph: IDENTITY)
+  updateProfile(input: UpdateProfileInput!): OwnProfile! @join__field(graph: IDENTITY)
+  setProfileVisibility(fields: [String!]!): VisibilityPayload! @join__field(graph: IDENTITY)
   setLike(postId: ID!, liked: Boolean!): LikeState! @join__field(graph: SOCIAL)
   savePost(postId: ID!, collectionId: ID = null): SaveState! @join__field(graph: SOCIAL)
   removeSavedPost(postId: ID!, collectionId: ID = null): SaveState! @join__field(graph: SOCIAL)
@@ -304,6 +306,16 @@ type NotificationConsumerStatus
   service: String!
   consumer: String!
   subscribedEvents: [String!]!
+}
+
+type OwnProfile
+  @join__type(graph: IDENTITY)
+{
+  id: ID!
+  displayName: String!
+  bio: String
+  avatarUrl: String
+  visibleFields: [String!]!
 }
 
 type PageInfo
@@ -461,6 +473,7 @@ type Query
   randomDish: DishSuggestion @join__field(graph: DISCOVERY)
   registrationUsernameAvailable(username: String!): Boolean! @join__field(graph: IDENTITY)
   viewer: User @join__field(graph: IDENTITY)
+  myProfile: OwnProfile! @join__field(graph: IDENTITY)
   notificationConsumerStatus: NotificationConsumerStatus! @join__field(graph: NOTIFICATION)
   unreadNotificationCount: Int! @join__field(graph: NOTIFICATION)
   profile(userId: ID!): Profile! @join__field(graph: SOCIAL)
@@ -623,6 +636,14 @@ input UpdatePostInput
   recipe: RecipeInput = null
 }
 
+input UpdateProfileInput
+  @join__type(graph: IDENTITY)
+{
+  displayName: String
+  bio: String
+  avatarUploadId: ID = null
+}
+
 type User
   @join__type(graph: IDENTITY)
 {
@@ -644,4 +665,11 @@ input VerifyRegistrationInput
   email: String!
   otp: String!
   registrationToken: String!
+}
+
+type VisibilityPayload
+  @join__type(graph: IDENTITY)
+{
+  success: Boolean!
+  visibleFields: [String!]!
 }

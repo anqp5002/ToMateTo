@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/brand_header.dart';
+
 import '../../core/failure/app_failure.dart';
 import '../../core/result/result.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
@@ -81,7 +83,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   Future<void> _search(String input, {bool updateUrl = true}) async {
     final String query = input.trim();
     if (_loading && query == _lastQuery) return;
-    if (query.runes.length < 2) {
+    if (query.characters.length < 2) {
       _request++;
       _results = null;
       _loading = false;
@@ -120,7 +122,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Tìm kiếm')),
+    appBar: BrandHeader.forScreen(context, title: 'Tìm kiếm'),
     body: Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -154,7 +156,9 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                     ? 'Dịch vụ tìm kiếm cần ít nhất 2 ký tự.'
                     : null,
                 labelText: 'Tìm món, quán hoặc bài đăng',
-                helperText: 'Nhập ít nhất 2 ký tự rồi bấm Tìm kiếm.',
+                helperText: _results == null
+                    ? 'Nhập ít nhất 2 ký tự rồi bấm Tìm kiếm.'
+                    : null,
               ),
               textInputAction: TextInputAction.search,
               onSubmitted: _search,
@@ -192,10 +196,11 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                   ],
                 ),
               ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('Bài mới có thể mất vài giây để xuất hiện.'),
-            ),
+            if (_results?.isNotEmpty != true)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Bài mới có thể mất vài giây để xuất hiện.'),
+              ),
             if (_loading) const LinearProgressIndicator(),
             if (_failure == FailureKind.serviceUnavailable)
               ServiceUnavailableBanner(onRetry: () => _search(_lastQuery))
@@ -207,42 +212,54 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
             if (_results?.isEmpty ?? false)
               const Text('Chưa có kết quả phù hợp.'),
             for (final hit in _results ?? const <SearchHit>[])
-              ListTile(
-                leading: CircleAvatar(
-                  child: Icon(switch (hit.kind) {
-                    'restaurant' => Icons.storefront_outlined,
-                    'post' => Icons.article_outlined,
-                    _ => Icons.ramen_dining_outlined,
+              Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    child: Icon(switch (hit.kind) {
+                      'restaurant' => Icons.storefront_outlined,
+                      'post' => Icons.article_outlined,
+                      _ => Icons.ramen_dining_outlined,
+                    }),
+                  ),
+                  title: Text(hit.name),
+                  subtitle: Text(switch (hit.kind) {
+                    'post' => 'Bài viết',
+                    'restaurant' =>
+                      hit.address?.trim().isNotEmpty == true
+                          ? 'Quán ăn · ${hit.address!.trim()}'
+                          : 'Quán ăn',
+                    _ => 'Món ăn',
                   }),
-                ),
-                title: Text(hit.name),
-                subtitle: Text(switch (hit.kind) {
-                  'post' => 'Bài viết',
-                  'restaurant' => 'Quán ăn',
-                  _ => 'Món ăn',
-                }),
-                trailing: widget.onOpenPost == null
-                    ? null
-                    : const Icon(Icons.chevron_right),
-                onTap: widget.onOpenPost == null
-                    ? null
-                    : () {
-                        final id = hit.postId;
-                        if (id != null) {
-                          widget.onOpenPost!(id);
-                          return;
-                        }
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => DiscoverySearchScreen(
-                              repository: widget.repository,
-                              initialQuery: hit.name,
-                              postsOnly: true,
-                              onOpenPost: widget.onOpenPost,
+                  trailing:
+                      widget.onOpenPost == null || hit.kind == 'restaurant'
+                      ? null
+                      : const Icon(Icons.chevron_right),
+                  onTap: widget.onOpenPost == null || hit.kind == 'restaurant'
+                      ? null
+                      : () {
+                          final id = hit.postId;
+                          if (id != null) {
+                            widget.onOpenPost!(id);
+                            return;
+                          }
+                          if (widget.onQueryChanged != null) {
+                            _type = 'POST';
+                            input.text = hit.name;
+                            _search(hit.name);
+                            return;
+                          }
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => DiscoverySearchScreen(
+                                repository: widget.repository,
+                                initialQuery: hit.name,
+                                postsOnly: true,
+                                onOpenPost: widget.onOpenPost,
+                              ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                ),
               ),
           ],
         ),
