@@ -21,6 +21,7 @@ class AuthScreen extends StatefulWidget {
     required this.register,
     this.initialEmail = '',
     this.expired = false,
+    this.forPostAction = false,
     this.returnTarget,
   });
 
@@ -29,6 +30,7 @@ class AuthScreen extends StatefulWidget {
   final bool register;
   final String initialEmail;
   final bool expired;
+  final bool forPostAction;
   final InternalTarget? returnTarget;
 
   @override
@@ -243,298 +245,320 @@ class _AuthScreenState extends State<AuthScreen> {
               constraints: const BoxConstraints(maxWidth: 400),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
-                child: AutofillGroup(
-                  onDisposeAction: AutofillContextAction.cancel,
-                  child: Form(
-                    key: _form,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (widget.expired)
-                          const Text('Phiên đã hết. Vui lòng đăng nhập lại.'),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: AutofillGroup(
+                      onDisposeAction: AutofillContextAction.cancel,
+                      child: Form(
+                        key: _form,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (widget.expired)
+                              const Text(
+                                'Phiên đã hết. Vui lòng đăng nhập lại.',
+                              ),
+                            if (!widget.expired &&
+                                widget.forPostAction &&
+                                !widget.register)
+                              const Text(
+                                'Đăng nhập để thích hoặc lưu bài viết.',
+                              ),
 
-                        if (_awaitingRegistrationCode) ...[
-                          const Text(
-                            'Vui lòng kiểm tra email để nhận mã xác thực.',
-                          ),
-                          Text(_email.text.trim()),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            autocorrect: false,
-                            enableSuggestions: false,
-                            controller: _otp,
-                            enabled: !busy,
-                            keyboardType: TextInputType.number,
-                            maxLength: 6,
-                            decoration: InputDecoration(
-                              labelText: 'Mã xác minh đăng ký',
-                              errorText: _field('otp'),
-                            ),
-                            validator: (value) =>
-                                RegExp(r'^[0-9]{6}$').hasMatch(value ?? '')
-                                ? null
-                                : 'Nhập đủ 6 chữ số.',
-                            onFieldSubmitted: busy ? null : (_) => _submit(),
-                          ),
-                        ] else ...[
-                          if (widget.register) ...[
-                            TextFormField(
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              key: const ValueKey('register_username'),
-                              controller: _username,
-                              focusNode: _usernameFocus,
-                              enabled: !busy,
-                              autofillHints: const [AutofillHints.newUsername],
-                              decoration: InputDecoration(
-                                labelText: 'Tên đăng nhập',
-                                helperText: switch (_usernameCheck) {
-                                  _UsernameCheck.checking =>
-                                    'Đang kiểm tra tên đăng nhập…',
-                                  _UsernameCheck.available =>
-                                    'Tên đăng nhập này có thể sử dụng.',
-                                  _UsernameCheck.unavailable =>
-                                    serviceUnavailableMessage,
-                                  _ => '3–30 ký tự gồm chữ cái A–Z, số hoặc dấu gạch dưới.',
+                            if (_awaitingRegistrationCode) ...[
+                              const Text(
+                                'Vui lòng kiểm tra email để nhận mã xác thực.',
+                              ),
+                              Text(_email.text.trim()),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                controller: _otp,
+                                enabled: !busy,
+                                keyboardType: TextInputType.number,
+                                maxLength: 6,
+                                decoration: InputDecoration(
+                                  labelText: 'Mã xác minh đăng ký',
+                                  errorText: _field('otp'),
+                                ),
+                                validator: (value) =>
+                                    RegExp(r'^[0-9]{6}$').hasMatch(value ?? '')
+                                    ? null
+                                    : 'Nhập đủ 6 chữ số.',
+                                onFieldSubmitted: busy
+                                    ? null
+                                    : (_) => _submit(),
+                              ),
+                            ] else ...[
+                              if (widget.register) ...[
+                                TextFormField(
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  key: const ValueKey('register_username'),
+                                  controller: _username,
+                                  focusNode: _usernameFocus,
+                                  enabled: !busy,
+                                  autofillHints: const [
+                                    AutofillHints.newUsername,
+                                  ],
+                                  decoration: InputDecoration(
+                                    labelText: 'Tên đăng nhập',
+                                    helperText: switch (_usernameCheck) {
+                                      _UsernameCheck.checking =>
+                                        'Đang kiểm tra tên đăng nhập…',
+                                      _UsernameCheck.available =>
+                                        'Tên đăng nhập này có thể sử dụng.',
+                                      _UsernameCheck.unavailable =>
+                                        serviceUnavailableMessage,
+                                      _ => '3–30 ký tự gồm chữ cái A–Z, số hoặc dấu gạch dưới.',
+                                    },
+                                    helperMaxLines: 2,
+                                    errorText:
+                                        _usernameCheck == _UsernameCheck.taken
+                                        ? _usernameTakenMessage
+                                        : _field('username'),
+                                    errorMaxLines: 2,
+                                  ),
+                                  onChanged: _checkUsername,
+                                  validator: (value) =>
+                                      _validUsername(value ?? '')
+                                      ? null
+                                      : 'Tên đăng nhập chưa đúng định dạng.',
+                                ),
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  controller: _name,
+                                  focusNode: _nameFocus,
+                                  enabled: !busy,
+                                  decoration: InputDecoration(
+                                    labelText: 'Tên hiển thị',
+                                    helperText: 'Tên hiển thị, ảnh đại diện và giới thiệu mặc định công khai. Bạn có thể đổi trong Hồ sơ.',
+                                    helperMaxLines: 3,
+                                    errorText: _field('displayName'),
+                                  ),
+                                  validator: (v) => (v ?? '').trim().isEmpty
+                                      ? 'Vui lòng nhập tên hiển thị.'
+                                      : null,
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              TextFormField(
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                controller: _email,
+                                focusNode: _emailFocus,
+                                enabled: !busy,
+                                keyboardType: TextInputType.emailAddress,
+                                autofillHints: const [AutofillHints.email],
+                                decoration: InputDecoration(
+                                  labelText: widget.register
+                                      ? 'Email'
+                                      : 'Email hoặc tên đăng nhập',
+                                  errorText: _field('email'),
+                                  helperText: widget.register
+                                      ? 'Dùng email bạn có thể mở để nhận mã OTP.'
+                                      : null,
+                                ),
+                                validator: (v) {
+                                  final value = (v ?? '').trim();
+                                  if (widget.register && !_validEmail(value)) {
+                                    return 'Email không hợp lệ.';
+                                  }
+                                  return value.isEmpty
+                                      ? 'Nhập email hoặc tên đăng nhập.'
+                                      : null;
                                 },
-                                helperMaxLines: 2,
-                                errorText:
-                                    _usernameCheck == _UsernameCheck.taken
-                                    ? _usernameTakenMessage
-                                    : _field('username'),
-                                errorMaxLines: 2,
                               ),
-                              onChanged: _checkUsername,
-                              validator: (value) => _validUsername(value ?? '')
-                                  ? null
-                                  : 'Tên đăng nhập chưa đúng định dạng.',
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              controller: _name,
-                              focusNode: _nameFocus,
-                              enabled: !busy,
-                              decoration: InputDecoration(
-                                labelText: 'Tên hiển thị',
-                                errorText: _field('displayName'),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _password,
+                                focusNode: _passwordFocus,
+                                enabled: !busy,
+                                obscureText: !_showPassword,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                autovalidateMode: widget.register
+                                    ? AutovalidateMode.onUserInteraction
+                                    : AutovalidateMode.disabled,
+                                onChanged: widget.register
+                                    ? (_) => _passwordEdited(
+                                        confirmationOnly: false,
+                                      )
+                                    : null,
+                                autofillHints: [
+                                  widget.register
+                                      ? AutofillHints.newPassword
+                                      : AutofillHints.password,
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: 'Mật khẩu',
+                                  helperText: widget.register
+                                      ? (passwordValid
+                                            ? 'Mật khẩu đúng định dạng.'
+                                            : newPasswordHint)
+                                      : null,
+                                  helperMaxLines: 2,
+                                  errorMaxLines: 2,
+                                  errorText: _field('password'),
+                                  suffixIcon: IconButton(
+                                    tooltip: _showPassword
+                                        ? 'Ẩn mật khẩu'
+                                        : 'Hiện mật khẩu',
+                                    onPressed: busy
+                                        ? null
+                                        : () => setState(
+                                            () =>
+                                                _showPassword = !_showPassword,
+                                          ),
+                                    icon: Icon(
+                                      _showPassword
+                                          ? Icons.visibility_off
+                                          : Icons.visibility,
+                                    ),
+                                  ),
+                                ),
+                                validator: (v) {
+                                  final value = v ?? '';
+                                  if (value.isEmpty) {
+                                    return 'Vui lòng nhập mật khẩu.';
+                                  }
+                                  return widget.register
+                                      ? newPasswordFormatError(value)
+                                      : null;
+                                },
+                                onFieldSubmitted: busy || widget.register
+                                    ? null
+                                    : (_) => _submit(),
                               ),
-                              validator: (v) => (v ?? '').trim().isEmpty
-                                  ? 'Vui lòng nhập tên hiển thị.'
-                                  : null,
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          TextFormField(
-                            autocorrect: false,
-                            enableSuggestions: false,
-                            controller: _email,
-                            focusNode: _emailFocus,
-                            enabled: !busy,
-                            keyboardType: TextInputType.emailAddress,
-                            autofillHints: const [AutofillHints.email],
-                            decoration: InputDecoration(
-                              labelText: widget.register
-                                  ? 'Email'
-                                  : 'Email hoặc tên đăng nhập',
-                              errorText: _field('email'),
-                              helperText: widget.register
-                                  ? 'Dùng email bạn có thể mở để nhận mã OTP.'
-                                  : null,
-                            ),
-                            validator: (v) {
-                              final value = (v ?? '').trim();
-                              if (widget.register && !_validEmail(value)) {
-                                return 'Email không hợp lệ.';
-                              }
-                              return value.isEmpty
-                                  ? 'Nhập email hoặc tên đăng nhập.'
-                                  : null;
-                            },
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _password,
-                            focusNode: _passwordFocus,
-                            enabled: !busy,
-                            obscureText: !_showPassword,
-                            autocorrect: false,
-                            enableSuggestions: false,
-                            autovalidateMode: widget.register
-                                ? AutovalidateMode.onUserInteraction
-                                : AutovalidateMode.disabled,
-                            onChanged: widget.register
-                                ? (_) =>
-                                      _passwordEdited(confirmationOnly: false)
-                                : null,
-                            autofillHints: [
-                              widget.register
-                                  ? AutofillHints.newPassword
-                                  : AutofillHints.password,
-                            ],
-                            decoration: InputDecoration(
-                              labelText: 'Mật khẩu',
-                              helperText: widget.register
-                                  ? (passwordValid
-                                        ? 'Mật khẩu đúng định dạng.'
-                                        : newPasswordHint)
-                                  : null,
-                              helperMaxLines: 2,
-                              errorMaxLines: 2,
-                              errorText: _field('password'),
-                              suffixIcon: widget.register
-                                  ? IconButton(
-                                      tooltip: _showPassword
-                                          ? 'Ẩn mật khẩu'
-                                          : 'Hiện mật khẩu',
+                              if (widget.register) ...[
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  key: const ValueKey(
+                                    'register_password_confirmation',
+                                  ),
+                                  controller: _confirmation,
+                                  focusNode: _confirmationFocus,
+                                  enabled: !busy,
+                                  obscureText: !_showConfirmation,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  autovalidateMode:
+                                      AutovalidateMode.onUserInteraction,
+                                  onChanged: (_) =>
+                                      _passwordEdited(confirmationOnly: true),
+                                  decoration: InputDecoration(
+                                    labelText: 'Nhập lại mật khẩu',
+                                    helperText: confirmationMatches
+                                        ? 'Hai mật khẩu khớp nhau.'
+                                        : null,
+                                    errorText: _field('confirmPassword'),
+                                    errorMaxLines: 2,
+                                    suffixIcon: IconButton(
+                                      tooltip: _showConfirmation
+                                          ? 'Ẩn mật khẩu nhập lại'
+                                          : 'Hiện mật khẩu nhập lại',
                                       onPressed: busy
                                           ? null
                                           : () => setState(
-                                              () => _showPassword =
-                                                  !_showPassword,
+                                              () => _showConfirmation =
+                                                  !_showConfirmation,
                                             ),
                                       icon: Icon(
-                                        _showPassword
+                                        _showConfirmation
                                             ? Icons.visibility_off
                                             : Icons.visibility,
                                       ),
-                                    )
-                                  : null,
-                            ),
-                            validator: (v) {
-                              final value = v ?? '';
-                              if (value.isEmpty) {
-                                return 'Vui lòng nhập mật khẩu.';
-                              }
-                              return widget.register
-                                  ? newPasswordFormatError(value)
-                                  : null;
-                            },
-                            onFieldSubmitted: busy || widget.register
-                                ? null
-                                : (_) => _submit(),
-                          ),
-                          if (widget.register) ...[
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              key: const ValueKey(
-                                'register_password_confirmation',
-                              ),
-                              controller: _confirmation,
-                              focusNode: _confirmationFocus,
-                              enabled: !busy,
-                              obscureText: !_showConfirmation,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              autovalidateMode:
-                                  AutovalidateMode.onUserInteraction,
-                              onChanged: (_) =>
-                                  _passwordEdited(confirmationOnly: true),
-                              decoration: InputDecoration(
-                                labelText: 'Nhập lại mật khẩu',
-                                helperText: confirmationMatches
-                                    ? 'Hai mật khẩu khớp nhau.'
-                                    : null,
-                                errorText: _field('confirmPassword'),
-                                errorMaxLines: 2,
-                                suffixIcon: IconButton(
-                                  tooltip: _showConfirmation
-                                      ? 'Ẩn mật khẩu nhập lại'
-                                      : 'Hiện mật khẩu nhập lại',
-                                  onPressed: busy
-                                      ? null
-                                      : () => setState(
-                                          () => _showConfirmation =
-                                              !_showConfirmation,
-                                        ),
-                                  icon: Icon(
-                                    _showConfirmation
-                                        ? Icons.visibility_off
-                                        : Icons.visibility,
+                                    ),
                                   ),
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Nhập lại mật khẩu.';
+                                    }
+                                    return value == _password.text
+                                        ? null
+                                        : 'Mật khẩu nhập lại chưa khớp.';
+                                  },
+                                  onFieldSubmitted: busy
+                                      ? null
+                                      : (_) => _submit(),
                                 ),
+                              ],
+                            ],
+                            if (failure != null && failure.fieldErrors.isEmpty)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(switch (failure.kind) {
+                                  FailureKind.serviceUnavailable =>
+                                    serviceUnavailableMessage,
+                                  FailureKind.unauthenticated => 'Thông tin đăng nhập hoặc mật khẩu chưa đúng.',
+                                  FailureKind.rateLimited =>
+                                    failure.retryAfterSeconds == null
+                                        ? 'Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.'
+                                        : 'Bạn đã thử quá nhiều lần. Thử lại sau ${failure.retryAfterSeconds} giây.',
+                                  FailureKind.outcomeUnknown => 'Chưa xác nhận được kết quả. Hãy thử đăng nhập nếu đã đăng ký.',
+                                  _ => 'Không thể hoàn tất. Vui lòng thử lại.',
+                                }),
                               ),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Nhập lại mật khẩu.';
-                                }
-                                return value == _password.text
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: busy ? null : _submit,
+                              child: Text(
+                                busy
+                                    ? 'Đang gửi…'
+                                    : _awaitingRegistrationCode
+                                    ? 'Xác minh đăng ký'
+                                    : widget.register
+                                    ? 'Gửi mã xác minh'
+                                    : title,
+                              ),
+                            ),
+                            if (_awaitingRegistrationCode)
+                              TextButton(
+                                onPressed: busy
                                     ? null
-                                    : 'Mật khẩu nhập lại chưa khớp.';
-                              },
-                              onFieldSubmitted: busy ? null : (_) => _submit(),
+                                    : () {
+                                        _otp.clear();
+                                        setState(() {
+                                          _failure = null;
+                                          _awaitingRegistrationCode = false;
+                                        });
+                                      },
+                                child: const Text('Quay lại đăng ký'),
+                              ),
+                            if (!widget.register)
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => context.go(
+                                        _authPath('/forgot-password'),
+                                        extra: _email.text.trim(),
+                                      ),
+                                child: const Text('Quên mật khẩu?'),
+                              ),
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => context.go(
+                                      _authPath(
+                                        widget.register
+                                            ? '/login'
+                                            : '/register',
+                                      ),
+                                      extra: _email.text.trim(),
+                                    ),
+                              child: Text(
+                                widget.register
+                                    ? 'Chuyển sang đăng nhập'
+                                    : 'Tạo tài khoản',
+                              ),
                             ),
                           ],
-                        ],
-                        if (failure != null && failure.fieldErrors.isEmpty)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(switch (failure.kind) {
-                              FailureKind.serviceUnavailable =>
-                                serviceUnavailableMessage,
-                              FailureKind.unauthenticated =>
-                                'Thông tin đăng nhập hoặc mật khẩu chưa đúng.',
-                              FailureKind.rateLimited =>
-                                failure.retryAfterSeconds == null
-                                    ? 'Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.'
-                                    : 'Bạn đã thử quá nhiều lần. Thử lại sau ${failure.retryAfterSeconds} giây.',
-                              FailureKind.outcomeUnknown => 'Chưa xác nhận được kết quả. Hãy thử đăng nhập nếu đã đăng ký.',
-                              _ => 'Không thể hoàn tất. Vui lòng thử lại.',
-                            }),
-                          ),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: busy ? null : _submit,
-                          child: Text(
-                            busy
-                                ? 'Đang gửi…'
-                                : _awaitingRegistrationCode
-                                ? 'Xác minh đăng ký'
-                                : widget.register
-                                ? 'Gửi mã xác minh'
-                                : title,
-                          ),
                         ),
-                        if (_awaitingRegistrationCode)
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () {
-                                    _otp.clear();
-                                    setState(() {
-                                      _failure = null;
-                                      _awaitingRegistrationCode = false;
-                                    });
-                                  },
-                            child: const Text('Quay lại đăng ký'),
-                          ),
-                        if (!widget.register)
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => context.go(
-                                    _authPath('/forgot-password'),
-                                    extra: _email.text.trim(),
-                                  ),
-                            child: const Text('Quên mật khẩu?'),
-                          ),
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => context.go(
-                                  _authPath(
-                                    widget.register ? '/login' : '/register',
-                                  ),
-                                  extra: _email.text.trim(),
-                                ),
-                          child: Text(
-                            widget.register
-                                ? 'Chuyển sang đăng nhập'
-                                : 'Tạo tài khoản',
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

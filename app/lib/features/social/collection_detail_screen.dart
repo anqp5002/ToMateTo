@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/brand_header.dart';
+
 import '../../core/failure/app_failure.dart';
 import '../../core/result/page.dart' as core;
 import '../../core/result/page_request.dart';
@@ -306,7 +308,7 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Huỷ'),
+            child: const Text('Hủy'),
           ),
           FilledButton(
             key: const Key('confirm_delete_collection_button'),
@@ -382,8 +384,9 @@ final class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       final ListState<SocialPostSummary> state = widget.controller.state;
 
       return Scaffold(
-        appBar: AppBar(
-          title: Text(collection.name),
+        appBar: BrandHeader.forScreen(
+          context,
+          title: collection.name,
           actions: <Widget>[
             if (!collection.isDefault) ...<Widget>[
               IconButton(
@@ -581,7 +584,7 @@ final class _RenameCollectionDialogState
     actions: <Widget>[
       TextButton(
         onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-        child: const Text('Huỷ'),
+        child: const Text('Hủy'),
       ),
       FilledButton(
         key: const Key('confirm_rename_collection_button'),

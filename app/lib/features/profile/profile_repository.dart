@@ -42,11 +42,12 @@ final class ProfilePost {
     this.caption,
     this.title,
     this.imageUrl,
+    this.restaurantName,
     required this.likeCount,
     required this.commentCount,
   });
   final String id;
-  final String? caption, imageUrl, title;
+  final String? caption, imageUrl, title, restaurantName;
   final int likeCount, commentCount;
   factory ProfilePost.fromJson(JsonMap json) => ProfilePost(
     id: json['postId'] as String,

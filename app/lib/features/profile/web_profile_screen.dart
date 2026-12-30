@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+
+import '../../shared/widgets/brand_header.dart';
+
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/failure/app_failure.dart';
@@ -55,7 +58,10 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(own ? 'Hồ sơ của tôi' : 'Hồ sơ')),
+    appBar: BrandHeader.forScreen(
+      context,
+      title: own ? 'Hồ sơ của tôi' : 'Hồ sơ',
+    ),
     body: ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -103,6 +109,10 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                           if (shown('bio') &&
                               profile?.bio?.trim().isNotEmpty == true)
                             Text(profile!.bio!),
+                          if (own &&
+                              available &&
+                              !profile.visibleFields.contains('displayName'))
+                            const Text('Tên hiển thị đang riêng tư'),
                         ],
                       ),
                     ),
@@ -140,10 +150,11 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                         onPressed: widget.onEdit,
                         child: const Text('Sửa hồ sơ'),
                       ),
-                      OutlinedButton(
-                        onPressed: widget.onCollections,
-                        child: const Text('Bộ sưu tập'),
-                      ),
+                      if (MediaQuery.sizeOf(context).width < 820)
+                        OutlinedButton(
+                          onPressed: widget.onCollections,
+                          child: const Text('Bộ sưu tập'),
+                        ),
                     ],
                   )
                 else if (available) ...[
@@ -183,12 +194,39 @@ class _WebProfileScreenState extends State<WebProfileScreen> {
                     ListTile(
                       key: ValueKey(post.id),
                       contentPadding: EdgeInsets.zero,
+                      leading: post.imageUrl == null
+                          ? const Icon(Icons.article_outlined)
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                widget.imageUri(post.imageUrl!).toString(),
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.square(
+                                      dimension: 48,
+                                      child: Icon(Icons.image_outlined),
+                                    ),
+                              ),
+                            ),
                       title: Text(
                         post.title ?? post.caption ?? 'Bài viết',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text('${post.likeCount} lượt thích'),
+                      subtitle: Text(
+                        [
+                          if (post.title != null &&
+                              post.caption?.trim().isNotEmpty == true)
+                            post.caption!.trim(),
+                          if (post.restaurantName?.trim().isNotEmpty == true)
+                            post.restaurantName!.trim(),
+                          '${post.likeCount} lượt thích',
+                        ].join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => widget.onOpenPost(post.id),
                     ),
@@ -257,6 +295,25 @@ class WebProfileEditorState extends State<WebProfileEditor> {
   String _initialName = '', _initialBio = '';
   Future<bool>? _exit;
 
+  bool get _infoChanged =>
+      _name.text != _initialName ||
+      _bio.text != _initialBio ||
+      _preview != null;
+
+  void _undoInfo() => setState(() {
+    _name.text = _initialName;
+    _bio.text = _initialBio;
+    _preview = null;
+    _avatarName = null;
+    _imageError = null;
+    _status = null;
+  });
+
+  void _undoVisibility() => setState(() {
+    _changes.clear();
+    _status = null;
+  });
+
   @override
   void initState() {
     super.initState();
@@ -279,11 +336,7 @@ class WebProfileEditorState extends State<WebProfileEditor> {
   Future<bool> confirmExit() {
     if (_saving) return Future.value(false);
     if (_loading) return Future.value(true);
-    if (_name.text == _initialName &&
-        _bio.text == _initialBio &&
-        _preview == null &&
-        _changes.isEmpty &&
-        !_picking) {
+    if (!_infoChanged && _changes.isEmpty && !_picking) {
       return Future.value(true);
     }
     return _exit ??= showDialog<bool>(
@@ -462,9 +515,14 @@ class WebProfileEditorState extends State<WebProfileEditor> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Chỉnh sửa hồ sơ'),
-      leading: BackButton(onPressed: widget.onBack),
+    appBar: BrandHeader.forScreen(
+      context,
+      title: 'Chỉnh sửa hồ sơ',
+      leading: IconButton(
+        tooltip: 'Quay lại',
+        icon: const Icon(Icons.arrow_back),
+        onPressed: widget.onBack,
+      ),
     ),
     body: _loading
         ? const Center(child: CircularProgressIndicator())
@@ -523,6 +581,7 @@ class WebProfileEditorState extends State<WebProfileEditor> {
                   TextField(
                     enabled: !_saving,
                     controller: _name,
+                    onChanged: (_) => setState(() {}),
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'Tên hiển thị',
@@ -531,6 +590,7 @@ class WebProfileEditorState extends State<WebProfileEditor> {
                   TextField(
                     enabled: !_saving,
                     controller: _bio,
+                    onChanged: (_) => setState(() {}),
                     minLines: 3,
                     maxLines: 5,
                     decoration: const InputDecoration(labelText: 'Giới thiệu'),
@@ -539,14 +599,20 @@ class WebProfileEditorState extends State<WebProfileEditor> {
                     spacing: 12,
                     children: [
                       FilledButton(
-                        onPressed: _initialFields == null || _saving || _picking
+                        onPressed:
+                            _initialFields == null ||
+                                _saving ||
+                                _picking ||
+                                !_infoChanged
                             ? null
                             : _saveInfo,
                         child: const Text('Lưu thông tin'),
                       ),
                       TextButton(
-                        onPressed: _saving ? null : widget.onBack,
-                        child: const Text('Hủy chỉnh sửa'),
+                        onPressed: _saving || _picking || !_infoChanged
+                            ? null
+                            : _undoInfo,
+                        child: const Text('Hoàn tác thông tin'),
                       ),
                     ],
                   ),
@@ -559,6 +625,9 @@ class WebProfileEditorState extends State<WebProfileEditor> {
                   _visibility('avatarUrl', 'Ảnh đại diện'),
                   _visibility('bio', 'Giới thiệu'),
                   const Text('Email luôn được giữ riêng tư.'),
+                  const Text(
+                    'Khi tên hiển thị ở chế độ Riêng tư, người khác thấy tên tác giả là “Người dùng”.',
+                  ),
                   Wrap(
                     spacing: 12,
                     children: [
@@ -572,8 +641,10 @@ class WebProfileEditorState extends State<WebProfileEditor> {
                         child: const Text('Lưu công khai'),
                       ),
                       TextButton(
-                        onPressed: _saving ? null : widget.onBack,
-                        child: const Text('Hủy tùy chỉnh'),
+                        onPressed: _saving || _changes.isEmpty
+                            ? null
+                            : _undoVisibility,
+                        child: const Text('Hoàn tác quyền công khai'),
                       ),
                     ],
                   ),

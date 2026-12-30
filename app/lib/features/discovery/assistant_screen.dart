@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../shared/widgets/brand_header.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -187,7 +190,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
         IconButton.filled(
           tooltip: 'Gửi câu hỏi',
           style: IconButton.styleFrom(minimumSize: const Size.square(48)),
-          onPressed: chat.busy ? null : () => _send(),
+          onPressed: chat.busy
+              ? null
+              : () {
+                  Tooltip.dismissAllToolTips();
+                  _send();
+                },
           icon: const Icon(Icons.send),
         ),
       ],
@@ -198,8 +206,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: chat,
     builder: (context, child) => Scaffold(
-      appBar: AppBar(
-        title: const Text('Trợ lý món ăn'),
+      appBar: BrandHeader.forScreen(
+        context,
+        title: 'Trợ lý món ăn',
         actions: [
           if (chat.session != null)
             IconButton(
@@ -236,13 +245,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   padding: const EdgeInsets.all(12),
                   child: Text(
                     chat.session == null
-                        ? 'Nhập câu hỏi mới hoặc chọn hội thoại cũ'
+                        ? (chat.rows.isEmpty
+                              ? 'Nhập câu hỏi để bắt đầu'
+                              : 'Nhập câu hỏi mới hoặc chọn hội thoại cũ')
                         : 'Hội thoại #${chat.session}',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
                 Expanded(
-                  child: chat.rows.isEmpty
+                  child: chat.rows.isEmpty && chat.next == null
                       ? Center(
                           child: Text(
                             chat.busy

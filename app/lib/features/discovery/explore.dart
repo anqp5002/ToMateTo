@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/brand_header.dart';
+
 import '../../core/transport/graphql_transport.dart';
 import '../../core/transport/transport_response.dart';
 import '../../core/theme/app_tokens.dart';
@@ -83,7 +85,7 @@ class Explore extends StatelessWidget {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: BrandHeader.forScreen(context, title: title),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -91,6 +93,10 @@ class Explore extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
+              if (BrandHomeAction.scope(context) != null) ...[
+                Text(title, style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: 16),
+              ],
               if (mode == Section.trends)
                 TrendingPanel(repository: repository, onDish: search),
               if (mode == Section.dish)
@@ -129,6 +135,7 @@ class Explore extends StatelessWidget {
     }) {
       final locked = account && !loggedIn;
       return Card(
+        clipBehavior: Clip.antiAlias,
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 20,
@@ -152,7 +159,7 @@ class Explore extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Khám phá')),
+      appBar: BrandHeader.forScreen(context, title: 'Khám phá'),
       body: LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= 850;
@@ -195,13 +202,14 @@ class Explore extends StatelessWidget {
                         Icons.chat_outlined,
                         account: true,
                       ),
-                      tile(
-                        Section.notifications,
-                        'Thông báo',
-                        'Kiểm tra số thông báo chưa đọc',
-                        Icons.notifications_outlined,
-                        account: true,
-                      ),
+                      if (BrandHomeAction.scope(context) == null)
+                        tile(
+                          Section.notifications,
+                          'Thông báo',
+                          'Kiểm tra số thông báo chưa đọc',
+                          Icons.notifications_outlined,
+                          account: true,
+                        ),
                     ])
                       SizedBox(width: width, child: entry),
                   ],

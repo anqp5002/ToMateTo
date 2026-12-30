@@ -11,6 +11,26 @@ import 'social_models.dart';
 final class SocialRepository {
   SocialRepository(this._transport);
 
+  Future<Result<CollectionSummary?>> findCollection(String id) async {
+    var request = PageRequest.first(50);
+    final cursors = <String>{};
+    while (true) {
+      final result = await myCollections(page: request);
+      if (result case Failure<Page<CollectionSummary>>(:final failure)) {
+        return Result.failed(failure);
+      }
+      final page = (result as Success<Page<CollectionSummary>>).value;
+      for (final item in page.items) {
+        if (item.id == id) return Result.success(item);
+      }
+      final next = page.nextCursor;
+      if (!page.hasMore || next == null || !cursors.add(next)) {
+        return const Result.success(null);
+      }
+      request = PageRequest.next(next, 50);
+    }
+  }
+
   // AppHome shares this repository across the feed and pushed routes.
   final reconciliation = OutcomeReconciler();
   final likes = <String, PostAction<LikeState>>{};

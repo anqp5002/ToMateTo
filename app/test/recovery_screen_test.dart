@@ -118,7 +118,7 @@ void main() {
       expect(find.text('Khôi phục mật khẩu'), findsOneWidget);
       expect(find.text('minh@example.test'), findsOneWidget);
       expect(tester.widget<TextField>(emailField).readOnly, isTrue);
-      expect(find.text(recoveryEmailInstructions), findsOneWidget);
+      expect(find.textContaining('Vui lòng nhập mã bên dưới.'), findsOneWidget);
       expect(find.text('Đặt mật khẩu mới'), findsNothing);
       await tester.enterText(otpField, '000000');
       await tester.tap(find.text('Xác minh mã'));

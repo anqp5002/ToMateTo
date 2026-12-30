@@ -20,7 +20,7 @@ class AssistantRepository {
     final response = await api.query(
       session == null
           ? r'''query Conversations($page:PageInput){assistantSessions(page:$page){
-          edges{node{id createdAt}} pageInfo{hasNextPage endCursor}
+          edges{node{id createdAt lastMessageAt}} pageInfo{hasNextPage endCursor}
         }}'''
           : r'''query Conversation($id:ID!,$page:PageInput){assistantHistory(sessionId:$id,page:$page){
           edges{node{id role status content draft{dishName}}} pageInfo{hasNextPage endCursor}
@@ -43,8 +43,10 @@ class AssistantRepository {
         throw const FormatException();
       }
       final row = edge['node']! as JsonMap;
-      if (session == null && row['id'] is! String) {
-        throw const FormatException();
+      if (session == null) {
+        if (row['id'] is! String) throw const FormatException();
+        // Keep recoverable questions. Only hide sessions with no stored message.
+        if (row case {'lastMessageAt': null}) continue;
       }
       nodes.add(row);
     }

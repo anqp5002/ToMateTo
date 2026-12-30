@@ -26,8 +26,10 @@ import '../social/collection_list_screen.dart';
 import '../social/social_models.dart';
 import '../social/social_repository.dart';
 
-String webLoginLocation(String path) =>
-    Uri(path: '/login', queryParameters: {'returnTo': path}).toString();
+String webLoginLocation(String path, {bool forPostAction = false}) => Uri(
+  path: '/login',
+  queryParameters: {'returnTo': path, if (forPostAction) 'reason': 'post'},
+).toString();
 
 const _sideMenuMinWidth = 820.0;
 
@@ -38,8 +40,7 @@ class WebContent {
     required this.session,
     required this.logout,
     this.assistantTransport,
-  }) : social = SocialRepository(transport),
-       profiles = ProfileRepository(transport),
+  }) : profiles = ProfileRepository(transport),
        search = DiscoverySearchRepository(transport);
 
   final ContentGateway gateway;
@@ -47,7 +48,18 @@ class WebContent {
   final GraphQLTransport? assistantTransport;
   final SessionController session;
   final Future<void> Function(BuildContext) logout;
-  final SocialRepository social;
+  SocialRepository? _social;
+  String? _socialUserId;
+
+  SocialRepository get social {
+    final userId = session.userId;
+    if (_socialUserId != userId) {
+      _socialUserId = userId;
+      _social = null;
+    }
+    return _social ??= SocialRepository(transport);
+  }
+
   final ProfileRepository profiles;
   final DiscoverySearchRepository search;
   final _profileEditor = GlobalKey<WebProfileEditorState>();
@@ -99,42 +111,39 @@ class WebContent {
   String? _requireSession(BuildContext context, GoRouterState state) =>
       session.userId == null ? webLoginLocation(state.uri.toString()) : null;
 
-  void _login(BuildContext context) {
+  void _login(BuildContext context, {bool forPostAction = false}) {
     final uri = GoRouterState.of(context).uri;
-    context.go(webLoginLocation(uri.toString()));
+    context.go(webLoginLocation(uri.toString(), forPostAction: forPostAction));
   }
 
   Widget _actions(BuildContext context, PostData post) => PostActions(
-    key: ObjectKey(post),
+    key: ValueKey((post, social)),
     post: post,
     repo: social,
-    login: () => _login(context),
+    login: () => _login(context, forPostAction: true),
+    requiresLogin: session.userId == null,
     openAuthor: () => context.push<void>(_profile(post.author['id'] as String)),
-    openSaved: () async {
-      final result = await social.savedCollection(postId: post.id);
-      if (!context.mounted) return;
-      final item = result is Success<CollectionSummary?> ? result.value : null;
-      await context.push<void>(
-        item == null ? '/collections' : _collection(item.id),
-        extra: item,
-      );
-    },
+    openSaved: (id) => context.push<void>(_collection(id)),
   );
 
   RouteBase get routes => ShellRoute(
-    builder: (context, state, child) => BrandHomeAction(
-      onPressed:
-          state.uri.path == '/posts/new' || state.uri.path.endsWith('/edit')
-          ? null
-          : () {
-              void reload() => context.go('/', extra: ++_feedRevision);
-              if (state.uri.path == '/') {
-                Router.neglect(context, reload);
-              } else {
-                reload();
-              }
-            },
-      child: _WebLayout(path: state.uri.path, session: session, child: child),
+    builder: (context, state, child) => ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => BrandHomeAction(
+        onPressed:
+            state.uri.path == '/posts/new' || state.uri.path.endsWith('/edit')
+            ? null
+            : () {
+                void reload() => context.go('/', extra: ++_feedRevision);
+                if (state.uri.path == '/') {
+                  Router.neglect(context, reload);
+                } else {
+                  reload();
+                }
+              },
+        actions: _headerActions(context, state.uri),
+        child: _WebLayout(path: state.uri.path, session: session, child: child),
+      ),
     ),
     routes: [
       GoRoute(
@@ -319,62 +328,64 @@ class WebContent {
       openComposer: () => context.push<Object?>('/posts/new'),
       openPost: (id) => context.push<bool>(_post(id)),
       actions: (post) => _actions(context, post),
-      headerActions: [
-        IconButton(
-          tooltip: 'Tìm kiếm',
-          icon: const Icon(Icons.search),
-          onPressed: () => context.push<void>('/search'),
-        ),
-        IconButton(
-          tooltip: 'Khám phá',
-          icon: const Icon(Icons.explore_outlined),
-          onPressed: () => context.push<void>('/explore'),
-        ),
-        if (session.userId == null)
-          TextButton(
-            onPressed: () => _login(context),
-            child: const Text('Đăng nhập'),
-          )
-        else
-          PopupMenuButton<String>(
-            tooltip: 'Tài khoản',
-            onSelected: (item) {
-              switch (item) {
-                case 'profile':
-                  final id = session.userId;
-                  if (id != null) context.push<void>(_profile(id));
-                case 'collections':
-                  context.push<void>('/collections');
-                case 'logout':
-                  logout(context);
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'profile', child: Text('Hồ sơ của tôi')),
-              PopupMenuItem(value: 'collections', child: Text('Bộ sưu tập')),
-              PopupMenuItem(value: 'logout', child: Text('Đăng xuất')),
-            ],
-          ),
-      ],
+      showCreateAction: false,
     ),
   );
 
+  List<Widget> _headerActions(BuildContext context, Uri uri) => [
+    IconButton(
+      tooltip: 'Tìm kiếm',
+      icon: const Icon(Icons.search),
+      onPressed: () => context.push<void>('/search'),
+    ),
+    if (MediaQuery.sizeOf(context).width >= _sideMenuMinWidth)
+      IconButton(
+        tooltip: 'Khám phá',
+        icon: const Icon(Icons.explore_outlined),
+        onPressed: () => context.push<void>('/explore'),
+      ),
+    if (session.userId != null)
+      IconButton(
+        tooltip: 'Thông báo',
+        icon: const Icon(Icons.notifications_outlined),
+        onPressed: () => context.push<void>('/notifications'),
+      ),
+    if (session.userId == null)
+      TextButton(
+        onPressed: () => context.go(webLoginLocation(uri.toString())),
+        child: const Text('Đăng nhập'),
+      )
+    else
+      PopupMenuButton<String>(
+        tooltip: 'Tài khoản',
+        icon: const CircleAvatar(
+          radius: 15,
+          child: Icon(Icons.person_outline, size: 18),
+        ),
+        onSelected: (item) {
+          switch (item) {
+            case 'profile':
+              final id = session.userId;
+              if (id != null) context.push<void>(_profile(id));
+            case 'edit':
+              context.push<void>('/me/edit');
+            case 'logout':
+              logout(context);
+          }
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'profile', child: Text('Hồ sơ của tôi')),
+          PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa hồ sơ')),
+          PopupMenuItem(value: 'logout', child: Text('Đăng xuất')),
+        ],
+      ),
+  ];
+
   Future<CollectionSummary?> _findCollection(String id) async {
-    var request = PageRequest.first(50);
-    final cursors = <String>{};
-    while (true) {
-      final result = await social.myCollections(page: request);
-      final page = switch (result) {
-        Success(:final value) => value,
-        Failure(:final failure) => throw ContentFailure(failure),
-      };
-      for (final item in page.items) {
-        if (item.id == id) return item;
-      }
-      final next = page.nextCursor;
-      if (!page.hasMore || next == null || !cursors.add(next)) return null;
-      request = PageRequest.next(next, 50);
-    }
+    return switch (await social.findCollection(id)) {
+      Success(:final value) => value,
+      Failure(:final failure) => throw ContentFailure(failure),
+    };
   }
 
   Future<Result<Page<ProfilePost>>> _ownPosts(PageRequest request) async {
@@ -386,6 +397,11 @@ class WebContent {
             (post) => ProfilePost(
               id: post.id,
               title: post.dishName,
+              caption: post.caption,
+              imageUrl: post.images.firstOrNull?['url'] as String?,
+              restaurantName:
+                  (post.json['restaurant'] as Map<String, Object?>?)?['name']
+                      as String?,
               likeCount: post.json['likeCount'] as int? ?? 0,
               commentCount: 0,
             ),
@@ -439,13 +455,65 @@ class _WebLayoutState extends State<_WebLayout> {
       builder: (context, constraints) {
         final showMenu = constraints.maxWidth >= _sideMenuMinWidth;
         final wide = constraints.maxWidth >= 1280;
+        if (!showMenu) {
+          final userId = session.userId;
+          final active = path.startsWith('/profiles/') || path == '/me/edit'
+              ? 4
+              : path.startsWith('/collections')
+              ? 3
+              : path == '/posts/new'
+              ? 2
+              : path == '/explore' || WebContent._sections.containsValue(path)
+              ? 1
+              : 0;
+          final destinations = [
+            '/',
+            '/explore',
+            '/posts/new',
+            '/collections',
+            userId == null ? '/me/edit' : WebContent._profile(userId),
+          ];
+          return Column(
+            children: [
+              Expanded(child: child),
+              NavigationBar(
+                height: 64,
+                selectedIndex: active,
+                onDestinationSelected: (index) =>
+                    context.go(destinations[index]),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    label: 'Bảng tin',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.explore_outlined),
+                    label: 'Khám phá',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.add_circle_outline),
+                    label: 'Tạo bài',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.bookmark_border),
+                    label: 'Bộ sưu tập',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline),
+                    label: 'Hồ sơ',
+                  ),
+                ],
+              ),
+            ],
+          );
+        }
         return Row(
           children: [
             if (showMenu)
               Material(
                 color: AppTokens.surface,
                 child: SizedBox(
-                  width: wide ? 228 : 172,
+                  width: wide ? 228 : 200,
                   child: ListView(
                     padding: const EdgeInsets.all(AppTokens.space12),
                     children: [
@@ -457,7 +525,11 @@ class _WebLayoutState extends State<_WebLayout> {
                       ),
                       ListTile(
                         leading: const Icon(Icons.bookmark_border),
-                        title: const Text('Bộ sưu tập'),
+                        title: const Text(
+                          'Bộ sưu tập',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         selected: path.startsWith('/collections'),
                         onTap: () => context.go('/collections'),
                       ),
@@ -466,19 +538,6 @@ class _WebLayoutState extends State<_WebLayout> {
                         title: const Text('Tạo bài'),
                         selected: path == '/posts/new',
                         onTap: () => context.go('/posts/new'),
-                      ),
-                      ListenableBuilder(
-                        listenable: session,
-                        builder: (context, _) {
-                          final id = session.userId;
-                          if (id == null) return const SizedBox.shrink();
-                          return ListTile(
-                            leading: const Icon(Icons.person_outline),
-                            title: const Text('Hồ sơ'),
-                            selected: path.startsWith('/profiles/'),
-                            onTap: () => context.go(WebContent._profile(id)),
-                          );
-                        },
                       ),
                     ],
                   ),

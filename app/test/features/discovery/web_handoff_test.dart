@@ -94,7 +94,7 @@ void main() {
     await t.tap(find.text('Quán ăn · Đường A'));
     await t.pumpAndSettle();
     expect(search, hasLength(1));
-    await t.pageBack();
+    await t.tap(find.byTooltip('Quay lại'));
     await t.pumpAndSettle();
     expect(find.text('Quán gần đây'), findsOneWidget);
   });

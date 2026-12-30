@@ -46,8 +46,21 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'Món Việt');
-      await tester.tap(find.widgetWithText(FilledButton, 'Lưu thông tin'));
+      final infoSave = find.widgetWithText(FilledButton, 'Lưu thông tin');
+      expect(tester.widget<FilledButton>(infoSave).onPressed, isNull);
+      final bio = find.byType(TextField).last;
+      await tester.enterText(bio, 'Bản nháp');
+      await tester.pumpAndSettle();
+      final undoInfo = find.widgetWithText(TextButton, 'Hoàn tác thông tin');
+      await tester.ensureVisible(undoInfo);
+      await tester.tap(undoInfo);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(bio).controller!.text, isEmpty);
+      expect(tester.widget<FilledButton>(infoSave).onPressed, isNull);
+      await tester.enterText(bio, 'Món Việt');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(infoSave);
+      await tester.tap(infoSave);
       await tester.pumpAndSettle();
       expect(savedBio, 'Món Việt');
       expect(find.text('Đã lưu thông tin hồ sơ.'), findsOneWidget);

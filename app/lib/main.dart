@@ -132,6 +132,7 @@ final class _ToMateToAppState extends State<ToMateToApp> {
         register: state.uri.path == '/register',
         initialEmail: state.extra is String ? state.extra! as String : '',
         expired: state.extra == true,
+        forPostAction: kIsWeb && state.uri.queryParameters['reason'] == 'post',
         returnTarget: kIsWeb
             ? InternalTarget.tryParse(state.uri.queryParameters['returnTo'])
             : null,
