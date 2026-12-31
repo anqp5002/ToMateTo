@@ -13,11 +13,13 @@ class PlacesMap extends StatelessWidget {
     super.key,
     required this.places,
     required this.onSearch,
+    this.onOpenPost,
     this.center,
   });
   final List<Place> places;
   final Position? center;
   final ValueChanged<String> onSearch;
+  final ValueChanged<int>? onOpenPost;
 
   Widget _marker(BuildContext context, List<int> indices) {
     final first = places[indices.first];
@@ -38,10 +40,38 @@ class PlacesMap extends StatelessWidget {
       ),
       onPressed: () async {
         if (single) {
+          if (onOpenPost != null) {
+            final choice = await showDialog<String>(
+              context: context,
+              builder: (dialog) => SimpleDialog(
+                title: Text(first.name),
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.restaurant_menu_outlined),
+                    title: const Text('Xem món'),
+                    subtitle: Text('${first.distance} m'),
+                    onTap: () => Navigator.pop(dialog, 'post'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.search_rounded),
+                    title: const Text('Tìm quán'),
+                    onTap: () => Navigator.pop(dialog, 'search'),
+                  ),
+                ],
+              ),
+            );
+            if (!context.mounted || choice == null) return;
+            if (choice == 'post') {
+              onOpenPost!(indices.first);
+            } else {
+              onSearch(first.name);
+            }
+            return;
+          }
           onSearch(first.name);
           return;
         }
-        final name = await showDialog<String>(
+        final selectedIndex = await showDialog<int>(
           context: context,
           builder: (dialog) => SimpleDialog(
             title: const Text('Chọn quán'),
@@ -50,12 +80,23 @@ class PlacesMap extends StatelessWidget {
                 ListTile(
                   title: Text('${i + 1}. ${places[i].name}'),
                   subtitle: Text('${places[i].distance} m'),
-                  onTap: () => Navigator.pop(dialog, places[i].name),
+                  trailing: onOpenPost != null
+                      ? TextButton(
+                          onPressed: () => Navigator.pop(dialog, -(i + 1)),
+                          child: const Text('Xem món'),
+                        )
+                      : null,
+                  onTap: () => Navigator.pop(dialog, i),
                 ),
             ],
           ),
         );
-        if (context.mounted && name != null) onSearch(name);
+        if (!context.mounted || selectedIndex == null) return;
+        if (selectedIndex < 0 && onOpenPost != null) {
+          onOpenPost!((-selectedIndex) - 1);
+        } else {
+          onSearch(places[selectedIndex].name);
+        }
       },
     );
   }

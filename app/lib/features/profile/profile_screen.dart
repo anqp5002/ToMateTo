@@ -11,12 +11,14 @@ final class ProfileScreen extends StatefulWidget {
     required this.controller,
     required this.isOwner,
     this.onOpenPost,
+    this.onOpenTasteProfile,
     super.key,
   });
   static const routeName = '/profiles/:id';
   final ProfileController controller;
   final bool isOwner;
   final ValueChanged<String>? onOpenPost;
+  final VoidCallback? onOpenTasteProfile;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -165,6 +167,21 @@ final class _ProfileScreenState extends State<ProfileScreen> {
                 ),
             ],
           ),
+          if (widget.isOwner && widget.onOpenTasteProfile != null) ...[
+            const SizedBox(height: AppTokens.space12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, AppTokens.minTouch),
+                  alignment: Alignment.centerLeft,
+                ),
+                onPressed: widget.onOpenTasteProfile,
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: const Text('Khẩu vị của tôi'),
+              ),
+            ),
+          ],
           const SizedBox(height: AppTokens.space12),
           Container(
             padding: const EdgeInsets.symmetric(

@@ -20,6 +20,9 @@ import 'features/auth/recovery_screen.dart';
 import 'features/auth/session_controller.dart';
 import 'features/smoke/smoke_controller.dart';
 import 'features/smoke/smoke_screen.dart';
+import 'features/taste/taste_events.dart';
+import 'features/taste/taste_repository.dart';
+import 'features/taste/taste_session_controller.dart';
 import 'features/web/web_content.dart';
 
 void main() {
@@ -33,16 +36,40 @@ final class ToMateToApp extends StatefulWidget {
   State<ToMateToApp> createState() => _ToMateToAppState();
 }
 
-final class _ToMateToAppState extends State<ToMateToApp> {
+final class _ToMateToAppState extends State<ToMateToApp>
+    with WidgetsBindingObserver {
   final http.Client _client = http.Client();
   late final GoRouter _router;
   late final SmokeController? _smoke;
   late final SessionController _session;
+  TasteSessionController? _tasteSession;
+  TasteEventTracker? _tasteTracker;
   final _navigation = NavigationContext();
+
+  void _syncTasteAccount() {
+    if (!_session.restored) return;
+    _tasteSession?.syncAccount(_session.userId);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final taste = _tasteSession;
+    if (taste == null) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        taste.onAppResumed();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        taste.onAppBackgrounded();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     const String config = String.fromEnvironment('GRAPHQL_URL');
     final endpoint = configuredGraphQLEndpoint(
       config,
@@ -98,6 +125,20 @@ final class _ToMateToAppState extends State<ToMateToApp> {
             timeout: const Duration(seconds: 30),
             onSessionRejected: (token) => _session.handleSessionRejected(token),
           );
+    if (transport != null) {
+      final tasteSession = TasteSessionController(
+        gateway: TasteRepository(
+          transport,
+          adjustTransport: assistantTransport,
+        ),
+      );
+      _tasteSession = tasteSession;
+      _tasteTracker = TasteEventTracker(session: tasteSession);
+      _session.addListener(_syncTasteAccount);
+      sessionRestoration.then((_) {
+        if (mounted) _syncTasteAccount();
+      });
+    }
     _router = buildAppRouter(
       navigation: _navigation,
       redirect: kIsWeb
@@ -122,6 +163,8 @@ final class _ToMateToAppState extends State<ToMateToApp> {
                 gateway: gateway,
                 session: _session,
                 logout: () => _logout(context),
+                tasteSession: _tasteSession,
+                tasteTracker: _tasteTracker,
               )
             : _missingEndpointHome(context),
       ),
@@ -275,6 +318,9 @@ final class _ToMateToAppState extends State<ToMateToApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _session.removeListener(_syncTasteAccount);
+    _tasteSession?.dispose();
     _router.dispose();
     _smoke?.dispose();
     _session.dispose();

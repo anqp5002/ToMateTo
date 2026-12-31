@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,10 @@ import '../../core/result/result.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/editorial_motion.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
+import '../taste/taste_controls.dart';
+import '../taste/taste_events.dart';
+import '../taste/taste_models.dart';
+import '../taste/taste_session_controller.dart';
 import 'search_repository.dart';
 
 class DiscoverySearchScreen extends StatefulWidget {
@@ -22,6 +27,8 @@ class DiscoverySearchScreen extends StatefulWidget {
     this.initialType,
     this.autofocus = false,
     this.imageUri,
+    this.tasteSession,
+    this.tasteTracker,
   });
   final String initialQuery;
   final ValueChanged<String>? onOpenPost;
@@ -30,6 +37,8 @@ class DiscoverySearchScreen extends StatefulWidget {
   final bool autofocus;
   final Uri Function(String)? imageUri;
   final void Function(String query, String? type)? onQueryChanged;
+  final TasteSessionController? tasteSession;
+  final TasteEventTracker? tasteTracker;
 
   final DiscoverySearchRepository repository;
 
@@ -39,10 +48,14 @@ class DiscoverySearchScreen extends StatefulWidget {
 
 class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   List<SearchHit>? _results;
+  List<TasteHit>? _tasteHits;
+  TasteStrategy? _tasteStrategy;
+  bool _tasteFilterActive = false;
   bool _loading = false;
   FailureKind? _failure;
   String _lastQuery = '';
   int _request = 0;
+  int _tasteGeneration = -1;
   late String? _type = widget.postsOnly ? 'POST' : widget.initialType;
 
   @override
@@ -77,6 +90,16 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   @override
   void initState() {
     super.initState();
+    final ts = widget.tasteSession;
+    if (ts != null) {
+      _tasteFilterActive =
+          ts.hasIntent && _type != 'RESTAURANT' && _type != 'DISH';
+      if (_tasteFilterActive && _type == null) {
+        _type = 'POST';
+      }
+      _tasteGeneration = ts.generation;
+      ts.addListener(_onTasteSessionChanged);
+    }
     if (widget.initialQuery.isNotEmpty) {
       _search(widget.initialQuery, updateUrl: false);
     }
@@ -84,8 +107,25 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
 
   @override
   void dispose() {
+    widget.tasteSession?.removeListener(_onTasteSessionChanged);
     input.dispose();
     super.dispose();
+  }
+
+  void _onTasteSessionChanged() {
+    final ts = widget.tasteSession;
+    if (ts == null) return;
+    if (_tasteHits != null) {
+      setState(() {
+        _tasteHits = _tasteHits!.where((h) => !ts.isHidden(h.post.id)).toList();
+      });
+    }
+    if (_tasteGeneration != ts.generation) {
+      _tasteGeneration = ts.generation;
+      if (_tasteFilterActive && _lastQuery.characters.length >= 2) {
+        _search(_lastQuery, updateUrl: false);
+      }
+    }
   }
 
   Future<void> _search(String input, {bool updateUrl = true}) async {
@@ -108,8 +148,38 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
       _lastQuery = query;
       _failure = null;
       _results = null;
+      _tasteHits = null;
+      _tasteStrategy = null;
     });
     if (updateUrl) widget.onQueryChanged?.call(query, _type);
+
+    final ts = widget.tasteSession;
+    if (_tasteFilterActive && ts != null) {
+      final gen = ts.generation;
+      final res = await ts.gateway.browse(
+        surface: TasteSurface.search,
+        sessionId: ts.sessionId,
+        intent: ts.intent,
+        query: query,
+      );
+      if (!mounted || request != _request || gen != ts.generation) return;
+      setState(() {
+        _loading = false;
+        switch (res) {
+          case Success<TastePage>(:final value):
+            _tasteStrategy = value.strategy;
+            _tasteHits = value.hits
+                .where((h) => !ts.isHidden(h.post.id))
+                .toList();
+            _failure = null;
+          case Failure<TastePage>(:final failure):
+            _tasteHits = null;
+            _failure = failure.kind;
+        }
+      });
+      return;
+    }
+
     final result = await widget.repository.search(
       query,
       postsOnly: widget.postsOnly,
@@ -226,23 +296,92 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                           visualDensity: VisualDensity.standard,
                           label: Text(choice.value),
                           selected: _type == choice.key,
-                          onSelected: (_) {
+                          onSelected: (_) async {
                             if (_type == choice.key) return;
+                            final ts = widget.tasteSession;
+                            if (_tasteFilterActive &&
+                                choice.key != 'POST' &&
+                                ts != null &&
+                                ts.hasHardConstraint) {
+                              final leave = await showDialog<bool>(
+                                context: context,
+                                builder: (dialog) => AlertDialog(
+                                  title: const Text('Rời chế độ lọc khẩu vị?'),
+                                  content: const Text(
+                                    'Chuyển sang tìm Món hoặc Quán sẽ tạm tắt bộ lọc khẩu vị đang áp dụng.',
+                                  ),
+                                  actions: <Widget>[
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(dialog).pop(false),
+                                      child: const Text('Ở lại'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () =>
+                                          Navigator.of(dialog).pop(true),
+                                      child: const Text('Chuyển'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (leave != true || !mounted) return;
+                            }
                             setState(() {
                               _type = choice.key;
+                              if (choice.key != 'POST') {
+                                _tasteFilterActive = false;
+                              }
                               _request++;
                               _loading = false;
                               _results = null;
+                              _tasteHits = null;
                               _failure = null;
                             });
                             if (input.text.trim().isNotEmpty) {
-                              _search(input.text);
+                              unawaited(_search(input.text));
                             }
                           },
                         ),
                     ],
                   ),
                 ),
+              if (widget.tasteSession case final ts?) ...<Widget>[
+                const SizedBox(height: AppTokens.space12),
+                Row(
+                  children: <Widget>[
+                    FilterChip(
+                      label: const Text('Hợp khẩu vị'),
+                      selected: _tasteFilterActive,
+                      onSelected: (enabled) {
+                        setState(() {
+                          _tasteFilterActive = enabled;
+                          if (enabled && _type != 'POST') {
+                            _type = 'POST';
+                          }
+                          _results = null;
+                          _tasteHits = null;
+                        });
+                        if (input.text.trim().characters.length >= 2) {
+                          _search(input.text);
+                        }
+                      },
+                    ),
+                    const SizedBox(width: AppTokens.space8),
+                    Expanded(child: TasteIntentBar(session: ts, compact: true)),
+                  ],
+                ),
+                if (_tasteFilterActive)
+                  const Padding(
+                    padding: EdgeInsets.only(top: AppTokens.space8),
+                    child: Text(
+                      'Đang lọc theo khẩu vị trên phạm vi Bài viết (không trộn mục Món/Quán chưa lọc).',
+                      style: TextStyle(
+                        fontSize: AppTokens.label,
+                        color: AppTokens.muted,
+                      ),
+                    ),
+                  ),
+              ],
               if (hits.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(
@@ -285,6 +424,117 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                     ),
                     child: const Text('Tìm kiếm gặp lỗi. Thử lại'),
                   ),
+                ),
+              if (_tasteFilterActive &&
+                  _tasteHits != null &&
+                  _tasteHits!.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(AppTokens.space24),
+                  decoration: BoxDecoration(
+                    color: AppTokens.surface,
+                    borderRadius: BorderRadius.circular(AppTokens.panelRadius),
+                    border: Border.all(color: AppTokens.border),
+                  ),
+                  child: Column(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.filter_alt_off_outlined,
+                        size: 32,
+                        color: AppTokens.muted,
+                      ),
+                      const SizedBox(height: AppTokens.space8),
+                      Text(
+                        widget.tasteSession?.hasHardConstraint == true
+                            ? 'Có thể có bài về “$_lastQuery”, nhưng không có bài nào thỏa bộ lọc khẩu vị hiện tại.'
+                            : 'Không tìm thấy bài viết phù hợp với “$_lastQuery”.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppTokens.ink,
+                        ),
+                      ),
+                      const SizedBox(height: AppTokens.space12),
+                      OutlinedButton(
+                        onPressed: () {
+                          widget.tasteSession?.clearIntent();
+                          setState(() => _tasteFilterActive = false);
+                          if (_lastQuery.isNotEmpty) _search(_lastQuery);
+                        },
+                        child: const Text('Tắt lọc khẩu vị để xem tất cả'),
+                      ),
+                    ],
+                  ),
+                ),
+              if (_tasteFilterActive &&
+                  _tasteHits != null &&
+                  _tasteHits!.isNotEmpty)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (_tasteStrategy == TasteStrategy.trending)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: AppTokens.space8),
+                        child: Text(
+                          'Một số bài chưa đủ dữ liệu vị, đang ưu tiên bài nổi bật khớp từ khóa.',
+                          style: TextStyle(
+                            fontSize: AppTokens.label,
+                            color: AppTokens.muted,
+                          ),
+                        ),
+                      ),
+                    Material(
+                      color: AppTokens.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.panelRadius,
+                        ),
+                        side: const BorderSide(color: AppTokens.border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: <Widget>[
+                          for (final (idx, hit)
+                              in _tasteHits!.indexed) ...<Widget>[
+                            if (idx > 0)
+                              const Divider(height: 1, color: AppTokens.border),
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: AppTokens.space16,
+                                vertical: AppTokens.space8,
+                              ),
+                              title: Text(
+                                hit.post.dishName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTokens.ink,
+                                ),
+                              ),
+                              subtitle: Text(
+                                [
+                                  if (hit.matchScore != null)
+                                    'Hợp ${hit.matchScore!.toStringAsFixed(0)}%',
+                                  hit.shortReasonText(),
+                                ].join(' · '),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: AppTokens.label,
+                                  color: AppTokens.muted,
+                                ),
+                              ),
+                              trailing: const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppTokens.muted,
+                              ),
+                              onTap: widget.onOpenPost == null
+                                  ? null
+                                  : () => widget.onOpenPost!(hit.post.id),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               if (_results?.isEmpty ?? false)
                 Container(

@@ -21,6 +21,9 @@ import 'social/like_button.dart';
 import 'social/save_button.dart';
 import 'social/social_models.dart';
 import 'social/social_repository.dart';
+import 'taste/taste_editor_screen.dart';
+import 'taste/taste_events.dart';
+import 'taste/taste_session_controller.dart';
 
 class AppHome extends StatelessWidget {
   const AppHome({
@@ -30,12 +33,16 @@ class AppHome extends StatelessWidget {
     required this.session,
     required this.logout,
     this.assistantTransport,
+    this.tasteSession,
+    this.tasteTracker,
   });
   final GraphQLTransport transport;
   final GraphQLTransport? assistantTransport;
   final GraphQLContentRepository gateway;
   final SessionController session;
   final VoidCallback logout;
+  final TasteSessionController? tasteSession;
+  final TasteEventTracker? tasteTracker;
 
   @override
   Widget build(BuildContext context) {
@@ -48,16 +55,26 @@ class AppHome extends StatelessWidget {
     }
 
     late final Widget Function(PostData) actions;
-    void openPost(String id) {
-      nav.push(
+    Future<bool?> openPost(String id) {
+      return nav.push<bool>(
         MaterialPageRoute<bool>(
           builder: (_) => PostDetailScreen(
             id: id,
             gateway: gateway,
             viewerId: uid,
             actions: actions,
+            tasteSession: tasteSession,
+            tasteTracker: tasteTracker,
           ),
         ),
+      );
+    }
+
+    Future<void> openTasteEditor() async {
+      final ts = tasteSession;
+      if (ts == null || uid == null) return;
+      await nav.push<void>(
+        MaterialPageRoute<void>(builder: (_) => TasteEditorScreen(session: ts)),
       );
     }
 
@@ -70,7 +87,10 @@ class AppHome extends StatelessWidget {
         ProfileScreen(
           controller: controller,
           isOwner: uid == id,
-          onOpenPost: openPost,
+          onOpenPost: (postId) => openPost(postId),
+          onOpenTasteProfile: uid == id && tasteSession != null
+              ? openTasteEditor
+              : null,
         ),
       );
       controller.dispose();
@@ -86,16 +106,7 @@ class AppHome extends StatelessWidget {
           controller: controller,
           onDeleted: () => nav.pop(),
           onAuthRequired: login,
-          onOpenPost: (p) => nav.push(
-            MaterialPageRoute<bool>(
-              builder: (_) => PostDetailScreen(
-                id: p.postId,
-                gateway: gateway,
-                viewerId: uid,
-                actions: actions,
-              ),
-            ),
-          ),
+          onOpenPost: (p) => openPost(p.postId),
         ),
       );
       controller.dispose();
@@ -138,7 +149,10 @@ class AppHome extends StatelessWidget {
       gateway: gateway,
       session: session,
       viewerId: uid,
+      openPost: openPost,
       actions: actions,
+      tasteSession: tasteSession,
+      tasteTracker: tasteTracker,
       headerActions: [
         IconButton(
           tooltip: 'Tìm kiếm',
@@ -146,7 +160,9 @@ class AppHome extends StatelessWidget {
           onPressed: () => page(
             DiscoverySearchScreen(
               repository: DiscoverySearchRepository(transport),
-              onOpenPost: openPost,
+              onOpenPost: (id) => openPost(id),
+              tasteSession: tasteSession,
+              tasteTracker: tasteTracker,
             ),
           ),
         ),
@@ -159,12 +175,14 @@ class AppHome extends StatelessWidget {
               assistantTransport: assistantTransport,
               loggedIn: uid != null,
               login: login,
+              tasteSession: tasteSession,
+              tasteTracker: tasteTracker,
               onDraft: (draft) => nav.push(
                 MaterialPageRoute<Object?>(
                   builder: (_) => ComposeScreen(gateway: gateway, draft: draft),
                 ),
               ),
-              onOpenPost: openPost,
+              onOpenPost: (id) => openPost(id),
             ),
           ),
         ),
@@ -177,7 +195,7 @@ class AppHome extends StatelessWidget {
                 api: transport,
                 onOpen: (target, id) async {
                   if (target == NotificationTarget.post) {
-                    openPost(id);
+                    await openPost(id);
                   } else {
                     await profile(id);
                   }

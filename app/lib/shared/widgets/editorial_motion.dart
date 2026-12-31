@@ -2,19 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
 
-/// Clean vector brand mark (zero emojis in navigation chrome).
+/// Classic ToMateTo tomato brand mark (merged from c19a895 onto 0c5f496).
 final class EditorialBrandMark extends StatelessWidget {
   const EditorialBrandMark({super.key, this.size = 30});
 
   final double size;
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'web/favicon.png',
-    width: size,
-    height: size,
-    excludeFromSemantics: true,
-  );
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Center(
+        child: Text(
+          '🍅',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: size * 0.82, height: 1),
+        ),
+      ),
+    );
+  }
 }
 
 /// Restrained staggered fade + 10px upward slide on first mount (ease-out, zero bounce).

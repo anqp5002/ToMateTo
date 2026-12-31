@@ -10,6 +10,8 @@ import '../../core/transport/transport_response.dart';
 import '../../shared/widgets/app_chip.dart';
 import '../../shared/widgets/editorial_motion.dart';
 import '../notifications/notification_screen.dart';
+import '../taste/taste_events.dart';
+import '../taste/taste_session_controller.dart';
 import 'assistant_controller.dart';
 import 'assistant_screen.dart';
 import 'discovery_panels.dart';
@@ -35,6 +37,8 @@ class Explore extends StatelessWidget {
     this.onOpenNotification,
     this.section,
     this.onOpenSection,
+    this.tasteSession,
+    this.tasteTracker,
   });
   final GraphQLTransport transport;
   // The shell can supply the same Edge endpoint and session with a longer HTTP deadline.
@@ -51,6 +55,8 @@ class Explore extends StatelessWidget {
   final OpenNotification? onOpenNotification;
   final Section? section;
   final ValueChanged<Section>? onOpenSection;
+  final TasteSessionController? tasteSession;
+  final TasteEventTracker? tasteTracker;
 
   Widget _page(BuildContext context, Section mode, String title) {
     final repository = DiscoveryRepository(transport);
@@ -70,6 +76,8 @@ class Explore extends StatelessWidget {
             initialType: places ? 'RESTAURANT' : null,
             postsOnly: !places,
             onOpenPost: onOpenPost,
+            tasteSession: tasteSession,
+            tasteTracker: tasteTracker,
           ),
         ),
       );
@@ -115,6 +123,9 @@ class Explore extends StatelessWidget {
                 NearbyPanel(
                   repository: repository,
                   onSearch: search,
+                  onOpenPost: onOpenPost,
+                  tasteSession: tasteSession,
+                  tasteTracker: tasteTracker,
                   mapBuilder: mapBuilder,
                 ),
             ],

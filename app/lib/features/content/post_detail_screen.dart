@@ -8,6 +8,9 @@ import '../../shared/widgets/app_chip.dart';
 import '../../shared/widgets/brand_header.dart';
 import '../../shared/widgets/editorial_motion.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
+import '../taste/taste_events.dart';
+import '../taste/taste_recipe_panel.dart';
+import '../taste/taste_session_controller.dart';
 import 'edit_post_screen.dart';
 import 'image_carousel.dart';
 
@@ -26,6 +29,8 @@ class PostDetailScreen extends StatefulWidget {
     this.viewerId,
     this.actions,
     this.openEditor,
+    this.tasteSession,
+    this.tasteTracker,
   });
 
   final String id;
@@ -33,6 +38,8 @@ class PostDetailScreen extends StatefulWidget {
   final String? viewerId;
   final Widget Function(PostData)? actions;
   final Future<PostData?> Function(PostData post)? openEditor;
+  final TasteSessionController? tasteSession;
+  final TasteEventTracker? tasteTracker;
 
   @override
   State<PostDetailScreen> createState() => _PostDetailScreenState();
@@ -41,6 +48,7 @@ class PostDetailScreen extends StatefulWidget {
 class _PostDetailScreenState extends State<PostDetailScreen> {
   late Future<PostData> pending = widget.gateway.post(widget.id);
   bool? _recipeExpanded;
+  int? _highlightedStepIndex;
   bool _busy = false;
 
   Future<void> _editPost(PostData post) async {
@@ -118,6 +126,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     ];
   }
 
+  /// Preserves original 0-based line indices when filtering blank strings (APP_ANDROID.md D4).
+  List<(int, String)> _indexedNonEmptyStrings(Object? raw) {
+    if (raw is! List<Object?>) {
+      return const <(int, String)>[];
+    }
+    final result = <(int, String)>[];
+    for (int i = 0; i < raw.length; i++) {
+      final item = raw[i];
+      if (item is String && item.trim().isNotEmpty) {
+        result.add((i, item.trim()));
+      }
+    }
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppTokens.canvas,
@@ -176,6 +199,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         final recipe = post.json['recipe'] as Map<String, Object?>?;
         final ingredients = _nonEmptyStrings(recipe?['ingredients']);
         final instructions = _nonEmptyStrings(recipe?['instructions']);
+        final indexedSteps = _indexedNonEmptyStrings(recipe?['instructions']);
         final restaurant = post.json['restaurant'] as Map<String, Object?>?;
         final isRecipeExpanded = _recipeExpanded ?? (restaurant == null);
         final imageUrls = <String>[
@@ -455,9 +479,28 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: AppTokens.space4),
-                                  for (final (i, line) in instructions.indexed)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 8),
+                                  for (final (origIdx, line) in indexedSteps)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 8),
+                                      padding: _highlightedStepIndex == origIdx
+                                          ? const EdgeInsets.all(
+                                              AppTokens.space8,
+                                            )
+                                          : EdgeInsets.zero,
+                                      decoration:
+                                          _highlightedStepIndex == origIdx
+                                          ? BoxDecoration(
+                                              color: AppTokens.brandSoft,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppTokens.innerRadius,
+                                                  ),
+                                              border: Border.all(
+                                                color: AppTokens.brand
+                                                    .withValues(alpha: 0.4),
+                                              ),
+                                            )
+                                          : null,
                                       child: Row(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -470,17 +513,25 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               right: AppTokens.space8,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: AppTokens.brandSoft,
+                                              color:
+                                                  _highlightedStepIndex ==
+                                                      origIdx
+                                                  ? AppTokens.brand
+                                                  : AppTokens.brandSoft,
                                               borderRadius:
                                                   BorderRadius.circular(99),
                                             ),
                                             alignment: Alignment.center,
                                             child: Text(
-                                              '${i + 1}',
-                                              style: const TextStyle(
+                                              '${origIdx + 1}',
+                                              style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w700,
-                                                color: AppTokens.brand,
+                                                color:
+                                                    _highlightedStepIndex ==
+                                                        origIdx
+                                                    ? AppTokens.surface
+                                                    : AppTokens.brand,
                                               ),
                                             ),
                                           ),
@@ -506,6 +557,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     ),
                   ),
                 ],
+                if (widget.tasteSession case final ts?)
+                  TasteRecipePanel(
+                    postId: post.id,
+                    hasRecipe:
+                        ingredients.isNotEmpty || instructions.isNotEmpty,
+                    session: ts,
+                    tracker:
+                        widget.tasteTracker ?? TasteEventTracker(session: ts),
+                    onHighlightStep: (stepIndex) => setState(() {
+                      _recipeExpanded = true;
+                      _highlightedStepIndex = stepIndex;
+                    }),
+                  ),
                 if (widget.actions != null) ...<Widget>[
                   const SizedBox(height: AppTokens.space16),
                   const Divider(height: 1, color: AppTokens.border),
