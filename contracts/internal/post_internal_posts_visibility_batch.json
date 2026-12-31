@@ -1,0 +1,13 @@
+{
+  "request": {
+    "postIds": ["501", "502"]
+  },
+  "response": {
+    "items": [
+      {
+        "postId": "501",
+        "contentRevision": 7
+      }
+    ]
+  }
+}

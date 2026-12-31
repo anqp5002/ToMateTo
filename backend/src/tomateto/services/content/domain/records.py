@@ -1,8 +1,45 @@
 """Detached data returned by repositories; no Session or lazy loader escapes."""
 
+import hashlib
+import json
+import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
+
+
+def compute_recipe_version(
+    post_id: int,
+    content_revision: int,
+    ingredients: Sequence[str],
+    steps: Sequence[str],
+) -> str | None:
+    """Return a deterministic recipeVersion token from ordered normalized recipe lines."""
+
+    def _norm(lines: Sequence[str]) -> list[str]:
+        normalized: list[str] = []
+        for line in lines:
+            cleaned = " ".join(unicodedata.normalize("NFC", line).split())
+            if cleaned:
+                normalized.append(cleaned)
+        return normalized
+
+    norm_ingredients = _norm(ingredients)
+    norm_steps = _norm(steps)
+    if not norm_ingredients and not norm_steps:
+        return None
+    canonical = json.dumps(
+        {
+            "ingredients": norm_ingredients,
+            "instructions": norm_steps,
+            "revision": content_revision,
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    digest = hashlib.sha256(canonical).hexdigest()[:12]
+    return f"recipe-{post_id}-r{content_revision}-{digest}"
 
 
 @dataclass(frozen=True)
@@ -23,6 +60,7 @@ class PostRecord:
     is_hidden: bool
     created_at: datetime
     updated_at: datetime
+    content_revision: int = 1
 
 
 @dataclass(frozen=True)

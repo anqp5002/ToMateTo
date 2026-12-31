@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import cast
 
 import strawberry
-from strawberry.federation.schema_directives import Key
 from strawberry.tools import merge_types
 from strawberry.types import Info
 
@@ -21,18 +20,13 @@ from tomateto.services.discovery.presentation.graphql.assistant import (
     AssistantMutation,
     AssistantQuery,
 )
+from tomateto.services.discovery.presentation.graphql.federated_post import Post
 from tomateto.services.discovery.presentation.graphql.nearby import NearbyQuery
 from tomateto.services.discovery.presentation.graphql.random_dish import RandomDishQuery
 from tomateto.services.discovery.presentation.graphql.search import SearchFactory
+from tomateto.services.discovery.presentation.graphql.taste import TasteMutation, TasteQuery
 from tomateto.services.discovery.presentation.graphql.trending import TrendingQuery
 from tomateto.services.discovery.presentation.search_types import SearchType
-
-
-@strawberry.federation.type(keys=[Key(fields="id", resolvable=False)])
-class Post:
-    """Non-resolvable federated Post key reference resolved by content and social."""
-
-    id: strawberry.ID
 
 
 @strawberry.type(name="SearchResult")
@@ -142,9 +136,16 @@ class SearchFederationQuery:
 
 DiscoveryFederationQuery = merge_types(
     "Query",
-    (SearchFederationQuery, TrendingQuery, AssistantQuery, NearbyQuery, RandomDishQuery),
+    (
+        SearchFederationQuery,
+        TrendingQuery,
+        AssistantQuery,
+        NearbyQuery,
+        RandomDishQuery,
+        TasteQuery,
+    ),
 )
-DiscoveryFederationMutation = merge_types("Mutation", (AssistantMutation,))
+DiscoveryFederationMutation = merge_types("Mutation", (AssistantMutation, TasteMutation))
 
 schema = SubgraphSchema(
     query=DiscoveryFederationQuery,

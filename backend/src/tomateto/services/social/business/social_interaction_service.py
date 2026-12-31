@@ -150,7 +150,9 @@ class SocialInteractionService:
             target_id = collection.id
 
             def _save_to_custom() -> None:
-                if self._collections.add_item(target_id, post.post_id):
+                self._collections.lock_user_post(principal.user_id, post.post_id)
+                was_saved = self._collections.is_post_saved_by_user(principal.user_id, post.post_id)
+                if self._collections.add_item(target_id, post.post_id) and not was_saved:
                     SocialEvents.publish_post_saved(
                         self._session,
                         post_id=post.post_id,
@@ -180,7 +182,9 @@ class SocialInteractionService:
                     owner_id=default_collection.user_id,
                 ),
             )
-            if self._collections.add_item(default_collection.id, post.post_id):
+            self._collections.lock_user_post(principal.user_id, post.post_id)
+            was_saved = self._collections.is_post_saved_by_user(principal.user_id, post.post_id)
+            if self._collections.add_item(default_collection.id, post.post_id) and not was_saved:
                 SocialEvents.publish_post_saved(
                     self._session,
                     post_id=post.post_id,
@@ -216,7 +220,7 @@ class SocialInteractionService:
                 ResourceRef(resource_id=collection.id, owner_id=collection.user_id),
             )
             target_id = collection.id
-            self._transaction.run(lambda: self._collections.remove_item(target_id, post_id))
+            self._remove_and_emit_if_unsaved(principal.user_id, target_id, post_id)
             return SaveStateData(saved=False, collection_id=target_id)
 
         default_collection = self._collections.find_default(principal.user_id)
@@ -232,5 +236,32 @@ class SocialInteractionService:
             ),
         )
         default_id = default_collection.id
-        self._transaction.run(lambda: self._collections.remove_item(default_id, post_id))
+        self._remove_and_emit_if_unsaved(principal.user_id, default_id, post_id)
         return SaveStateData(saved=False, collection_id=default_id)
+
+    def _remove_and_emit_if_unsaved(self, viewer_id: int, collection_id: int, post_id: int) -> None:
+        def _apply() -> None:
+            self._collections.lock_user_post(viewer_id, post_id)
+            was_saved = self._collections.is_post_saved_by_user(viewer_id, post_id)
+            self._collections.remove_item(collection_id, post_id)
+            if not was_saved:
+                return
+            if self._collections.is_post_saved_by_user(viewer_id, post_id):
+                return
+            authors = self._collections.find_author_ids([post_id])
+            author_id = authors.get(post_id)
+            if author_id is None:
+                visible = self._post_visibility.find_visible(
+                    post_id, viewer_id, excluded_user_ids=frozenset()
+                )
+                author_id = visible.author_id if visible is not None else None
+            if author_id is not None:
+                SocialEvents.publish_post_saved(
+                    self._session,
+                    post_id=post_id,
+                    saver_id=viewer_id,
+                    author_id=author_id,
+                    saved=False,
+                )
+
+        self._transaction.run(_apply)

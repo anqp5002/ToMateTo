@@ -35,16 +35,38 @@ from tomateto.services.discovery.business.nearby_service import NearbyService
 from tomateto.services.discovery.business.random_dish import RandomDishConfig, RandomDishService
 from tomateto.services.discovery.business.search_service import DiscoverySearchService
 from tomateto.services.discovery.business.search_view import SearchViewService
+from tomateto.services.discovery.business.taste_analyzer import TasteAnalyzerService
+from tomateto.services.discovery.business.taste_browse import (
+    FallbackLocalVisibilityGateway,
+    HttpVisibilityBatchGateway,
+    TasteBrowseService,
+    VisibilityBatchGateway,
+)
+from tomateto.services.discovery.business.taste_detail import (
+    HttpTasteSourcesGateway,
+    StaticTasteSourcesGateway,
+    TasteDetailService,
+    TasteSourcesGateway,
+)
+from tomateto.services.discovery.business.taste_profile_events import (
+    TasteEventsService,
+    TasteProfileService,
+)
 from tomateto.services.discovery.business.trending_service import TrendingService
 from tomateto.services.discovery.contracts import BlockLookup, SearchPostCards
 from tomateto.services.discovery.dataaccess.search_details import SearchDetailsRepository
 from tomateto.services.discovery.dataaccess.search_repository import SearchRepository
+from tomateto.services.discovery.dataaccess.taste_repository import (
+    SqlTasteRepository,
+    TasteStore,
+)
 from tomateto.services.discovery.dataaccess.trending_repository import TrendingSnapshotRepository
 from tomateto.services.discovery.federation import schema as discovery_federation_schema
 from tomateto.services.discovery.integration.ai_adapter import AiAdapter, AiProvider
 from tomateto.services.discovery.internal_api import router as discovery_internal_router
 from tomateto.services.discovery.presentation.graphql.random_dish import RandomDishDependencies
 from tomateto.services.discovery.presentation.graphql.search import SearchDependencies
+from tomateto.services.discovery.presentation.graphql.taste import TasteBrowseDependencies
 from tomateto.services.discovery.presentation.graphql.trending import TrendingDependencies
 
 
@@ -180,6 +202,18 @@ def _resolve_social_client(application: FastAPI, signing_key: bytes) -> Internal
         return None
     client = InternalClient(base_url, timeout_s=0.3, signing_key=signing_key)
     application.state.social_internal_client = client
+    return client
+
+
+def _resolve_content_client(application: FastAPI, signing_key: bytes) -> InternalClient | None:
+    configured = getattr(application.state, "content_internal_client", None)
+    if configured is not None:
+        return cast(InternalClient, configured)
+    base_url = os.environ.get("CONTENT_SERVICE_URL", "").strip()
+    if not base_url:
+        return None
+    client = InternalClient(base_url, timeout_s=0.5, signing_key=signing_key)
+    application.state.content_internal_client = client
     return client
 
 
@@ -320,6 +354,55 @@ def create_app(
     application.state.assistant_owner_service_factory = lambda ctx: _assistant(ctx, frozenset())
     application.state.trending_service_factory = _trending_factory
     application.state.search_service_factory = _search_factory
+    application.state.taste_analyzer_service = TasteAnalyzerService()
+
+    def _taste_store(ctx: RequestContext) -> TasteStore:
+        override = getattr(application.state, "taste_store_override", None)
+        if override is not None:
+            return cast(TasteStore, override)
+        return SqlTasteRepository(_session(ctx))
+
+    def _taste_visibility() -> VisibilityBatchGateway:
+        override = getattr(application.state, "taste_visibility_gateway", None)
+        if override is not None:
+            return cast(VisibilityBatchGateway, override)
+        content_client = _resolve_content_client(application, resolved_key)
+        if content_client is not None:
+            return HttpVisibilityBatchGateway(content_client)
+        return FallbackLocalVisibilityGateway()
+
+    def _taste_sources() -> TasteSourcesGateway:
+        override = getattr(application.state, "taste_sources_gateway", None)
+        if override is not None:
+            return cast(TasteSourcesGateway, override)
+        content_client = _resolve_content_client(application, resolved_key)
+        if content_client is not None:
+            return HttpTasteSourcesGateway(content_client)
+        return StaticTasteSourcesGateway({})
+
+    def _taste_browse_factory(ctx: RequestContext) -> TasteBrowseDependencies:
+        svc = TasteBrowseService(
+            _taste_store(ctx),
+            _taste_visibility(),
+            active_clock,
+            signing_key=resolved_key,
+            default_location=(active_config.default_latitude, active_config.default_longitude),
+        )
+        return TasteBrowseDependencies(svc, _excluded(ctx, application, resolved_key))
+
+    application.state.taste_profile_service_factory = lambda ctx: TasteProfileService(
+        _taste_store(ctx), active_clock
+    )
+    application.state.taste_events_service_factory = lambda ctx: TasteEventsService(
+        _taste_store(ctx), active_clock
+    )
+    application.state.taste_browse_service_factory = _taste_browse_factory
+    application.state.taste_detail_service_factory = lambda ctx: TasteDetailService(
+        _taste_store(ctx),
+        _taste_sources(),
+        active_clock,
+        ai_provider=adapter if active_config.provider_url and active_config.provider_key else None,
+    )
 
     @application.get("/health")
     def health() -> dict[str, str]:

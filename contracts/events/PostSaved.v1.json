@@ -1,0 +1,13 @@
+{
+  "id": "6c4e9b2a-1f3d-4a8e-9b7c-2d1e4f6a8b09",
+  "type": "PostSaved",
+  "version": 1,
+  "occurredAt": "2026-12-10T08:07:00Z",
+  "producer": "social",
+  "data": {
+    "postId": "501",
+    "saverId": "30",
+    "authorId": "12",
+    "saved": true
+  }
+}

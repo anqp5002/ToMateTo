@@ -1,0 +1,30 @@
+{
+  "request": {
+    "postIds": ["501"],
+    "purpose": "B9"
+  },
+  "response": {
+    "items": [
+      {
+        "postId": "501",
+        "contentRevision": 7,
+        "dishId": "8",
+        "dishName": "Bún bò",
+        "restaurantId": null,
+        "caption": "Bún bò nấu tại nhà",
+        "feeling": "Nước dùng rất cay nhưng đúng gu mình, mình thích lắm.",
+        "priceRange": null,
+        "recipeVersion": "recipe-501-r7-a1b2c3d4e5f6",
+        "recipe": {
+          "ingredients": ["Bún", "Sa tế", "Ớt lát"],
+          "instructions": [
+            "Chuẩn bị bún",
+            "Nấu nước dùng",
+            "Nêm sa tế vừa ăn",
+            "Dọn ớt riêng"
+          ]
+        }
+      }
+    ]
+  }
+}

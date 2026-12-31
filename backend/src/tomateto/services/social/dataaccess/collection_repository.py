@@ -14,7 +14,7 @@ from __future__ import annotations
 import unicodedata
 from dataclasses import dataclass
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, exists, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -247,6 +247,37 @@ class CollectionRepository:
             )
         ).all()
         return {post_id for (post_id,) in rows}
+
+    def is_post_saved_by_user(self, viewer_id: int, post_id: int) -> bool:
+        """Kiểm tra `post_id` còn nằm trong bất kỳ bộ sưu tập nào của `viewer_id`."""
+        return post_id in self.saved_by_user(viewer_id, [post_id])
+
+    def list_post_ids_in_collection(self, collection_id: int) -> list[int]:
+        """Liệt kê toàn bộ `post_id` trong một bộ sưu tập (sắp xếp ổn định)."""
+        rows = self._session.scalars(
+            select(CollectionItem.post_id)
+            .where(CollectionItem.collection_id == collection_id)
+            .order_by(CollectionItem.post_id.asc())
+        ).all()
+        return [int(pid) for pid in rows]
+
+    def find_author_ids(self, post_ids: list[int]) -> dict[int, int]:
+        """Đọc `author_id` theo `post_id` từ read model `author_posts` của Social."""
+        if not post_ids:
+            return {}
+        rows = self._session.execute(
+            select(AuthorPost.post_id, AuthorPost.author_id).where(AuthorPost.post_id.in_(post_ids))
+        ).all()
+        return {int(pid): int(aid) for pid, aid in rows}
+
+    def lock_user_post(self, user_id: int, post_id: int) -> None:
+        """Khóa cặp `(user_id, post_id)` trong giao dịch hiện tại trên PostgreSQL (D2)."""
+        bind = self._session.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            self._session.execute(
+                text("SELECT pg_advisory_xact_lock(:k1, :k2)"),
+                {"k1": int(user_id) & 0x7FFFFFFF, "k2": int(post_id) & 0x7FFFFFFF},
+            )
 
     def count_items(self, collection_id: int) -> int:
         """Số bài trong bộ (dùng cho test và hiển thị số đếm)."""

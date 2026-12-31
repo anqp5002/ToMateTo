@@ -286,7 +286,13 @@ class PostLifecycleService:
                     self.mark_cleanup([r["media_id"] for r in old if r["id"] not in retained])
             if changed == previous and not image_changed:
                 return previous
-            saved = repo.update(replace(changed, updated_at=self.clock.now()))
+            saved = repo.update(
+                replace(
+                    changed,
+                    updated_at=self.clock.now(),
+                    content_revision=previous.content_revision + 1,
+                )
+            )
             ContentEvents.publish_post_updated(self.session, saved)
             return saved
 

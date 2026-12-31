@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from tomateto.service_kit.consumer_runner import ConsumerRunner
 from tomateto.service_kit.events import Event, EventBus, accept_projection_event, handle_once
 from tomateto.services.discovery.dataaccess.read_model_repo import ReadModelRepository
+from tomateto.services.discovery.dataaccess.taste_repository import SqlTasteRepository
 
 DISCOVERY_CONSUMER = "discovery"
 _PRODUCERS = {
@@ -18,6 +19,7 @@ _PRODUCERS = {
     "PostUpdated": "content",
     "PostDeleted": "content",
     "UserProfileUpdated": "identity",
+    "UserDeactivated": "identity",
     "UserBlocked": "social",
     "PostLiked": "social",
     "PostSaved": "social",
@@ -138,7 +140,13 @@ class DiscoveryEventConsumer:
             self._handle_post_upserted(repo, event, data)
             return
         if event.type == "PostDeleted":
-            repo.delete_post(_require_int(data, "postId"))
+            post_id = _require_int(data, "postId")
+            repo.delete_post(post_id)
+            self._purge_post_taste_if_present(session, post_id)
+            return
+        if event.type == "UserDeactivated":
+            user_id = _require_int(data, "userId")
+            self._purge_user_taste_if_present(session, user_id, event.occurred_at)
             return
         if event.type == "PostLiked":
             post_id = _require_int(data, "postId")
@@ -219,6 +227,24 @@ class DiscoveryEventConsumer:
             created_at=created_at,
             updated_at=event.occurred_at,
         )
+
+    @staticmethod
+    def _has_taste_tables(session: Session) -> bool:
+        from sqlalchemy import text
+
+        return session.execute(text("SELECT to_regclass('taste_profile')")).scalar_one() is not None
+
+    @classmethod
+    def _purge_post_taste_if_present(cls, session: Session, post_id: int) -> None:
+        if cls._has_taste_tables(session):
+            SqlTasteRepository(session).delete_post_taste_data(post_id)
+
+    @classmethod
+    def _purge_user_taste_if_present(
+        cls, session: Session, user_id: int, occurred_at: datetime
+    ) -> None:
+        if cls._has_taste_tables(session):
+            SqlTasteRepository(session).delete_user_data(user_id, occurred_at)
 
 
 def consume_event(

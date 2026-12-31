@@ -321,6 +321,7 @@ posts = sa.Table(
         "recipe_steps", pg.ARRAY(sa.Text()), server_default=sa.text("'{}'::text[]"), nullable=False
     ),
     sa.Column("is_hidden", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    sa.Column("content_revision", sa.Integer(), server_default=sa.text("1"), nullable=False),
     sa.Column(
         "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
     ),
@@ -328,6 +329,7 @@ posts = sa.Table(
         "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
     ),
     sa.PrimaryKeyConstraint("id", name="pk_posts"),
+    sa.CheckConstraint("content_revision >= 1", name="ck_posts_content_revision"),
     sa.CheckConstraint(
         (
             "(latitude IS NULL AND longitude IS NULL) OR (latitude IS NOT NULL AND "

@@ -4,7 +4,7 @@ from pathlib import Path
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.orm import Session
 
-from tomateto.dataaccess.schema import post_images, posts
+from tomateto.dataaccess.schema import dishes, post_images, posts
 from tomateto.services.content.contracts import BlockLookup, ViewerStateLookup
 from tomateto.services.content.dataaccess.common import snapshot, values
 from tomateto.services.content.domain.paging import FeedItem, PageRequest, PageResult, PostCursor
@@ -31,6 +31,29 @@ class PostRepository:
             statement = statement.with_for_update()
         row = self.session.execute(statement).mappings().first()
         return snapshot(PostRecord, row) if row else None
+
+    def find_many_by_ids(self, post_ids: list[int]) -> dict[int, PostRecord]:
+        if not post_ids:
+            return {}
+        rows = self.session.execute(select(posts).where(posts.c.id.in_(post_ids))).mappings().all()
+        return {int(row["id"]): snapshot(PostRecord, row) for row in rows}
+
+    def find_taste_sources(self, post_ids: list[int]) -> dict[int, tuple[PostRecord, str]]:
+        if not post_ids:
+            return {}
+        stmt = (
+            select(posts, dishes.c.name.label("_dish_name"))
+            .join(dishes, dishes.c.id == posts.c.dish_id)
+            .where(posts.c.id.in_(post_ids))
+        )
+        rows = self.session.execute(stmt).mappings().all()
+        result: dict[int, tuple[PostRecord, str]] = {}
+        for row in rows:
+            data = dict(row)
+            dish_name = str(data.pop("_dish_name"))
+            record = snapshot(PostRecord, data)
+            result[record.id] = (record, dish_name)
+        return result
 
     def find_viewable(
         self,

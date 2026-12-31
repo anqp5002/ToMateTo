@@ -22,6 +22,7 @@ EXPECTED_EVENT_TYPES = (
     "PostUpdated",
     "PostDeleted",
     "PostLiked",
+    "PostSaved",
     "UserFollowed",
     "UserBlocked",
 )

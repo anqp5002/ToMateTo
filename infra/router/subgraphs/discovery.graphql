@@ -85,6 +85,10 @@ type Mutation {
   askAssistant(input: AskAssistantInput!): AssistantReply!
   retryAssistant(input: AssistantRetryInput!): AssistantReply!
   useAssistantDraft(messageId: ID!): AssistantDraft!
+  putTasteProfile(input: TasteProfileInput!): TasteProfile!
+  adjustTasteRecipe(input: TasteAdjustmentInput!): TasteAdjustment!
+  discardTasteDraft(draftId: ID!, requestId: ID!): Boolean!
+  recordTasteEvents(events: [TasteEventInput!]!): [TasteReceipt!]!
 }
 
 type NearbyPlace {
@@ -123,6 +127,9 @@ type Query {
   assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection!
   nearbyPlaces(location: LocationInput = null): NearbyPlacesResult!
   randomDish: DishSuggestion
+  myTasteProfile: TasteProfile!
+  tasteBrowse(input: TasteBrowseInput!): TastePage!
+  tasteDetail(input: TasteDetailInput!): TasteDetail!
 }
 
 type Recipe @federation__shareable {
@@ -159,6 +166,168 @@ enum SearchType {
   DISH
   RESTAURANT
   POST
+}
+
+enum TasteAction {
+  IMPRESSION
+  NOT_INTERESTED
+  UNDO_HIDE
+  MATCH
+  MISMATCH
+  JUST_RIGHT
+  TOO_HIGH
+  TOO_LOW
+  RATE_LEVEL
+}
+
+type TasteAdjustment {
+  draftId: ID!
+  recipeVersion: ID!
+  axis: TasteAxis!
+  stepIndex: Int!
+  originalStep: String!
+  suggestion: String!
+}
+
+input TasteAdjustmentInput {
+  requestId: ID!
+  token: ID!
+  recipeVersion: ID!
+  axis: TasteAxis!
+  servings: Int = null
+}
+
+enum TasteAxis {
+  SPICY
+  SWEET
+  SALTY
+  SOUR
+  RICH
+}
+
+input TasteBrowseInput {
+  surface: TasteSurface!
+  sessionId: ID!
+  intent: [TasteOverride!]!
+  query: String = null
+  location: LocationInput = null
+  radiusMeters: Int = null
+  page: PageInput = null
+}
+
+type TasteDetail {
+  token: ID!
+  recipeVersion: ID
+  hints: [TasteHint!]!
+  canAdjust: Boolean!
+  activeDraft: TasteAdjustment
+}
+
+input TasteDetailInput {
+  sessionId: ID!
+  postId: ID!
+  intent: [TasteOverride!]!
+}
+
+input TasteEventInput {
+  eventId: ID!
+  token: ID!
+  action: TasteAction!
+  observedAt: DateTime!
+  draftId: ID = null
+  axis: TasteAxis = null
+  perceivedLevel: Int = null
+}
+
+enum TasteEvidence {
+  INSUFFICIENT
+  LIMITED
+  SUPPORTED
+}
+
+type TasteHint {
+  axis: TasteAxis!
+  ingredientIndex: Int!
+  stepIndex: Int!
+  description: String!
+}
+
+type TasteHit {
+  token: ID!
+  post: Post
+  place: NearbyPlace
+  calibratedAxes: [TasteAxis!]!
+  evidence: TasteEvidence!
+  matchScore: Float
+  reasons: [TasteReason!]!
+  matchedAxes: [TasteAxis!]!
+  missingAxes: [TasteAxis!]!
+}
+
+input TasteOverride {
+  axis: TasteAxis!
+  target: Int!
+  weight: Int!
+  minimum: Int = null
+  maximum: Int = null
+}
+
+type TastePage {
+  requestId: ID!
+  strategy: TasteStrategy!
+  policyVersion: String!
+  usedDefaultLocation: Boolean!
+  hits: [TasteHit!]!
+  pageInfo: PageInfo!
+}
+
+type TastePreference {
+  axis: TasteAxis!
+  target: Int!
+  weight: Int!
+}
+
+input TastePreferenceInput {
+  axis: TasteAxis!
+  target: Int!
+  weight: Int!
+}
+
+type TasteProfile {
+  revision: Int!
+  preferences: [TastePreference!]!
+}
+
+input TasteProfileInput {
+  requestId: ID!
+  expectedRevision: Int!
+  preferences: [TastePreferenceInput!]!
+}
+
+enum TasteReason {
+  SESSION_MATCH
+  PROFILE_MATCH
+  NEW_DISH
+  TRENDING
+  NEARBY
+  LIMITED_EVIDENCE
+}
+
+type TasteReceipt {
+  eventId: ID!
+  accepted: Boolean!
+}
+
+enum TasteStrategy {
+  PERSONALIZED
+  TRENDING
+  EMPTY
+}
+
+enum TasteSurface {
+  FEED
+  SEARCH
+  NEARBY
 }
 
 type TrendingConnection {

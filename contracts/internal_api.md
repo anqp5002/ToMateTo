@@ -9,6 +9,10 @@ qua federation ở gateway.
 | `GET /internal/blocks/{userId}` | social | — | `{"excludedUserIds":["30","41"]}` (hai chiều) | — |
 | `GET /internal/posts/{id}/visible?viewer=30` | content | — | `{"visible":true,"authorId":"12"}` | 404 khi không có bài |
 | `POST /internal/media/consume` | content | `{"uploadId":"u1","ownerId":"12","purpose":"AVATAR"}` | `{"mediaId":"m1","url":"/media/m1.jpg"}` | 422 `{"code":"VALIDATION_FAILED","detailCode":"IMAGE_PURPOSE"}` |
+| `POST /internal/posts/visibility-batch` | content | `{"postIds":["501","502"]}` (1–50 ID chuỗi, không lặp) | `{"items":[{"postId":"501","contentRevision":7}]}` | 401/422/503 `INTEGRATION_UNAVAILABLE` |
+| `POST /internal/posts/taste-sources` | content | `{"postIds":["501"]}` (`J1` service auth hoặc `B9` principal) | `{"items":[{postId,contentRevision,dishId,dishName,restaurantId,caption,feeling,priceRange,recipeVersion,recipe}]}` | 401/403/422 |
+| `POST /internal/social/viewer-post-states` | social | `{"pairs":[{"userId":"1","postId":"501"}]}` (1–50 cặp, service auth hoặc owner) | `{"items":[{"userId":"1","postId":"501","liked":true,"saved":false}]}` | 401/403/422 |
+| `POST /internal/v2/taste/analyze` | discovery | `model.schema.json` v2 request (`requestId`, `source`, `text`, ...) | `model.schema.json` v2 response (`schemaVersion: 2`, `axes`, ...) | 409 `CONFLICT` / 422 / 503 |
 
 ## Luật chung
 

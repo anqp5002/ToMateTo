@@ -264,6 +264,10 @@ type Mutation
   askAssistant(input: AskAssistantInput!): AssistantReply! @join__field(graph: DISCOVERY)
   retryAssistant(input: AssistantRetryInput!): AssistantReply! @join__field(graph: DISCOVERY)
   useAssistantDraft(messageId: ID!): AssistantDraft! @join__field(graph: DISCOVERY)
+  putTasteProfile(input: TasteProfileInput!): TasteProfile! @join__field(graph: DISCOVERY)
+  adjustTasteRecipe(input: TasteAdjustmentInput!): TasteAdjustment! @join__field(graph: DISCOVERY)
+  discardTasteDraft(draftId: ID!, requestId: ID!): Boolean! @join__field(graph: DISCOVERY)
+  recordTasteEvents(events: [TasteEventInput!]!): [TasteReceipt!]! @join__field(graph: DISCOVERY)
   register(input: RegisterInput!): RegistrationPayload! @join__field(graph: IDENTITY)
   verifyRegistration(input: VerifyRegistrationInput!): AuthPayload! @join__field(graph: IDENTITY)
   login(input: LoginInput!): AuthPayload! @join__field(graph: IDENTITY)
@@ -471,6 +475,9 @@ type Query
   assistantHistory(sessionId: ID = null, page: PageInput = null): AssistantMessageConnection! @join__field(graph: DISCOVERY)
   nearbyPlaces(location: LocationInput = null): NearbyPlacesResult! @join__field(graph: DISCOVERY)
   randomDish: DishSuggestion @join__field(graph: DISCOVERY)
+  myTasteProfile: TasteProfile! @join__field(graph: DISCOVERY)
+  tasteBrowse(input: TasteBrowseInput!): TastePage! @join__field(graph: DISCOVERY)
+  tasteDetail(input: TasteDetailInput!): TasteDetail! @join__field(graph: DISCOVERY)
   registrationUsernameAvailable(username: String!): Boolean! @join__field(graph: IDENTITY)
   viewer: User @join__field(graph: IDENTITY)
   myProfile: OwnProfile! @join__field(graph: IDENTITY)
@@ -603,6 +610,210 @@ type SuccessPayload
   @join__type(graph: SOCIAL)
 {
   success: Boolean!
+}
+
+enum TasteAction
+  @join__type(graph: DISCOVERY)
+{
+  IMPRESSION @join__enumValue(graph: DISCOVERY)
+  NOT_INTERESTED @join__enumValue(graph: DISCOVERY)
+  UNDO_HIDE @join__enumValue(graph: DISCOVERY)
+  MATCH @join__enumValue(graph: DISCOVERY)
+  MISMATCH @join__enumValue(graph: DISCOVERY)
+  JUST_RIGHT @join__enumValue(graph: DISCOVERY)
+  TOO_HIGH @join__enumValue(graph: DISCOVERY)
+  TOO_LOW @join__enumValue(graph: DISCOVERY)
+  RATE_LEVEL @join__enumValue(graph: DISCOVERY)
+}
+
+type TasteAdjustment
+  @join__type(graph: DISCOVERY)
+{
+  draftId: ID!
+  recipeVersion: ID!
+  axis: TasteAxis!
+  stepIndex: Int!
+  originalStep: String!
+  suggestion: String!
+}
+
+input TasteAdjustmentInput
+  @join__type(graph: DISCOVERY)
+{
+  requestId: ID!
+  token: ID!
+  recipeVersion: ID!
+  axis: TasteAxis!
+  servings: Int = null
+}
+
+enum TasteAxis
+  @join__type(graph: DISCOVERY)
+{
+  SPICY @join__enumValue(graph: DISCOVERY)
+  SWEET @join__enumValue(graph: DISCOVERY)
+  SALTY @join__enumValue(graph: DISCOVERY)
+  SOUR @join__enumValue(graph: DISCOVERY)
+  RICH @join__enumValue(graph: DISCOVERY)
+}
+
+input TasteBrowseInput
+  @join__type(graph: DISCOVERY)
+{
+  surface: TasteSurface!
+  sessionId: ID!
+  intent: [TasteOverride!]!
+  query: String = null
+  location: LocationInput = null
+  radiusMeters: Int = null
+  page: PageInput = null
+}
+
+type TasteDetail
+  @join__type(graph: DISCOVERY)
+{
+  token: ID!
+  recipeVersion: ID
+  hints: [TasteHint!]!
+  canAdjust: Boolean!
+  activeDraft: TasteAdjustment
+}
+
+input TasteDetailInput
+  @join__type(graph: DISCOVERY)
+{
+  sessionId: ID!
+  postId: ID!
+  intent: [TasteOverride!]!
+}
+
+input TasteEventInput
+  @join__type(graph: DISCOVERY)
+{
+  eventId: ID!
+  token: ID!
+  action: TasteAction!
+  observedAt: DateTime!
+  draftId: ID = null
+  axis: TasteAxis = null
+  perceivedLevel: Int = null
+}
+
+enum TasteEvidence
+  @join__type(graph: DISCOVERY)
+{
+  INSUFFICIENT @join__enumValue(graph: DISCOVERY)
+  LIMITED @join__enumValue(graph: DISCOVERY)
+  SUPPORTED @join__enumValue(graph: DISCOVERY)
+}
+
+type TasteHint
+  @join__type(graph: DISCOVERY)
+{
+  axis: TasteAxis!
+  ingredientIndex: Int!
+  stepIndex: Int!
+  description: String!
+}
+
+type TasteHit
+  @join__type(graph: DISCOVERY)
+{
+  token: ID!
+  post: Post
+  place: NearbyPlace
+  calibratedAxes: [TasteAxis!]!
+  evidence: TasteEvidence!
+  matchScore: Float
+  reasons: [TasteReason!]!
+  matchedAxes: [TasteAxis!]!
+  missingAxes: [TasteAxis!]!
+}
+
+input TasteOverride
+  @join__type(graph: DISCOVERY)
+{
+  axis: TasteAxis!
+  target: Int!
+  weight: Int!
+  minimum: Int = null
+  maximum: Int = null
+}
+
+type TastePage
+  @join__type(graph: DISCOVERY)
+{
+  requestId: ID!
+  strategy: TasteStrategy!
+  policyVersion: String!
+  usedDefaultLocation: Boolean!
+  hits: [TasteHit!]!
+  pageInfo: PageInfo!
+}
+
+type TastePreference
+  @join__type(graph: DISCOVERY)
+{
+  axis: TasteAxis!
+  target: Int!
+  weight: Int!
+}
+
+input TastePreferenceInput
+  @join__type(graph: DISCOVERY)
+{
+  axis: TasteAxis!
+  target: Int!
+  weight: Int!
+}
+
+type TasteProfile
+  @join__type(graph: DISCOVERY)
+{
+  revision: Int!
+  preferences: [TastePreference!]!
+}
+
+input TasteProfileInput
+  @join__type(graph: DISCOVERY)
+{
+  requestId: ID!
+  expectedRevision: Int!
+  preferences: [TastePreferenceInput!]!
+}
+
+enum TasteReason
+  @join__type(graph: DISCOVERY)
+{
+  SESSION_MATCH @join__enumValue(graph: DISCOVERY)
+  PROFILE_MATCH @join__enumValue(graph: DISCOVERY)
+  NEW_DISH @join__enumValue(graph: DISCOVERY)
+  TRENDING @join__enumValue(graph: DISCOVERY)
+  NEARBY @join__enumValue(graph: DISCOVERY)
+  LIMITED_EVIDENCE @join__enumValue(graph: DISCOVERY)
+}
+
+type TasteReceipt
+  @join__type(graph: DISCOVERY)
+{
+  eventId: ID!
+  accepted: Boolean!
+}
+
+enum TasteStrategy
+  @join__type(graph: DISCOVERY)
+{
+  PERSONALIZED @join__enumValue(graph: DISCOVERY)
+  TRENDING @join__enumValue(graph: DISCOVERY)
+  EMPTY @join__enumValue(graph: DISCOVERY)
+}
+
+enum TasteSurface
+  @join__type(graph: DISCOVERY)
+{
+  FEED @join__enumValue(graph: DISCOVERY)
+  SEARCH @join__enumValue(graph: DISCOVERY)
+  NEARBY @join__enumValue(graph: DISCOVERY)
 }
 
 type TrendingConnection

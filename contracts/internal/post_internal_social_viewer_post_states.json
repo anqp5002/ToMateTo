@@ -1,0 +1,20 @@
+{
+  "request": {
+    "pairs": [
+      {
+        "userId": "30",
+        "postId": "501"
+      }
+    ]
+  },
+  "response": {
+    "items": [
+      {
+        "userId": "30",
+        "postId": "501",
+        "liked": true,
+        "saved": true
+      }
+    ]
+  }
+}

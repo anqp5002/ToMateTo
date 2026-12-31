@@ -11,7 +11,12 @@ import httpx
 
 from tomateto.service_kit.errors import IntegrationError, map_http_error
 from tomateto.service_kit.graphql_context import RequestContext
-from tomateto.service_kit.principal import sign, sign_guest_read
+from tomateto.service_kit.principal import (
+    sign,
+    sign_guest_post,
+    sign_guest_read,
+    sign_service_call,
+)
 
 
 class InternalClient:
@@ -56,6 +61,28 @@ class InternalClient:
         """Issue a POST request carrying `x-request-id` and signed `x-principal`."""
         return self._request("POST", path, ctx=ctx, json_body=body)
 
+    def post_public(
+        self, path: str, body: dict[str, Any], *, ctx: RequestContext
+    ) -> dict[str, Any]:
+        """Authenticated user or signed guest POST lookup on an explicitly public endpoint."""
+        return self._request("POST", path, ctx=ctx, json_body=body, allow_guest=True)
+
+    def post_service(
+        self,
+        path: str,
+        body: dict[str, Any],
+        *,
+        service: str,
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Issue an internal service-authenticated POST request (no user principal)."""
+        rid = request_id or str(uuid4())
+        headers = {
+            "x-request-id": rid,
+            "x-principal": sign_service_call(service, path, rid, self._resolve_signing_key()),
+        }
+        return self._send_with_headers("POST", path, headers=headers, json_body=body)
+
     def _request(
         self,
         method: str,
@@ -67,9 +94,20 @@ class InternalClient:
     ) -> dict[str, Any]:
         headers = self._build_headers(ctx)
         if allow_guest and ctx.principal is None:
-            headers["x-principal"] = sign_guest_read(
+            signer = sign_guest_post if method == "POST" else sign_guest_read
+            headers["x-principal"] = signer(
                 path, headers["x-request-id"], self._resolve_signing_key()
             )
+        return self._send_with_headers(method, path, headers=headers, json_body=json_body)
+
+    def _send_with_headers(
+        self,
+        method: str,
+        path: str,
+        *,
+        headers: dict[str, str],
+        json_body: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         # Retry a transient read once within the original budget. A write may
         # already have committed even if its response never reached the caller.
         deadline = monotonic() + self._timeout_s

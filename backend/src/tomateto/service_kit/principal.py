@@ -145,6 +145,52 @@ def verify_guest_read(header: str | None, target: str, request_id: str, key: byt
     )
 
 
+def sign_guest_post(target: str, request_id: str, key: bytes) -> str:
+    """Bind an internal guest POST lookup to its exact path and request ID, never a user."""
+    if not key:
+        raise ValueError("Missing signing key")
+    data = json.dumps(["guest-v1", "POST", target, request_id], separators=(",", ":")).encode()
+    return "guest-post-v1." + _b64url_encode(hmac.digest(key, data, "sha256"))
+
+
+def verify_guest_post(header: str | None, target: str, request_id: str, key: bytes) -> bool:
+    return bool(
+        header
+        and header.isascii()
+        and request_id
+        and hmac.compare_digest(header, sign_guest_post(target, request_id, key))
+    )
+
+
+def sign_service_call(service: str, target: str, request_id: str, key: bytes) -> str:
+    """Sign an internal service-to-service call (e.g. J1 batch jobs or D3 analyzer)."""
+    if not key or not service:
+        raise ValueError("Missing signing key or service name")
+    data = json.dumps(["svc-v1", service, target, request_id], separators=(",", ":")).encode()
+    return f"svc-v1.{service}.{_b64url_encode(hmac.digest(key, data, 'sha256'))}"
+
+
+def verify_service_call(
+    header: str | None,
+    target: str,
+    request_id: str,
+    key: bytes,
+    *,
+    allowed_services: frozenset[str] | None = None,
+) -> str | None:
+    """Verify a signed service-to-service header and return the caller service name."""
+    if not header or not header.isascii() or not request_id or not key:
+        return None
+    parts = header.strip().split(".")
+    if len(parts) != 3 or parts[0] != "svc-v1":
+        return None
+    service = parts[1]
+    if not service or (allowed_services is not None and service not in allowed_services):
+        return None
+    expected = sign_service_call(service, target, request_id, key)
+    return service if hmac.compare_digest(header.strip(), expected) else None
+
+
 def sign_for_test(user_id: int) -> str:
     """Create a signed `x-principal` header for tests using `TEST_KEY`."""
     if type(user_id) is not int or user_id <= 0:

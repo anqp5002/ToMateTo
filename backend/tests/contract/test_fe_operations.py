@@ -12,6 +12,7 @@ from pathlib import Path
 from graphql import GraphQLSyntaxError, OperationDefinitionNode, parse, validate
 
 from tomateto.presentation.graphql.schema import schema
+from tomateto.services.discovery.federation import schema as discovery_schema
 from tomateto.services.notification.app import schema as notification_schema
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -174,6 +175,15 @@ DISCOVERY_OPS = (
     "Conversation",
 )
 NOTIFICATION_OPS = ("Unread",)
+TASTE_OPS = (
+    "MyTaste",
+    "ChangeTaste",
+    "BrowseTaste",
+    "DetailTaste",
+    "AdjustRecipe",
+    "DiscardDraft",
+    "TasteEvents",
+)
 SOCIAL_READ_OPS = ("ReadPostLike",)
 OWNER_PROFILE_OPS = ("OwnProfile", "UpdateProfile", "SetProfileVisibility")
 SPRINT_B_IDENTITY_OPS = (
@@ -200,6 +210,7 @@ def checked_operations(app_lib_dir: Path) -> list[DartGraphQLOperation]:
         SPRINT_A_OPS
         + DISCOVERY_OPS
         + NOTIFICATION_OPS
+        + TASTE_OPS
         + SPRINT_B_IDENTITY_OPS
         + SOCIAL_READ_OPS
         + OWNER_PROFILE_OPS
@@ -211,14 +222,23 @@ def checked_operations(app_lib_dir: Path) -> list[DartGraphQLOperation]:
 
 
 def test_all_fe_operations_are_valid_against_serving_schemas() -> None:
+    from tests.contract.test_supergraph_ops import _subgraph_sdls, compose_supergraph_schema
+
+    composed = compose_supergraph_schema(_subgraph_sdls())
     operations = checked_operations(APP_LIB_DIR)
     failures: list[str] = []
     for op in operations:
         document = parse(op.source)
-        # Notification is served only by its subgraph. The composed schema
-        # is checked independently for every operation in test_supergraph_ops.
-        target = notification_schema if op.name in NOTIFICATION_OPS else schema
-        errors = validate(target._schema, document)
+        # Notification and Taste are served by their federation subgraphs / supergraph.
+        if op.name in NOTIFICATION_OPS:
+            target = notification_schema._schema
+        elif op.name == "BrowseTaste":
+            target = composed
+        elif op.name in TASTE_OPS:
+            target = discovery_schema._schema
+        else:
+            target = schema._schema
+        errors = validate(target, document)
         if errors:
             err_msgs = "; ".join(e.message for e in errors)
             failures.append(f"{op.file} ({op.name}): {err_msgs}")

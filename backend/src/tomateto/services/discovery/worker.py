@@ -20,12 +20,15 @@ from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.job_lock import JobLock
 from tomateto.service_kit.run_relay import build_schema_session_factory
 from tomateto.services.discovery.business.config import AssistantConfig
+from tomateto.services.discovery.business.taste_browse import refresh_taste_snapshot
 from tomateto.services.discovery.business.trending_service import (
     TrendingJobSkippedError,
     TrendingService,
 )
+from tomateto.services.discovery.dataaccess.taste_repository import SqlTasteRepository
 
 JOB_NAME = "refreshTrendingSnapshot"
+TASTE_JOB_NAME = "refreshTasteSnapshot"
 logger = logging.getLogger(__name__)
 
 
@@ -88,6 +91,43 @@ def run_refresh_trending_snapshot(
     logger.info(
         "job=%s status=%s processed=%d",
         JOB_NAME,
+        result.status.value,
+        result.processed,
+    )
+    return result
+
+
+def run_refresh_taste_snapshot(
+    session_factory: Callable[[], Session],
+    *,
+    lock: AdvisoryLock | None = None,
+    clock: Clock | None = None,
+) -> JobResult:
+    """Acquire `pg_try_advisory_lock` and publish a taste snapshot independently (H4)."""
+    active_lock: AdvisoryLock = lock or JobLock(session_factory)
+    active_clock = clock or Clock()
+    result = JobResult(JobStatus.FAILED, 0)
+
+    try:
+        with active_lock.acquire(TASTE_JOB_NAME) as acquired:
+            if not acquired:
+                result = JobResult(JobStatus.SKIPPED, 0)
+            else:
+                session = session_factory()
+                try:
+                    store = SqlTasteRepository(session)
+                    policy = refresh_taste_snapshot(store, clock=active_clock)
+                    session.commit()
+                    rows_count = int(policy.metrics_json.get("snapshotRows", 0))
+                    result = JobResult(JobStatus.SUCCESS, rows_count)
+                finally:
+                    session.close()
+    except Exception:
+        result = JobResult(JobStatus.FAILED, 0)
+
+    logger.info(
+        "job=%s status=%s processed=%d",
+        TASTE_JOB_NAME,
         result.status.value,
         result.processed,
     )

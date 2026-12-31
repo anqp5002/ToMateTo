@@ -33,6 +33,7 @@ from tomateto.services.social.dataaccess.collection_repository import (
 )
 from tomateto.services.social.domain.collection import Collection
 from tomateto.services.social.domain.collection_item import CollectionItem
+from tomateto.services.social.events import SocialEvents
 
 #: Thông điệp cố định khi cố xoá bộ mặc định (SPEC S9 mục 2.4).
 DELETE_DEFAULT_COLLECTION_MESSAGE = "Không thể xoá bộ sưu tập mặc định."
@@ -121,12 +122,35 @@ class CollectionService:
             raise _duplicate_name_error() from exc
 
     def delete(self, collection_id: int, principal: Principal | None) -> None:
-        """Xoá bộ sưu tập thường của chủ; chặn xoá bộ mặc định."""
+        """Xoá bộ sưu tập thường của chủ và phát `PostSaved(saved=false)` cho bài hết lưu."""
         actor = self._require_authenticated(principal)
         collection = self._require_owned_collection(collection_id, actor)
         if collection.is_default:
             raise AuthorizationError(DELETE_DEFAULT_COLLECTION_MESSAGE)
-        self._transaction.run(lambda: self._collections.delete(collection.id))
+
+        def _apply() -> None:
+            post_ids = self._collections.list_post_ids_in_collection(collection.id)
+            for pid in post_ids:
+                self._collections.lock_user_post(actor.user_id, pid)
+            authors = self._collections.find_author_ids(post_ids)
+            self._collections.delete(collection.id)
+            if not post_ids:
+                return
+            still_saved = self._collections.saved_by_user(actor.user_id, post_ids)
+            for pid in post_ids:
+                if pid in still_saved:
+                    continue
+                author_id = authors.get(pid)
+                if author_id is not None:
+                    SocialEvents.publish_post_saved(
+                        self._session,
+                        post_id=pid,
+                        saver_id=actor.user_id,
+                        author_id=author_id,
+                        saved=False,
+                    )
+
+        self._transaction.run(_apply)
 
     def list_collections(
         self,
