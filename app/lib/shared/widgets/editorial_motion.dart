@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
 
-/// Clean vector brand mark (zero emojis in navigation chrome).
+/// Classic ToMateTo tomato brand mark.
 final class EditorialBrandMark extends StatelessWidget {
   const EditorialBrandMark({super.key, this.size = 30});
 
@@ -10,18 +10,15 @@ final class EditorialBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: AppTokens.brand,
-        borderRadius: BorderRadius.circular(AppTokens.innerRadius),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.local_dining_rounded,
-        size: size * 0.6,
-        color: AppTokens.surface,
+      child: Center(
+        child: Text(
+          '🍅',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: size * 0.82, height: 1),
+        ),
       ),
     );
   }
