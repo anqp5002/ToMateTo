@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -80,6 +81,8 @@ class TasteExposureRecord:
     content_revision: int
     expires_at: datetime
     created_at: datetime
+    dish_id: int | None = None
+    intent_targets: Mapping[str, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +152,7 @@ class BrowsePostSeed:
 class TasteStore(Protocol):
     """Persistence contract for Discovery's taste intelligence tables."""
 
+    def commit(self) -> None: ...
     def get_profile(self, owner_id: int) -> TasteProfileRecord: ...
     def save_profile(
         self,
@@ -241,6 +245,9 @@ class SqlTasteRepository:
 
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def commit(self) -> None:
+        self._session.commit()
 
     def get_profile(self, owner_id: int) -> TasteProfileRecord:
         prof = (
@@ -410,18 +417,24 @@ class SqlTasteRepository:
         )
 
     def save_exposure(self, record: TasteExposureRecord) -> None:
+        intent_raw = (
+            json.dumps(dict(record.intent_targets), sort_keys=True)
+            if record.intent_targets
+            else None
+        )
         self._session.execute(
             text(
                 """
                 INSERT INTO taste_exposure (
                     token_hash, request_id, owner_id, session_id, post_id, surface,
                     position, strategy, policy_version, snapshot_id, recipe_version,
-                    content_revision, expires_at, created_at
+                    dish_id, intent_json, content_revision, expires_at, created_at
                 )
                 VALUES (
                     :token_hash, :request_id, :owner_id, :session_id, :post_id, :surface,
                     :position, :strategy, :policy_version, :snapshot_id, :recipe_version,
-                    :content_revision, :expires_at, :created_at
+                    :dish_id, CAST(:intent_json AS jsonb), :content_revision,
+                    :expires_at, :created_at
                 )
                 ON CONFLICT (token_hash) DO NOTHING
                 """
@@ -438,6 +451,8 @@ class SqlTasteRepository:
                 "policy_version": record.policy_version,
                 "snapshot_id": record.snapshot_id,
                 "recipe_version": record.recipe_version,
+                "dish_id": record.dish_id,
+                "intent_json": intent_raw,
                 "content_revision": record.content_revision,
                 "expires_at": record.expires_at,
                 "created_at": record.created_at,
@@ -451,7 +466,7 @@ class SqlTasteRepository:
                     """
                     SELECT token_hash, request_id, owner_id, session_id, post_id, surface,
                            position, strategy, policy_version, snapshot_id, recipe_version,
-                           content_revision, expires_at, created_at
+                           dish_id, intent_json, content_revision, expires_at, created_at
                     FROM taste_exposure WHERE token_hash = :token_hash
                     """
                 ),
@@ -462,6 +477,10 @@ class SqlTasteRepository:
         )
         if row is None:
             return None
+        raw_intent = row["intent_json"]
+        intent_targets: dict[str, int] | None = None
+        if isinstance(raw_intent, dict):
+            intent_targets = {str(k): int(v) for k, v in raw_intent.items()}
         return TasteExposureRecord(
             token_hash=str(row["token_hash"]),
             request_id=str(row["request_id"]),
@@ -474,6 +493,8 @@ class SqlTasteRepository:
             policy_version=str(row["policy_version"]),
             snapshot_id=row["snapshot_id"],
             recipe_version=row["recipe_version"],
+            dish_id=int(row["dish_id"]) if row["dish_id"] is not None else None,
+            intent_targets=intent_targets,
             content_revision=int(row["content_revision"]),
             expires_at=row["expires_at"],
             created_at=row["created_at"],
@@ -1191,11 +1212,22 @@ class SqlTasteRepository:
             ).all()
             trending_ids = {int(r[0]) for r in t_rows}
 
+        norm_q: str | None = None
+        if surface == "SEARCH" and query:
+            scalar_q = self._session.scalar(
+                text(
+                    "SELECT lower(public.unaccent(btrim("
+                    "regexp_replace(:query, '[[:space:]]+', ' ', 'g'))))"
+                ),
+                {"query": unicodedata.normalize("NFC", query)},
+            )
+            norm_q = str(scalar_q) if scalar_q else ""
+
         params: dict[str, Any] = {
             "lim": limit,
             "excluded": list(excluded_user_ids),
             "only_nearby": surface == "NEARBY",
-            "pat": f"%{query.strip().lower()}%" if (surface == "SEARCH" and query) else None,
+            "norm_q": norm_q,
         }
         rows = (
             self._session.execute(
@@ -1220,10 +1252,12 @@ class SqlTasteRepository:
                         )
                       )
                       AND (
-                        :pat IS NULL
-                        OR sd.dish_name_normalized LIKE :pat
-                        OR sd.caption_normalized LIKE :pat
-                        OR lower(coalesce(sd.restaurant_name, '')) LIKE :pat
+                        CAST(:norm_q AS text) IS NULL
+                        OR position(CAST(:norm_q AS text) IN sd.dish_name_normalized) > 0
+                        OR position(CAST(:norm_q AS text) IN sd.caption_normalized) > 0
+                        OR position(
+                            CAST(:norm_q AS text) IN coalesce(rr.name_normalized, '')
+                        ) > 0
                       )
                     ORDER BY sd.created_at DESC, sd.post_id DESC
                     LIMIT :lim
@@ -1270,6 +1304,7 @@ class InMemoryTasteStore:
     """Fast deterministic in-memory `TasteStore` for unit & contract tests (no Postgres needed)."""
 
     def __init__(self) -> None:
+        self.commit_count: int = 0
         self.profiles: dict[int, TasteProfileRecord] = {}
         self.deactivated: set[int] = set()
         self.hides: dict[int, set[int]] = {}
@@ -1527,7 +1562,7 @@ class InMemoryTasteStore:
         limit: int = 120,
     ) -> list[BrowsePostSeed]:
         out: list[BrowsePostSeed] = []
-        q_low = query.strip().casefold() if query else ""
+        q_norm = _fold_vn(query) if query else ""
         for item in self.candidates:
             if item.author_id in excluded_user_ids or item.author_id in self.deactivated:
                 continue
@@ -1535,19 +1570,32 @@ class InMemoryTasteStore:
                 item.restaurant_id is None or item.latitude is None or item.longitude is None
             ):
                 continue
-            if surface == "SEARCH" and q_low:
-                hay = " ".join(
-                    filter(None, [item.dish_name, item.caption or "", item.restaurant_name or ""])
-                ).casefold()
-                if q_low not in hay:
+            if surface == "SEARCH" and q_norm:
+                hay = _fold_vn(
+                    " ".join(
+                        filter(
+                            None, [item.dish_name, item.caption or "", item.restaurant_name or ""]
+                        )
+                    )
+                )
+                if q_norm not in hay:
                     continue
             out.append(item)
             if len(out) >= limit:
                 break
         return out
 
+    def commit(self) -> None:
+        self.commit_count += 1
+
     def list_viewer_known_dishes(self, owner_id: int) -> frozenset[int]:
         return frozenset(self.known_dishes.get(owner_id, set()))
+
+
+def _fold_vn(text_val: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text_val.replace("đ", "d").replace("Đ", "D"))
+    stripped = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    return " ".join(stripped.casefold().split())
 
 
 def utc_now() -> datetime:

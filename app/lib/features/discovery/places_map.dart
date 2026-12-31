@@ -15,9 +15,11 @@ class PlacesMap extends StatelessWidget {
     required this.onSearch,
     this.onOpenPost,
     this.center,
+    this.centerLabel,
   });
   final List<Place> places;
   final Position? center;
+  final String? centerLabel;
   final ValueChanged<String> onSearch;
   final ValueChanged<int>? onOpenPost;
 
@@ -136,7 +138,7 @@ class PlacesMap extends StatelessWidget {
                   child: Text(
                     center == null
                         ? 'Vị trí tương đối của các quán'
-                        : 'Chấm xanh là vị trí của bạn',
+                        : (centerLabel ?? 'Chấm xanh là vị trí của bạn'),
                     textAlign: TextAlign.end,
                   ),
                 ),

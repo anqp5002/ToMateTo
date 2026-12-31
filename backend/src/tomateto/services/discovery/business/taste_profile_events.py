@@ -27,6 +27,7 @@ from tomateto.services.discovery.business.taste_ranking import (
 )
 from tomateto.services.discovery.dataaccess.taste_repository import (
     TasteEventRecord,
+    TasteEvidenceRecord,
     TasteProfileRecord,
     TasteStore,
 )
@@ -136,7 +137,7 @@ class TasteProfileService:
                 ),
             )
 
-        return self._store.save_profile(
+        saved = self._store.save_profile(
             principal.user_id,
             new_revision=current.revision + 1,
             preferences=ordered,
@@ -144,6 +145,8 @@ class TasteProfileService:
             payload_hash=payload_hash,
             now=self._clock.now(),
         )
+        self._store.commit()
+        return saved
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +196,7 @@ class TasteEventsService:
 
         seen_ids: set[str] = set()
         to_persist: list[TasteEventRecord] = []
+        tasting_evidence: list[TasteEvidenceRecord] = []
         side_effects: list[tuple[str, int, str | None, int | None]] = []
         receipts: list[TasteEventReceipt] = []
 
@@ -351,11 +355,44 @@ class TasteEventsService:
             )
             to_persist.append(record)
             side_effects.append((ev.action, exposure.post_id, draft_id, ev.perceived_level))
+            if (
+                is_rated
+                and ev.axis is not None
+                and ev.perceived_level is not None
+                and exposure.dish_id is not None
+            ):
+                tasting_evidence.append(
+                    TasteEvidenceRecord(
+                        source_id=f"rate:{principal.user_id}:{event_id}",
+                        content_revision=exposure.content_revision,
+                        segment_id="tasting",
+                        post_id=exposure.post_id,
+                        dish_id=exposure.dish_id,
+                        axis=ev.axis,
+                        model_version="tasting-v1",
+                        source_kind="TASTING",
+                        author_id=principal.user_id,
+                        present=True,
+                        level=ev.perceived_level,
+                        expected_level=float(ev.perceived_level),
+                        sentiment=None,
+                        level_needs_review=False,
+                        sentiment_needs_review=False,
+                        presence_score=1.0,
+                        level_score=1.0,
+                        sentiment_score=None,
+                        review_status="ACCEPTED",
+                        trusted=False,
+                        created_at=now,
+                    )
+                )
             receipts.append(TasteEventReceipt(event_id=event_id, accepted=True))
 
         # Phase 2: Commit all validated events & immediate side-effects atomically.
         if to_persist:
             self._store.save_events(to_persist)
+            for ev_rec in tasting_evidence:
+                self._store.upsert_evidence(ev_rec, now)
             for action, post_id, draft_id, perceived_level in side_effects:
                 if action == "NOT_INTERESTED":
                     self._store.hide_post(principal.user_id, post_id, now)
@@ -365,5 +402,6 @@ class TasteEventsService:
                     self._store.record_draft_feedback(
                         principal.user_id, draft_id, action, perceived_level, now
                     )
+            self._store.commit()
 
         return receipts

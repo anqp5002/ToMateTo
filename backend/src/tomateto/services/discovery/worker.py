@@ -142,22 +142,36 @@ def run_worker_loop(
     lock: AdvisoryLock | None = None,
     clock: Clock | None = None,
     tags_enabled: bool = False,
+    job: str = "trending",
 ) -> None:
-    """Continuously run `refreshTrendingSnapshot` until `stop_event` is set."""
+    """Continuously run selected Discovery snapshot jobs until `stop_event` is set."""
     stopper = stop_event or ThreadEvent()
     active_clock = clock or Clock()
     while not stopper.is_set():
-        run_refresh_trending_snapshot(
-            session_factory,
-            lock=lock,
-            now=active_clock.now(),
-            tags_enabled=tags_enabled,
-        )
+        if job in {"trending", "all"}:
+            run_refresh_trending_snapshot(
+                session_factory,
+                lock=lock,
+                now=active_clock.now(),
+                tags_enabled=tags_enabled,
+            )
+        if job in {"taste", "all"}:
+            run_refresh_taste_snapshot(
+                session_factory,
+                lock=lock,
+                clock=active_clock,
+            )
         stopper.wait(interval_s)
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run Discovery refreshTrendingSnapshot worker.")
+    parser = argparse.ArgumentParser(description="Run Discovery background snapshot workers.")
+    parser.add_argument(
+        "--job",
+        choices=("trending", "taste", "all"),
+        default="trending",
+        help="Snapshot job to run: trending (default), taste (H4), or all.",
+    )
     parser.add_argument(
         "--schema",
         default=os.environ.get("DISCOVERY_DB_SCHEMA") or "discovery",
@@ -202,18 +216,25 @@ def main(
 
     try:
         if args.once:
-            result = run_refresh_trending_snapshot(
-                sf,
-                lock=lock,
-                tags_enabled=tags_enabled,
-            )
-            return 0 if result.status in {JobStatus.SUCCESS, JobStatus.SKIPPED} else 1
+            ok = True
+            if args.job in {"trending", "all"}:
+                t_res = run_refresh_trending_snapshot(
+                    sf,
+                    lock=lock,
+                    tags_enabled=tags_enabled,
+                )
+                ok = ok and t_res.status in {JobStatus.SUCCESS, JobStatus.SKIPPED}
+            if args.job in {"taste", "all"}:
+                taste_res = run_refresh_taste_snapshot(sf, lock=lock)
+                ok = ok and taste_res.status in {JobStatus.SUCCESS, JobStatus.SKIPPED}
+            return 0 if ok else 1
         run_worker_loop(
             sf,
             interval_s=args.interval,
             stop_event=stop_event,
             lock=lock,
             tags_enabled=tags_enabled,
+            job=args.job,
         )
     except KeyboardInterrupt:
         logger.info("discovery_worker_stopped job=%s", JOB_NAME)

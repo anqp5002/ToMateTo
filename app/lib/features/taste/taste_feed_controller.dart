@@ -47,8 +47,8 @@ final class TasteFeedController extends ChangeNotifier {
 
   Future<void> refresh() => loadMore(replace: true);
 
-  Future<void> loadMore({bool replace = false}) async {
-    if (_busy && !replace) return;
+  Future<void> loadMore({bool replace = false, int autoFollowDepth = 0}) async {
+    if (_busy && !replace && autoFollowDepth == 0) return;
     if (!replace && !_hasNext) return;
     final token = ++_requestToken;
     final expectedGen = session.generation;
@@ -71,6 +71,7 @@ final class TasteFeedController extends ChangeNotifier {
     if (token != _requestToken || expectedGen != session.generation) return;
 
     _busy = false;
+    var added = 0;
     switch (result) {
       case Success<TastePage>(:final value):
         _strategy = value.strategy;
@@ -83,6 +84,7 @@ final class TasteFeedController extends ChangeNotifier {
         for (final hit in value.hits) {
           if (!session.isHidden(hit.post.id) && existing.add(hit.post.id)) {
             _hits.add(hit);
+            added++;
           }
         }
         _failure = null;
@@ -94,6 +96,16 @@ final class TasteFeedController extends ChangeNotifier {
         }
     }
     notifyListeners();
+
+    // Per INTEGRATION.md §1: if every hit on this page was dropped (post==null/hidden),
+    // automatically fetch the next page when available (bounded to prevent loops).
+    if (result is Success<TastePage> &&
+        added == 0 &&
+        _hasNext &&
+        _cursor != null &&
+        autoFollowDepth < 2) {
+      await loadMore(replace: false, autoFollowDepth: autoFollowDepth + 1);
+    }
   }
 
   /// Hide a post immediately across all surfaces & send `NOT_INTERESTED`, returning an undo closure.

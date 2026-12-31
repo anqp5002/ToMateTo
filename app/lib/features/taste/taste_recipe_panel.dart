@@ -31,12 +31,14 @@ final class TasteRecipePanel extends StatefulWidget {
 }
 
 final class _TasteRecipePanelState extends State<TasteRecipePanel> {
+  final TextEditingController _servingsController = TextEditingController();
   TasteDetail? _detail;
   TasteAdjustment? _draft;
   bool _loading = false;
   bool _adjusting = false;
   bool _discarding = false;
   String? _error;
+  String? _servingsError;
   String? _feedbackStatus;
   TasteAxis _rateAxis = TasteAxis.spicy;
   int? _rateLevel;
@@ -61,6 +63,7 @@ final class _TasteRecipePanelState extends State<TasteRecipePanel> {
   @override
   void dispose() {
     widget.session.removeListener(_onSessionChanged);
+    _servingsController.dispose();
     super.dispose();
   }
 
@@ -113,9 +116,22 @@ final class _TasteRecipePanelState extends State<TasteRecipePanel> {
   Future<void> _adjust(TasteHint hint) async {
     final detail = _detail;
     if (detail == null || detail.recipeVersion == null || _adjusting) return;
+    final rawServings = _servingsController.text.trim();
+    int? parsedServings;
+    if (rawServings.isNotEmpty) {
+      final parsed = int.tryParse(rawServings);
+      if (parsed == null || parsed < 1 || parsed > 100) {
+        setState(() {
+          _servingsError = 'Số người ăn phải là số nguyên từ 1 đến 100.';
+        });
+        return;
+      }
+      parsedServings = parsed;
+    }
     setState(() {
       _adjusting = true;
       _error = null;
+      _servingsError = null;
       _feedbackStatus = null;
     });
     final res = await widget.session.gateway.adjustRecipe(
@@ -123,6 +139,7 @@ final class _TasteRecipePanelState extends State<TasteRecipePanel> {
       token: detail.token,
       recipeVersion: detail.recipeVersion!,
       axis: hint.axis,
+      servings: parsedServings,
     );
     if (!mounted) return;
     switch (res) {
@@ -189,6 +206,28 @@ final class _TasteRecipePanelState extends State<TasteRecipePanel> {
     setState(() {
       _feedbackStatus = res is Success<List<TasteReceipt>>
           ? 'Đã ghi nhận phản hồi “$label” cho lần nấu sau.'
+          : 'Chưa gửi được phản hồi. Hệ thống sẽ thử lại khi có mạng.';
+    });
+  }
+
+  Future<void> _sendRecommendationFeedback(
+    TasteAction action,
+    String label,
+  ) async {
+    final detail = _detail;
+    if (detail == null) return;
+    final res = await widget.tracker.sendImmediate(
+      TasteEventDraft(
+        eventId: TasteSessionController.nextRequestId('rec'),
+        token: detail.token,
+        action: action,
+        observedAt: DateTime.now().toUtc(),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _feedbackStatus = res is Success<List<TasteReceipt>>
+          ? 'Đã ghi nhận đánh giá đề xuất “$label”.'
           : 'Chưa gửi được phản hồi. Hệ thống sẽ thử lại khi có mạng.';
     });
   }
@@ -317,7 +356,21 @@ final class _TasteRecipePanelState extends State<TasteRecipePanel> {
                   ),
                 ),
               ),
-              if (detail.canAdjust)
+              if (detail.canAdjust) ...<Widget>[
+                SizedBox(
+                  width: 240,
+                  child: TextField(
+                    controller: _servingsController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      labelText: 'Số người ăn (tùy chọn)',
+                      hintText: 'Để trống để gợi ý định tính',
+                      errorText: _servingsError,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppTokens.space8),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: PrimaryButton(
@@ -328,6 +381,7 @@ final class _TasteRecipePanelState extends State<TasteRecipePanel> {
                     onPressed: _adjusting ? null : () => _adjust(hint),
                   ),
                 ),
+              ],
             ],
             if (_draft case final draft?) ...<Widget>[
               const SizedBox(height: AppTokens.space12),
@@ -415,6 +469,35 @@ final class _TasteRecipePanelState extends State<TasteRecipePanel> {
                 ),
               ),
             ],
+            const Divider(height: AppTokens.space24, color: AppTokens.border),
+            const Text(
+              'Đề xuất này có đúng khẩu vị của bạn không?',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppTokens.ink,
+              ),
+            ),
+            const SizedBox(height: AppTokens.space8),
+            Wrap(
+              spacing: AppTokens.space8,
+              runSpacing: AppTokens.space4,
+              children: <Widget>[
+                ActionChip(
+                  avatar: const Icon(Icons.thumb_up_outlined, size: 16),
+                  label: const Text('Hợp vị'),
+                  onPressed: () =>
+                      _sendRecommendationFeedback(TasteAction.match, 'Hợp vị'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.thumb_down_outlined, size: 16),
+                  label: const Text('Chưa hợp'),
+                  onPressed: () => _sendRecommendationFeedback(
+                    TasteAction.mismatch,
+                    'Chưa hợp',
+                  ),
+                ),
+              ],
+            ),
             const Divider(height: AppTokens.space24, color: AppTokens.border),
             const Text(
               'Chấm vị đã nếm (độc lập, không cần AI)',

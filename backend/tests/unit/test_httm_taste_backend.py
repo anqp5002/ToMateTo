@@ -48,6 +48,7 @@ from tomateto.services.discovery.business.taste_browse import (
     rollback_taste_policy,
 )
 from tomateto.services.discovery.business.taste_detail import (
+    HttpTasteSourcesGateway,
     StaticTasteSourcesGateway,
     TasteDetailService,
     TastePostSource,
@@ -74,6 +75,7 @@ from tomateto.services.discovery.dataaccess.taste_repository import (
     TasteSnapshotEntry,
 )
 from tomateto.services.discovery.integration.ai_adapter import AiAdapterFake, AiCompletion
+from tomateto.services.discovery.worker import _build_parser as build_worker_parser
 
 
 class FixedClock(Clock):
@@ -1044,3 +1046,233 @@ def test_grounded_hints_preserves_original_step_index_with_blank_lines() -> None
     assert len(hints) == 1
     assert hints[0].ingredient_index == 1
     assert hints[0].step_index == 2
+
+
+def test_p0_audit_fixes_commits_session_intent_tasting_loop_and_j1_auth() -> None:
+    """Verify every P0/P1 audit fix: commits, VN search fold, session intent on AdjustRecipe,
+    unapproved SUPPORTED guard, RATE_LEVEL->TASTING evidence loop, J1 service auth, worker CLI."""
+    now = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+    clock = FixedClock(now)
+    store = InMemoryTasteStore()
+    p1 = Principal(user_id=10, jti=uuid4(), version=0)
+    p2 = Principal(user_id=20, jti=uuid4(), version=0)
+
+    # P0-1: Profile save commits cleanly
+    prof_svc = TasteProfileService(store, clock)
+    prof_svc.put_taste_profile(
+        p1,
+        request_id="req-lan-1",
+        expected_revision=0,
+        preferences=[TastePreferenceSpec(axis="SPICY", target=2, weight=3)],
+    )
+    assert store.commit_count == 1
+
+    # P0-2 & P0-4: Accent-insensitive VN SEARCH & unapproved policy must NEVER emit SUPPORTED
+    store.candidates.append(
+        BrowsePostSeed(
+            post_id=501,
+            author_id=99,
+            dish_id=8,
+            dish_name="Bún bò Huế",
+            caption="Nước dùng đậm đà",
+            restaurant_id=None,
+            restaurant_name=None,
+            latitude=None,
+            longitude=None,
+            created_at=now,
+        )
+    )
+    store.save_snapshot_rows(
+        [
+            TasteSnapshotEntry(
+                snapshot_id="snap-unapproved",
+                post_id=501,
+                content_revision=7,
+                axis="SPICY",
+                dish_id=8,
+                restaurant_id=None,
+                recipe_version="rv-501",
+                mean_level=2.0,
+                trusted=True,
+                sample_count=5,
+                effective_n=5.0,
+                std_dev=0.2,
+            )
+        ],
+        now,
+    )
+    store.save_policy(
+        TastePolicyRecord(
+            version="H-3.1-draft",
+            active_snapshot_id="snap-unapproved",
+            previous_version=None,
+            is_active=True,
+            metrics_json={},
+            reason="unapproved",
+            approved_by=None,
+        ),
+        now,
+    )
+    browse_svc = TasteBrowseService(store, FallbackLocalVisibilityGateway({501: 7}), clock)
+    unapproved_page = browse_svc.browse(
+        TasteBrowseRequest(
+            surface="SEARCH",
+            session_id="s-lan",
+            intent=(),
+            query="bun bo",
+        ),
+        ctx=_ctx(None, "r-search-1", principal=p1, clock=clock),
+    )
+    assert len(unapproved_page.hits) == 1
+    assert unapproved_page.hits[0].evidence == "LIMITED"
+    assert store.commit_count == 2
+
+    # Approving policy enables SUPPORTED when all selected axes are trusted
+    store.save_policy(
+        TastePolicyRecord(
+            version="H-3.1-approved",
+            active_snapshot_id="snap-unapproved",
+            previous_version="H-3.1-draft",
+            is_active=True,
+            metrics_json={},
+            reason="approved",
+            approved_by="qa-lead",
+        ),
+        now,
+    )
+    approved_page = browse_svc.browse(
+        TasteBrowseRequest(
+            surface="SEARCH",
+            session_id="s-lan",
+            intent=(),
+            query="bún bò",
+        ),
+        ctx=_ctx(None, "r-search-2", principal=p1, clock=clock),
+    )
+    assert approved_page.hits[0].evidence == "SUPPORTED"
+
+    # P0-3: Lan's saved profile SPICY=2 + session intent SPICY=1 -> adjust_recipe MUST reduce
+    rv = "recipe-501-r7"
+    src_map = {
+        501: TastePostSource(
+            post_id=501,
+            content_revision=7,
+            dish_id=8,
+            dish_name="Bún bò Huế",
+            restaurant_id=None,
+            caption="Bún bò nấu nhà",
+            feeling="Cay ngon",
+            price_range=None,
+            recipe_version=rv,
+            ingredients=("Bún", "Sa tế", "Ớt lát"),
+            instructions=(
+                "Chuẩn bị bún",
+                "Nấu nước dùng",
+                "Nêm sa tế vừa ăn",
+                "Dọn ớt riêng",
+            ),
+        )
+    }
+    detail_svc = TasteDetailService(store, StaticTasteSourcesGateway(src_map), clock)
+    detail = detail_svc.taste_detail(
+        p1,
+        session_id="s-lan",
+        post_id=501,
+        intent=(TastePreferenceSpec(axis="SPICY", target=1, weight=3),),
+        ctx=_ctx(None, "r-det-1", principal=p1, clock=clock),
+    )
+    before_commits = store.commit_count
+    adj = detail_svc.adjust_recipe(
+        p1,
+        request_id="req-adj-lan",
+        token=detail.token,
+        recipe_version=rv,
+        axis="SPICY",
+        servings=4,
+        ctx=_ctx(None, "r-adj-1", principal=p1, clock=clock),
+    )
+    assert "giảm" in adj.suggestion.lower()
+    assert store.commit_count == before_commits + 1
+
+    # P0-6: RATE_LEVEL ingests TASTING evidence directly into refresh_taste_snapshot & bias
+    events_svc = TasteEventsService(store, clock)
+    detail_p2 = detail_svc.taste_detail(
+        p2,
+        session_id="s-p2",
+        post_id=501,
+        intent=(),
+        ctx=_ctx(None, "r-det-2", principal=p2, clock=clock),
+    )
+    events_svc.record_events(
+        p1,
+        [
+            TasteEventCommand(
+                event_id="ev-rate-p1",
+                token=detail.token,
+                action="RATE_LEVEL",
+                observed_at=now,
+                axis="SPICY",
+                perceived_level=3,
+            )
+        ],
+    )
+    events_svc.record_events(
+        p2,
+        [
+            TasteEventCommand(
+                event_id="ev-rate-p2",
+                token=detail_p2.token,
+                action="RATE_LEVEL",
+                observed_at=now,
+                axis="SPICY",
+                perceived_level=1,
+            )
+        ],
+    )
+    tasting_rows = [ev for ev in store.list_accepted_evidence() if ev.source_kind == "TASTING"]
+    assert len(tasting_rows) == 2
+    snap_policy = refresh_taste_snapshot(store, clock=clock)
+    assert snap_policy.active_snapshot_id is not None
+    snap_rows = store.load_snapshot_for_posts(snap_policy.active_snapshot_id, [501])[501]
+    assert snap_rows[0].sample_count == 2
+    assert snap_rows[0].mean_level == pytest.approx(2.0)
+
+    # P0-5: HttpTasteSourcesGateway routes J1 through post_service and B9 through post_public
+    calls: list[tuple[str, str]] = []
+
+    class _FakeClient:
+        def post_service(
+            self,
+            path: str,
+            payload: dict[str, Any],
+            *,
+            service: str,
+            request_id: str | None = None,
+        ) -> dict[str, Any]:
+            _ = (payload, request_id)
+            calls.append(("service:" + service, path))
+            return {"items": []}
+
+        def post_public(
+            self,
+            path: str,
+            payload: dict[str, Any],
+            *,
+            ctx: RequestContext,
+        ) -> dict[str, Any]:
+            _ = (payload, ctx)
+            calls.append(("public", path))
+            return {"items": []}
+
+    gw = HttpTasteSourcesGateway(_FakeClient())  # type: ignore[arg-type]
+    gw.fetch_post_source(501, ctx=_ctx(None, "r-j1", principal=None, clock=clock), purpose="J1")
+    gw.fetch_post_source(501, ctx=_ctx(None, "r-b9", principal=p1, clock=clock), purpose="B9")
+    assert calls == [
+        ("service:j1", "/internal/posts/taste-sources"),
+        ("public", "/internal/posts/taste-sources"),
+    ]
+
+    # P1-5: Worker CLI supports --job taste / all
+    parsed = build_worker_parser().parse_args(["--job", "taste", "--once"])
+    assert parsed.job == "taste"
+    assert parsed.once is True

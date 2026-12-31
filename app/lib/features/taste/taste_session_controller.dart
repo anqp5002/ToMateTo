@@ -135,15 +135,14 @@ final class TasteSessionController extends ChangeNotifier {
   }
 
   void markHidden(String postId) {
+    // Prune immediately across all surfaces without bumping generation so page 2 keeps scroll offset.
     if (_hiddenPostIds.add(postId)) {
-      _generation++;
       notifyListeners();
     }
   }
 
   void undoHidden(String postId) {
     if (_hiddenPostIds.remove(postId)) {
-      _generation++;
       notifyListeners();
     }
   }

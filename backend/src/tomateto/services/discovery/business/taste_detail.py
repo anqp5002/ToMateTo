@@ -140,11 +140,19 @@ class HttpTasteSourcesGateway:
     def fetch_post_source(
         self, post_id: int, *, ctx: RequestContext, purpose: str = "B9"
     ) -> TastePostSource | None:
-        payload = self._client.post_public(
-            "/internal/posts/taste-sources",
-            {"postIds": [str(post_id)], "purpose": purpose},
-            ctx=ctx,
-        )
+        if purpose == "J1":
+            payload = self._client.post_service(
+                "/internal/posts/taste-sources",
+                {"postIds": [str(post_id)], "purpose": "J1"},
+                service="j1",
+                request_id=ctx.request_id,
+            )
+        else:
+            payload = self._client.post_public(
+                "/internal/posts/taste-sources",
+                {"postIds": [str(post_id)], "purpose": purpose},
+                ctx=ctx,
+            )
         items = payload.get("items")
         if not isinstance(items, list):
             raise IntegrationError("Phản hồi nguồn bài viết không hợp lệ.")
@@ -382,6 +390,7 @@ class TasteDetailService:
         policy_version = policy.version if policy is not None else POLICY_VERSION_DEFAULT
 
         raw_token = f"td1_{secrets.token_urlsafe(18)}"
+        intent_targets = {ax: spec.target for ax, spec in intent_map.items()}
         self._store.save_exposure(
             TasteExposureRecord(
                 token_hash=hash_token(raw_token),
@@ -395,11 +404,14 @@ class TasteDetailService:
                 policy_version=policy_version,
                 snapshot_id=policy.active_snapshot_id if policy is not None else None,
                 recipe_version=source.recipe_version,
+                dish_id=source.dish_id,
+                intent_targets=intent_targets or None,
                 content_revision=source.content_revision,
                 expires_at=now + DETAIL_TOKEN_TTL,
                 created_at=now,
             )
         )
+        self._store.commit()
 
         active_draft: TasteAdjustmentView | None = None
         if source.recipe_version is not None:
@@ -509,6 +521,14 @@ class TasteDetailService:
 
         profile = self._store.get_profile(principal.user_id)
         effective_prefs = {p.axis: p for p in profile.preferences}
+        # Preserve temporary session intent captured on the detail token (overrides saved profile).
+        if exposure.intent_targets:
+            for ax, target_val in exposure.intent_targets.items():
+                if ax in TASTE_AXIS_SET and 0 <= target_val <= 4:
+                    prev_weight = effective_prefs[ax].weight if ax in effective_prefs else 3
+                    effective_prefs[ax] = TastePreferenceSpec(
+                        axis=ax, target=target_val, weight=prev_weight
+                    )
         if axis not in effective_prefs:
             effective_prefs[axis] = TastePreferenceSpec(axis=axis, target=1, weight=3)
 
@@ -596,6 +616,7 @@ class TasteDetailService:
                 created_at=now,
             )
             self._store.save_draft(draft, now)
+            self._store.commit()
             return TasteAdjustmentView(
                 draft_id=draft.draft_id,
                 recipe_version=draft.recipe_version,
@@ -633,6 +654,7 @@ class TasteDetailService:
                 "Bản điều chỉnh không tồn tại hoặc không thuộc tài khoản của bạn.",
                 code=NOT_AVAILABLE,
             )
+        self._store.commit()
         return True
 
     @staticmethod

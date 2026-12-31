@@ -241,7 +241,7 @@ final class TasteRepository implements TasteGateway {
           'intent': <JsonMap>[for (final o in intent) o.toJson()],
         },
       },
-      auth: AuthMode.optional,
+      auth: AuthMode.required,
     );
     return _decode(res, (data) => _parseDetail(data['tasteDetail']));
   }
@@ -303,7 +303,7 @@ final class TasteRepository implements TasteGateway {
       variables: <String, Object?>{
         'events': <JsonMap>[for (final ev in events) ev.toJson()],
       },
-      auth: AuthMode.optional,
+      auth: AuthMode.required,
     );
     return _decode(res, (data) {
       final raw = data['recordTasteEvents'];

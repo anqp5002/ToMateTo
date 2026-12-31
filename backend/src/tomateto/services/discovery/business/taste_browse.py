@@ -243,7 +243,7 @@ class TasteBrowseService:
         *,
         signing_key: bytes = TEST_KEY,
         default_location: tuple[float, float] = DEFAULT_LOCATION,
-        evidence_threshold_approved: bool = True,
+        evidence_threshold_approved: bool | None = None,
     ) -> None:
         self._store = store
         self._visibility = visibility
@@ -421,13 +421,19 @@ class TasteBrowseService:
 
         # Fallback: when user has no prefs OR no snapshot evidence exists (and no hard filter),
         # serve filtered TRENDING (still ACL-checked, hidden-filtered, geo/query-filtered!).
+        # Per PROTOCOL.md §1: never emit SUPPORTED until policy threshold is explicitly approved.
+        threshold_approved = (
+            self._evidence_threshold_approved
+            if self._evidence_threshold_approved is not None
+            else bool(policy is not None and policy.approved_by)
+        )
         outcome = rank_candidates(
             profile=profile_prefs,
             intent=req.intent,
             candidates=candidates,
             surface=req.surface,
             viewer_biases=viewer_biases,
-            evidence_threshold_approved=self._evidence_threshold_approved,
+            evidence_threshold_approved=threshold_approved,
             policy_version=policy_version,
         )
 
@@ -477,6 +483,7 @@ class TasteBrowseService:
                     policy_version=policy_version,
                     snapshot_id=snapshot_id,
                     recipe_version=None,
+                    dish_id=hit.candidate.dish_id,
                     content_revision=hit.candidate.content_revision,
                     expires_at=now + TOKEN_TTL,
                     created_at=now,
@@ -513,6 +520,8 @@ class TasteBrowseService:
                     missing_axes=hit.missing_axes,
                 )
             )
+        if views:
+            self._store.commit()
 
         end_cursor = (
             _sign_cursor(

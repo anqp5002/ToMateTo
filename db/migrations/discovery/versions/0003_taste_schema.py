@@ -17,9 +17,7 @@ def upgrade() -> None:
     op.create_table(
         "taste_profile",
         sa.Column("owner_id", sa.BigInteger(), autoincrement=False, nullable=False),
-        sa.Column(
-            "revision", sa.Integer(), server_default=sa.text("0"), nullable=False
-        ),
+        sa.Column("revision", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("last_request_id", sa.Text(), nullable=True),
         sa.Column("last_payload_hash", sa.Text(), nullable=True),
         sa.Column("last_response_json", pg.JSONB, nullable=True),
@@ -100,9 +98,7 @@ def upgrade() -> None:
             server_default=sa.text("'ACCEPTED'"),
             nullable=False,
         ),
-        sa.Column(
-            "trusted", sa.Boolean(), server_default=sa.text("false"), nullable=False
-        ),
+        sa.Column("trusted", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -157,15 +153,9 @@ def upgrade() -> None:
         sa.Column("restaurant_id", sa.BigInteger(), nullable=True),
         sa.Column("recipe_version", sa.Text(), nullable=True),
         sa.Column("mean_level", sa.Double(), nullable=False),
-        sa.Column(
-            "trusted", sa.Boolean(), server_default=sa.text("false"), nullable=False
-        ),
-        sa.Column(
-            "sample_count", sa.Integer(), server_default=sa.text("0"), nullable=False
-        ),
-        sa.Column(
-            "effective_n", sa.Double(), server_default=sa.text("0"), nullable=False
-        ),
+        sa.Column("trusted", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column("sample_count", sa.Integer(), server_default=sa.text("0"), nullable=False),
+        sa.Column("effective_n", sa.Double(), server_default=sa.text("0"), nullable=False),
         sa.Column("std_dev", sa.Double(), server_default=sa.text("0"), nullable=False),
         sa.Column(
             "created_at",
@@ -198,13 +188,13 @@ def upgrade() -> None:
         sa.Column("session_id", sa.Text(), nullable=False),
         sa.Column("post_id", sa.BigInteger(), nullable=False),
         sa.Column("surface", sa.Text(), nullable=False),
-        sa.Column(
-            "position", sa.Integer(), server_default=sa.text("0"), nullable=False
-        ),
+        sa.Column("position", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("strategy", sa.Text(), nullable=False),
         sa.Column("policy_version", sa.Text(), nullable=False),
         sa.Column("snapshot_id", sa.Text(), nullable=True),
         sa.Column("recipe_version", sa.Text(), nullable=True),
+        sa.Column("dish_id", sa.BigInteger(), nullable=True),
+        sa.Column("intent_json", pg.JSONB, nullable=True),
         sa.Column(
             "content_revision",
             sa.Integer(),
@@ -284,9 +274,7 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.Column(
-            "server_seq", sa.BigInteger(), sa.Identity(always=False), nullable=False
-        ),
+        sa.Column("server_seq", sa.BigInteger(), sa.Identity(always=False), nullable=False),
         sa.PrimaryKeyConstraint("owner_id", "post_id", name="pk_taste_hide"),
     )
 
@@ -295,18 +283,10 @@ def upgrade() -> None:
         sa.Column("owner_id", sa.BigInteger(), nullable=False),
         sa.Column("axis", sa.Text(), nullable=False),
         sa.Column("bias_version", sa.Text(), nullable=False),
-        sa.Column(
-            "bias_value", sa.Double(), server_default=sa.text("0"), nullable=False
-        ),
-        sa.Column(
-            "shared_count", sa.Integer(), server_default=sa.text("0"), nullable=False
-        ),
-        sa.Column(
-            "lambda_param", sa.Double(), server_default=sa.text("5.0"), nullable=False
-        ),
-        sa.Column(
-            "calibrated", sa.Boolean(), server_default=sa.text("false"), nullable=False
-        ),
+        sa.Column("bias_value", sa.Double(), server_default=sa.text("0"), nullable=False),
+        sa.Column("shared_count", sa.Integer(), server_default=sa.text("0"), nullable=False),
+        sa.Column("lambda_param", sa.Double(), server_default=sa.text("5.0"), nullable=False),
+        sa.Column("calibrated", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.Column("validation_mae_before", sa.Double(), nullable=True),
         sa.Column("validation_mae_after", sa.Double(), nullable=True),
         sa.Column("data_cutoff_at", sa.DateTime(timezone=True), nullable=False),
@@ -316,9 +296,7 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.PrimaryKeyConstraint(
-            "owner_id", "axis", "bias_version", name="pk_taste_user_bias"
-        ),
+        sa.PrimaryKeyConstraint("owner_id", "axis", "bias_version", name="pk_taste_user_bias"),
         sa.CheckConstraint(_AXES_CHECK, name="ck_taste_user_bias_axis"),
         sa.CheckConstraint("shared_count >= 0", name="ck_taste_user_bias_shared"),
     )
@@ -335,9 +313,7 @@ def upgrade() -> None:
             server_default=sa.text("0"),
             nullable=False,
         ),
-        sa.Column(
-            "session_count", sa.Integer(), server_default=sa.text("0"), nullable=False
-        ),
+        sa.Column("session_count", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("last_signal_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column(
             "updated_at",
@@ -348,9 +324,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint(
             "owner_id", "dish_id", "policy_version", name="pk_taste_user_affinity"
         ),
-        sa.CheckConstraint(
-            "session_count >= 0", name="ck_taste_user_affinity_sessions"
-        ),
+        sa.CheckConstraint("session_count >= 0", name="ck_taste_user_affinity_sessions"),
     )
 
     op.create_table(
@@ -382,9 +356,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("owner_id", "draft_id", name="pk_taste_draft"),
-        sa.UniqueConstraint(
-            "owner_id", "request_id", name="uq_taste_draft_owner_request"
-        ),
+        sa.UniqueConstraint("owner_id", "request_id", name="uq_taste_draft_owner_request"),
         sa.CheckConstraint(_AXES_CHECK, name="ck_taste_draft_axis"),
         sa.CheckConstraint("step_index >= 0", name="ck_taste_draft_step_index"),
     )
@@ -400,9 +372,7 @@ def upgrade() -> None:
         sa.Column("version", sa.Text(), nullable=False),
         sa.Column("active_snapshot_id", sa.Text(), nullable=True),
         sa.Column("previous_version", sa.Text(), nullable=True),
-        sa.Column(
-            "is_active", sa.Boolean(), server_default=sa.text("false"), nullable=False
-        ),
+        sa.Column("is_active", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.Column(
             "metrics_json",
             pg.JSONB,

@@ -576,6 +576,9 @@ class _NearbyPanelState extends State<NearbyPanel> {
                         PlacesMap(
                           places: mapPlaces,
                           center: page.usedDefaultLocation ? null : _center,
+                          centerLabel: _manualArea != null
+                              ? 'Chấm xanh là tâm ${_manualArea!.label}'
+                              : null,
                           onSearch: widget.onSearch,
                           onOpenPost: widget.onOpenPost == null
                               ? null
@@ -723,6 +726,9 @@ class _NearbyPanelState extends State<NearbyPanel> {
                         PlacesMap(
                           places: data.places,
                           center: data.defaultLocation ? null : _center,
+                          centerLabel: _manualArea != null
+                              ? 'Chấm xanh là tâm ${_manualArea!.label}'
+                              : null,
                           onSearch: widget.onSearch,
                         ),
                   ),

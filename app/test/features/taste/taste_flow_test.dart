@@ -22,6 +22,7 @@ import 'package:tomateto/features/profile/profile_repository.dart';
 import 'package:tomateto/features/profile/profile_screen.dart';
 import 'package:tomateto/features/taste/taste_editor_screen.dart';
 import 'package:tomateto/features/taste/taste_events.dart';
+import 'package:tomateto/features/taste/taste_feed_controller.dart';
 import 'package:tomateto/features/taste/taste_models.dart';
 import 'package:tomateto/features/taste/taste_repository.dart';
 import 'package:tomateto/features/taste/taste_session_controller.dart';
@@ -108,7 +109,10 @@ final class _FakeTasteGateway implements TasteGateway {
   List<TasteHit> nearbyHits = <TasteHit>[];
   TasteDetail? detailResponse;
   int adjustCalls = 0;
+  int? lastAdjustServings;
   int discardCalls = 0;
+  int browseCalls = 0;
+  List<TastePage>? scriptedFeedPages;
   final List<TasteEventDraft> recordedEvents = <TasteEventDraft>[];
   final List<List<TasteOverride>> seenIntents = <List<TasteOverride>>[];
 
@@ -148,6 +152,12 @@ final class _FakeTasteGateway implements TasteGateway {
     String? after,
   }) async {
     seenIntents.add(List<TasteOverride>.from(intent));
+    browseCalls++;
+    if (surface == TasteSurface.feed &&
+        scriptedFeedPages != null &&
+        scriptedFeedPages!.isNotEmpty) {
+      return Result.success(scriptedFeedPages!.removeAt(0));
+    }
     final list = switch (surface) {
       TasteSurface.feed => feedHits,
       TasteSurface.search => searchHits,
@@ -200,6 +210,7 @@ final class _FakeTasteGateway implements TasteGateway {
     int? servings,
   }) async {
     adjustCalls++;
+    lastAdjustServings = servings;
     return Result.success(
       TasteAdjustment(
         draftId: 'drf-1',
@@ -602,18 +613,27 @@ void main() {
       expect(find.text('Cay · Bước 3'), findsOneWidget);
       expect(find.text('Gợi ý điều chỉnh bằng AI'), findsOneWidget);
 
-      // Explicit tap invokes AdjustRecipe and shows diff
+      final pageScroll = find.byType(Scrollable).first;
+
+      // Explicit tap invokes AdjustRecipe with optional servings and shows diff
       await tester.scrollUntilVisible(
         find.text('Gợi ý điều chỉnh bằng AI'),
         200,
+        scrollable: pageScroll,
       );
+      await tester.enterText(find.byType(TextField), '4');
       await tester.tap(find.text('Gợi ý điều chỉnh bằng AI'));
       await tester.pumpAndSettle();
       expect(tasteGateway.adjustCalls, 1);
+      expect(tasteGateway.lastAdjustServings, 4);
       expect(find.textContaining('Bước gốc: Nêm sa tế vừa ăn'), findsOneWidget);
 
       // Post-cook feedback & Discard draft
-      await tester.scrollUntilVisible(find.text('Vẫn quá cay'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Vẫn quá cay'),
+        200,
+        scrollable: pageScroll,
+      );
       await tester.tap(find.text('Vẫn quá cay'));
       await tester.pumpAndSettle();
       expect(
@@ -625,8 +645,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(tasteGateway.discardCalls, 1);
 
+      // Recommendation MATCH feedback (P1-2)
+      await tester.scrollUntilVisible(
+        find.text('Hợp vị'),
+        200,
+        scrollable: pageScroll,
+      );
+      await tester.tap(find.text('Hợp vị'));
+      await tester.pumpAndSettle();
+      expect(
+        tasteGateway.recordedEvents.any((e) => e.action == TasteAction.match),
+        isTrue,
+      );
+
       // Standalone RATE_LEVEL 0 (distinct from unrated)
-      await tester.scrollUntilVisible(find.text('Gửi mức đã nếm'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Gửi mức đã nếm'),
+        200,
+        scrollable: pageScroll,
+      );
       await tester.tap(find.text('0').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Gửi mức đã nếm'));
@@ -640,4 +677,57 @@ void main() {
       session.dispose();
     },
   );
+
+  test('P1-3: markHidden preserves generation/scroll & TasteFeedController auto-follows emptied page', () async {
+    final post2 = _samplePost(id: 'p-2', dishName: 'Bún bò trang 2');
+    final gateway = _FakeTasteGateway()
+      ..scriptedFeedPages = <TastePage>[
+        const TastePage(
+          requestId: 'r-1',
+          strategy: TasteStrategy.personalized,
+          policyVersion: 'H-3.1',
+          usedDefaultLocation: false,
+          hits: <TasteHit>[],
+          endCursor: 'cur-1',
+          hasNextPage: true,
+        ),
+        TastePage(
+          requestId: 'r-2',
+          strategy: TasteStrategy.personalized,
+          policyVersion: 'H-3.1',
+          usedDefaultLocation: false,
+          hits: <TasteHit>[
+            TasteHit(
+              token: 'tok-2',
+              post: post2,
+              evidence: TasteEvidence.limited,
+              matchScore: 90,
+              reasons: const <TasteReason>[TasteReason.sessionMatch],
+              matchedAxes: const <TasteAxis>[TasteAxis.spicy],
+              missingAxes: const <TasteAxis>[],
+              calibratedAxes: const <TasteAxis>[],
+            ),
+          ],
+          hasNextPage: false,
+        ),
+      ];
+    final session = TasteSessionController(gateway: gateway);
+    session.syncAccount('1');
+    final tracker = TasteEventTracker(session: session);
+    final feedCtrl = TasteFeedController(session: session, tracker: tracker);
+
+    await feedCtrl.refresh();
+    expect(gateway.browseCalls, 2);
+    expect(feedCtrl.hits.map((h) => h.post.id), <String>['p-2']);
+
+    final genBeforeHide = session.generation;
+    final callsBeforeHide = gateway.browseCalls;
+    await feedCtrl.hideHit(feedCtrl.hits.first);
+    expect(session.generation, genBeforeHide);
+    expect(gateway.browseCalls, callsBeforeHide);
+    expect(feedCtrl.hits, isEmpty);
+
+    feedCtrl.dispose();
+    session.dispose();
+  });
 }

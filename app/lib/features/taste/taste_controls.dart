@@ -86,6 +86,12 @@ final class TasteIntentBar extends StatelessWidget {
                   label: const Text('Xóa lựa chọn'),
                   onPressed: session.clearIntent,
                 ),
+                const SizedBox(width: AppTokens.space8),
+                ActionChip(
+                  avatar: const Icon(Icons.restart_alt_rounded, size: 17),
+                  label: const Text('Kết thúc phiên'),
+                  onPressed: session.resetTemporarySession,
+                ),
               ],
             ],
           ),
@@ -303,7 +309,11 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
                 ),
                 const SizedBox(height: AppTokens.space8),
               ],
-              Row(
+              Wrap(
+                spacing: AppTokens.space8,
+                runSpacing: AppTokens.space8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   TextButton(
                     onPressed: () {
@@ -313,10 +323,16 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
                     child: const Text('Bỏ chọn'),
                   ),
                   TextButton(
+                    onPressed: () {
+                      widget.session.resetTemporarySession();
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text('Kết thúc phiên'),
+                  ),
+                  TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('Hủy'),
                   ),
-                  const Spacer(),
                   PrimaryButton(
                     label: 'Áp dụng',
                     onPressed: () {
