@@ -10,18 +10,57 @@ final class EditorialBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Center(
-        child: Text(
-          '🍅',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: size * 0.82, height: 1),
-        ),
-      ),
+    return CustomPaint(
+      size: Size.square(size),
+      painter: const _TomatoPainter(),
     );
   }
+}
+
+// A vector mark renders consistently even on devices with no color emoji font.
+class _TomatoPainter extends CustomPainter {
+  const _TomatoPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 32, size.height / 32);
+    final body = Path()
+      ..moveTo(16, 8)
+      ..cubicTo(8, 4, 1, 10, 1.6, 17)
+      ..cubicTo(2, 24, 8, 30, 15.9, 29)
+      ..cubicTo(24, 30, 30, 24, 30.4, 17)
+      ..cubicTo(31, 10, 24, 4, 16, 8)
+      ..close();
+    canvas.drawPath(body, Paint()..color = const Color(0xFFF54B24));
+    final leaves = Path()
+      ..moveTo(15, 8)
+      ..quadraticBezierTo(11, 7, 9, 2)
+      ..quadraticBezierTo(15, 2, 16, 6)
+      ..quadraticBezierTo(18, 1, 23, 1.5)
+      ..quadraticBezierTo(22, 5, 18, 7)
+      ..quadraticBezierTo(23, 6, 25, 10)
+      ..lineTo(18, 9)
+      ..lineTo(15.5, 13)
+      ..lineTo(14, 9)
+      ..lineTo(7.5, 10)
+      ..quadraticBezierTo(10, 7, 15, 8)
+      ..close();
+    canvas.drawPath(leaves, Paint()..color = const Color(0xFF28704C));
+    canvas.drawPath(
+      Path()
+        ..moveTo(6, 17)
+        ..quadraticBezierTo(6, 14, 8.5, 13),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TomatoPainter oldDelegate) => false;
 }
 
 /// Restrained staggered fade + 10px upward slide on first mount (ease-out, zero bounce).

@@ -12,6 +12,7 @@ final class ProfileScreen extends StatefulWidget {
     required this.isOwner,
     this.onOpenPost,
     this.onOpenTasteProfile,
+    this.onOpenCollections,
     super.key,
   });
   static const routeName = '/profiles/:id';
@@ -19,32 +20,17 @@ final class ProfileScreen extends StatefulWidget {
   final bool isOwner;
   final ValueChanged<String>? onOpenPost;
   final VoidCallback? onOpenTasteProfile;
+  final VoidCallback? onOpenCollections;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 final class _ProfileScreenState extends State<ProfileScreen> {
-  final ScrollController _scroll = ScrollController();
-
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_onScroll);
     widget.controller.load();
-  }
-
-  void _onScroll() {
-    if (_scroll.position.extentAfter < 250 &&
-        widget.controller.postsFailure == null) {
-      widget.controller.loadMore();
-    }
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
   }
 
   @override
@@ -98,64 +84,110 @@ final class _ProfileScreenState extends State<ProfileScreen> {
         length: widget.isOwner ? 2 : 1,
         child: Scaffold(
           appBar: AppBar(title: const Text('Hồ sơ')),
-          body: Column(
-            children: [
-              _header(context, profile),
-              TabBar(
-                tabs: [
-                  const Tab(text: 'Bài viết'),
-                  if (widget.isOwner) const Tab(text: 'Đã lưu'),
-                ],
-              ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _posts(controller),
-                    if (widget.isOwner) const Center(child: Text('Bộ sưu tập')),
-                  ],
+          body: NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              SliverToBoxAdapter(child: _header(context, profile)),
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _ProfileTabBarDelegate(
+                  TabBar(
+                    tabs: [
+                      const Tab(text: 'Bài viết'),
+                      if (widget.isOwner) const Tab(text: 'Đã lưu'),
+                    ],
+                  ),
                 ),
               ),
             ],
+            body: TabBarView(
+              children: [
+                _posts(controller),
+                if (widget.isOwner) _savedTab(context),
+              ],
+            ),
           ),
         ),
       );
     },
   );
 
+  Widget _savedTab(BuildContext context) {
+    final openCollections = widget.onOpenCollections;
+    if (openCollections == null) {
+      return const Center(child: Text('Bộ sưu tập'));
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTokens.space16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Bộ sưu tập đã lưu'),
+            const SizedBox(height: AppTokens.space12),
+            FilledButton.icon(
+              onPressed: openCollections,
+              icon: const Icon(Icons.bookmarks_outlined),
+              label: const Text('Mở bộ sưu tập'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _header(BuildContext context, Profile profile) {
     final name = profile.displayName?.trim();
     final shownName = name == null || name.isEmpty ? 'Chưa đặt tên' : name;
     final avatar = profile.avatarUrl;
+    final statItems = <Widget>[
+      if (profile.postCount != null)
+        _MobileStatCell(count: profile.postCount!, label: 'bài viết'),
+      if (profile.followerCount != null)
+        _MobileStatCell(count: profile.followerCount!, label: 'người theo dõi'),
+      if (profile.followingCount != null)
+        _MobileStatCell(count: profile.followingCount!, label: 'đang theo dõi'),
+    ];
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              CircleAvatar(
-                radius: 32,
-                backgroundImage: avatar != null && avatar.isNotEmpty
-                    ? NetworkImage(avatar)
-                    : null,
-                child: avatar == null || avatar.isEmpty
-                    ? Text(shownName.characters.first.toUpperCase())
-                    : null,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      shownName,
-                      style: Theme.of(context).textTheme.titleLarge,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundImage: avatar != null && avatar.isNotEmpty
+                        ? NetworkImage(avatar)
+                        : null,
+                    child: avatar == null || avatar.isEmpty
+                        ? Text(shownName.characters.first.toUpperCase())
+                        : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          shownName,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        if (profile.bio != null &&
+                            (widget.isOwner ||
+                                profile.visibleFields.contains('bio')))
+                          Text(profile.bio!),
+                      ],
                     ),
-                    if (profile.bio != null &&
-                        (widget.isOwner ||
-                            profile.visibleFields.contains('bio')))
-                      Text(profile.bio!),
-                  ],
-                ),
+                  ),
+                ],
               ),
               if (widget.isOwner)
                 const OutlinedButton(onPressed: null, child: Text('Sửa hồ sơ'))
@@ -182,51 +214,26 @@ final class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ],
-          const SizedBox(height: AppTokens.space12),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.space8,
-              vertical: AppTokens.space12,
-            ),
-            decoration: BoxDecoration(
-              color: AppTokens.surface,
-              borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-              border: Border.all(color: AppTokens.border),
-            ),
-            child: IntrinsicHeight(
-              child: Row(
-                children: [
-                  if (profile.postCount != null)
-                    Expanded(
-                      child: _MobileStatCell(
-                        count: profile.postCount!,
-                        label: 'bài viết',
-                      ),
-                    ),
-                  if (profile.postCount != null &&
-                      profile.followerCount != null)
-                    const VerticalDivider(width: 1, color: AppTokens.border),
-                  if (profile.followerCount != null)
-                    Expanded(
-                      child: _MobileStatCell(
-                        count: profile.followerCount!,
-                        label: 'người theo dõi',
-                      ),
-                    ),
-                  if (profile.followerCount != null &&
-                      profile.followingCount != null)
-                    const VerticalDivider(width: 1, color: AppTokens.border),
-                  if (profile.followingCount != null)
-                    Expanded(
-                      child: _MobileStatCell(
-                        count: profile.followingCount!,
-                        label: 'đang theo dõi',
-                      ),
-                    ),
-                ],
+          if (statItems.isNotEmpty) ...[
+            const SizedBox(height: AppTokens.space12),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTokens.space8,
+                vertical: AppTokens.space12,
+              ),
+              decoration: BoxDecoration(
+                color: AppTokens.surface,
+                borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+                border: Border.all(color: AppTokens.border),
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceEvenly,
+                spacing: AppTokens.space12,
+                runSpacing: AppTokens.space8,
+                children: statItems,
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -274,43 +281,79 @@ final class _ProfileScreenState extends State<ProfileScreen> {
         ),
       );
     }
-    return ListView.builder(
-      controller: _scroll,
-      itemCount:
-          controller.posts.length +
-          (controller.hasMore || controller.postsFailure != null ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index == controller.posts.length) {
-          if (controller.postsFailure != null) {
-            if (controller.postsFailure!.kind ==
-                FailureKind.serviceUnavailable) {
-              return Padding(
-                padding: const EdgeInsets.all(AppTokens.space12),
-                child: ServiceUnavailableBanner(onRetry: controller.loadMore),
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.extentAfter < 250 &&
+            widget.controller.postsFailure == null) {
+          widget.controller.loadMore();
+        }
+        return false;
+      },
+      child: ListView.builder(
+        itemCount:
+            controller.posts.length +
+            (controller.hasMore || controller.postsFailure != null ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == controller.posts.length) {
+            if (controller.postsFailure != null) {
+              if (controller.postsFailure!.kind ==
+                  FailureKind.serviceUnavailable) {
+                return Padding(
+                  padding: const EdgeInsets.all(AppTokens.space12),
+                  child: ServiceUnavailableBanner(onRetry: controller.loadMore),
+                );
+              }
+              return TextButton(
+                onPressed: controller.loadMore,
+                child: const Text('Thử lại'),
               );
             }
-            return TextButton(
-              onPressed: controller.loadMore,
-              child: const Text('Thử lại'),
-            );
+            return const Center(child: CircularProgressIndicator());
           }
-          return const Center(child: CircularProgressIndicator());
-        }
-        final post = controller.posts[index];
-        return Card(
-          child: ListTile(
-            onTap: widget.onOpenPost == null
-                ? null
-                : () => widget.onOpenPost!(post.id),
-            title: Text(post.caption ?? 'Bài viết'),
-            subtitle: Text(
-              '${post.likeCount} lượt thích · ${post.commentCount} bình luận',
+          final post = controller.posts[index];
+          return Card(
+            child: ListTile(
+              onTap: widget.onOpenPost == null
+                  ? null
+                  : () => widget.onOpenPost!(post.id),
+              title: Text(post.caption ?? 'Bài viết'),
+              subtitle: Text(
+                '${post.likeCount} lượt thích · ${post.commentCount} bình luận',
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
+}
+
+final class _ProfileTabBarDelegate extends SliverPersistentHeaderDelegate {
+  const _ProfileTabBarDelegate(this.tabBar);
+
+  final TabBar tabBar;
+
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: tabBar,
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _ProfileTabBarDelegate oldDelegate) =>
+      oldDelegate.tabBar != tabBar;
 }
 
 class _MobileStatCell extends StatelessWidget {

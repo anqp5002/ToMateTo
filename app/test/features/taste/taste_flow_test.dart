@@ -20,6 +20,7 @@ import 'package:tomateto/features/discovery/search_screen.dart';
 import 'package:tomateto/features/profile/profile_controller.dart';
 import 'package:tomateto/features/profile/profile_repository.dart';
 import 'package:tomateto/features/profile/profile_screen.dart';
+import 'package:tomateto/features/taste/taste_controls.dart';
 import 'package:tomateto/features/taste/taste_editor_screen.dart';
 import 'package:tomateto/features/taste/taste_events.dart';
 import 'package:tomateto/features/taste/taste_feed_controller.dart';
@@ -112,7 +113,10 @@ final class _FakeTasteGateway implements TasteGateway {
   int? lastAdjustServings;
   int discardCalls = 0;
   int browseCalls = 0;
+  AppFailure? browseError;
+  bool failNextRecordEvents = false;
   List<TastePage>? scriptedFeedPages;
+  List<TastePage>? scriptedSearchPages;
   final List<TasteEventDraft> recordedEvents = <TasteEventDraft>[];
   final List<List<TasteOverride>> seenIntents = <List<TasteOverride>>[];
 
@@ -153,10 +157,16 @@ final class _FakeTasteGateway implements TasteGateway {
   }) async {
     seenIntents.add(List<TasteOverride>.from(intent));
     browseCalls++;
+    if (browseError case final error?) return Result.failed(error);
     if (surface == TasteSurface.feed &&
         scriptedFeedPages != null &&
         scriptedFeedPages!.isNotEmpty) {
       return Result.success(scriptedFeedPages!.removeAt(0));
+    }
+    if (surface == TasteSurface.search &&
+        scriptedSearchPages != null &&
+        scriptedSearchPages!.isNotEmpty) {
+      return Result.success(scriptedSearchPages!.removeAt(0));
     }
     final list = switch (surface) {
       TasteSurface.feed => feedHits,
@@ -192,8 +202,8 @@ final class _FakeTasteGateway implements TasteGateway {
               TasteHint(
                 axis: TasteAxis.spicy,
                 ingredientIndex: 1,
-                stepIndex: 2,
-                description: 'Giảm sa tế ở bước 3 để ít cay hơn.',
+                stepIndex: 1,
+                description: 'Giảm sa tế ở bước 2 để ít cay hơn.',
               ),
             ],
             canAdjust: true,
@@ -216,7 +226,7 @@ final class _FakeTasteGateway implements TasteGateway {
         draftId: 'drf-1',
         recipeVersion: recipeVersion,
         axis: axis,
-        stepIndex: 2,
+        stepIndex: 1,
         originalStep: 'Nêm sa tế vừa ăn',
         suggestion: 'Giảm sa tế khi nêm vào nồi và để riêng khi ăn.',
       ),
@@ -236,6 +246,12 @@ final class _FakeTasteGateway implements TasteGateway {
   Future<Result<List<TasteReceipt>>> recordEvents(
     List<TasteEventDraft> events,
   ) async {
+    if (failNextRecordEvents) {
+      failNextRecordEvents = false;
+      return Result<List<TasteReceipt>>.failed(
+        AppFailure(FailureKind.serviceUnavailable),
+      );
+    }
     recordedEvents.addAll(events);
     return Result.success(<TasteReceipt>[
       for (final e in events) TasteReceipt(eventId: e.eventId, accepted: true),
@@ -290,6 +306,157 @@ GraphQLTransport _stubTransport() => GraphQLTransport(
 );
 
 void main() {
+  for (final filtered in [false, true]) {
+    testWidgets(
+      'Legacy router preserves explicit meal filters (filtered=$filtered)',
+      (tester) async {
+        final gateway = _FakeTasteGateway()
+          ..browseError = AppFailure(
+            FailureKind.internalError,
+            apiCode: 'GRAPHQL_VALIDATION_FAILED',
+          );
+        final session = TasteSessionController(gateway: gateway)
+          ..syncAccount('1');
+        addTearDown(session.dispose);
+        await session.loadSavedProfile();
+        if (filtered) {
+          session.applyIntent(const [
+            TasteOverride(
+              axis: TasteAxis.spicy,
+              target: 1,
+              weight: 3,
+              maximum: 1,
+            ),
+          ]);
+        }
+        final content = _FakeContentGateway({
+          '1': _samplePost(id: '1', dishName: 'Bún bò Huế'),
+        });
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            home: ContentHome(
+              gateway: content,
+              viewerId: '1',
+              tasteSession: session,
+              preferTaste: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Bún bò Huế'),
+          filtered ? findsNothing : findsOneWidget,
+        );
+        if (!filtered) {
+          await tester.tap(find.text('Hợp khẩu vị'));
+          await tester.pumpAndSettle();
+        }
+        expect(
+          find.text('Máy chủ chưa hỗ trợ gợi ý theo khẩu vị Thử lại'),
+          findsOneWidget,
+        );
+        expect(session.hasHardConstraint, filtered);
+      },
+    );
+  }
+  test(
+    'Temporary choice is reversible and never writes to the saved profile',
+    () async {
+      final gateway = _FakeTasteGateway();
+      final session = TasteSessionController(gateway: gateway)
+        ..syncAccount('1');
+      await session.loadSavedProfile();
+      final original = session.savedProfile;
+      final feed = TasteFeedController(
+        session: session,
+        tracker: TasteEventTracker(session: session),
+      );
+      addTearDown(session.dispose);
+      addTearDown(feed.dispose);
+      TasteHit hit(String name, double score) => TasteHit(
+        token: name,
+        post: _samplePost(id: name, dishName: name),
+        evidence: TasteEvidence.supported,
+        matchScore: score,
+        reasons: const [TasteReason.profileMatch],
+        matchedAxes: const [TasteAxis.spicy, TasteAxis.sweet],
+        missingAxes: const [],
+        calibratedAxes: const [],
+      );
+      gateway.feedHits = [hit('Bún bò', 96), hit('Gà nướng', 93)];
+      session.trail.search('gà');
+      await feed.refresh();
+      expect(feed.preferredToken, 'Gà nướng');
+      expect(feed.reasonFor('Gà nướng'), isNotNull);
+      session.setTrailEnabled(false);
+      expect(feed.preferredToken, 'Bún bò');
+      expect(feed.reasonFor('Gà nướng'), isNull);
+      session.setTrailEnabled(true);
+      expect(feed.preferredToken, 'Bún bò');
+      session.trail.search('gà');
+      session.applyIntent(const [
+        TasteOverride(axis: TasteAxis.spicy, target: 1, maximum: 1, weight: 2),
+      ]);
+      await feed.refresh();
+      expect(feed.preferredToken, 'Bún bò');
+      expect(session.savedProfile, same(original));
+      expect(gateway.profile, same(original));
+      session.trail.search('gà');
+      session.syncAccount('2');
+      await feed.refresh();
+      expect(feed.preferredToken, 'Bún bò');
+    },
+  );
+
+  testWidgets('320dp, 200% — change one taste and preserve the other limit', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final s = TasteSessionController(gateway: _FakeTasteGateway());
+    addTearDown(s.dispose);
+    const limit = TasteOverride(
+      axis: TasteAxis.sweet,
+      target: 2,
+      weight: 2,
+      maximum: 3,
+    );
+    s.applyIntent(const [limit]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showTasteIntentSheet(context, session: s),
+              child: const Text('Mở'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Mở'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('0').first);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Áp dụng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Áp dụng'));
+    await tester.pumpAndSettle();
+    expect(s.intent, contains(limit));
+    expect(s.intent.first.target, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   test('TasteSessionController handles 30m background expiry and account switch', () {
     var now = DateTime.utc(2026, 12, 31, 10, 0);
     final gateway = _FakeTasteGateway();
@@ -465,8 +632,27 @@ void main() {
         contentGateway.feedModes,
         everyElement(isIn(<String>['LATEST', 'TRENDING'])),
       );
-      expect(find.text('Hợp 93.75%'), findsOneWidget);
-      expect(find.text('Ít cay hôm nay'), findsOneWidget);
+      expect(find.text('Hợp 93.75%'), findsNothing);
+      expect(find.text('Chọn vị'), findsOneWidget);
+      final more = find.byTooltip('Vì sao chọn món này?');
+      await tester.scrollUntilVisible(
+        more,
+        160,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(find.text('Điểm khớp 93,75/100'), findsOneWidget);
+      await tester.ensureVisible(find.text('Đóng'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
       // Hide post immediately + Undo snackbar
@@ -570,8 +756,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Quận 1, TP.HCM'));
       await tester.pumpAndSettle();
-      expect(find.text('Xem món'), findsOneWidget);
-      await tester.tap(find.text('Xem món'));
+      expect(find.textContaining('Bún bò Huế O Xuân'), findsOneWidget);
+      await tester.ensureVisible(find.textContaining('Bún bò Huế O Xuân'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Bún bò Huế O Xuân'));
       expect(openedPostId, '501');
       session.dispose();
     },
@@ -610,19 +798,28 @@ void main() {
       // Detail query NEVER calls AdjustRecipe automatically
       expect(tasteGateway.adjustCalls, 0);
       expect(find.text('Gợi ý theo khẩu vị của bạn'), findsOneWidget);
-      expect(find.text('Cay · Bước 3'), findsOneWidget);
-      expect(find.text('Gợi ý điều chỉnh bằng AI'), findsOneWidget);
+      expect(find.text('Cay · Bước 2'), findsOneWidget);
+      expect(find.text('Chỉnh theo khẩu vị'), findsOneWidget);
 
       final pageScroll = find.byType(Scrollable).first;
 
       // Explicit tap invokes AdjustRecipe with optional servings and shows diff
       await tester.scrollUntilVisible(
-        find.text('Gợi ý điều chỉnh bằng AI'),
+        find.byType(TextField),
         200,
         scrollable: pageScroll,
       );
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '4');
-      await tester.tap(find.text('Gợi ý điều chỉnh bằng AI'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Chỉnh theo khẩu vị'),
+        200,
+        scrollable: pageScroll,
+      );
+      await tester.ensureVisible(find.text('Chỉnh theo khẩu vị'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chỉnh theo khẩu vị'));
       await tester.pumpAndSettle();
       expect(tasteGateway.adjustCalls, 1);
       expect(tasteGateway.lastAdjustServings, 4);
@@ -659,6 +856,10 @@ void main() {
       );
 
       // Standalone RATE_LEVEL 0 (distinct from unrated)
+      await tester.ensureVisible(find.text('Chấm vị sau khi ăn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chấm vị sau khi ăn'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Gửi mức đã nếm'),
         200,
@@ -730,4 +931,317 @@ void main() {
     feedCtrl.dispose();
     session.dispose();
   });
+
+  test('F1/F2: Guest->login captures one-time pendingGuestIntent & TasteEventTracker drops queue on account switch', () async {
+    final gateway = _FakeTasteGateway();
+    final session = TasteSessionController(gateway: gateway);
+    final tracker = TasteEventTracker(session: session);
+
+    // Guest selects temporary intent.
+    session.applyIntent(const <TasteOverride>[
+      TasteOverride(axis: TasteAxis.spicy, target: 1, weight: 3, maximum: 1),
+    ]);
+    expect(session.hasIntent, isTrue);
+
+    // Guest logs in as Account 1 -> intent is NOT silently copied, captured as pendingGuestIntent.
+    session.syncAccount('1');
+    expect(session.hasIntent, isFalse);
+    expect(session.hasPendingGuestIntent, isTrue);
+    expect(session.pendingGuestIntent.single.axis, TasteAxis.spicy);
+
+    // Accept applies intent once and clears pending banner.
+    session.acceptPendingGuestIntent();
+    expect(session.hasPendingGuestIntent, isFalse);
+    expect(session.hasIntent, isTrue);
+
+    // Queue an event for Account 1 via transient failure so it stays pending for retry.
+    gateway.failNextRecordEvents = true;
+    await tracker.sendImmediate(
+      TasteEventDraft(
+        eventId: 'ev-acct-1',
+        token: 'tok-a',
+        action: TasteAction.impression,
+        observedAt: DateTime.utc(2026, 12, 31, 10, 0),
+      ),
+    );
+    expect(tracker.queuedCount, 1);
+
+    // Switching to Account 2 must drop queued events from Account 1 before flushing.
+    session.syncAccount('2');
+    await tracker.flush();
+    expect(tracker.queuedCount, 0);
+    expect(gateway.recordedEvents, isEmpty);
+
+    // Switching to guest clears pendingGuestIntent and intent cleanly.
+    session.syncAccount(null);
+    expect(session.hasPendingGuestIntent, isFalse);
+    expect(session.hasIntent, isFalse);
+    session.dispose();
+  });
+
+  testWidgets(
+    'F8: TasteRecipePanel drops mismatched activeDraft & renders single servings TextField for multiple hints',
+    (tester) async {
+      final post = _samplePost(
+        id: '502',
+        dishName: 'Bún riêu nấu nhà',
+        withRecipe: true,
+      );
+      final contentGateway = _FakeContentGateway(<String, PostData>{
+        '502': post,
+      });
+      final tasteGateway = _FakeTasteGateway()
+        ..detailResponse = const TasteDetail(
+          token: 'td-stale',
+          recipeVersion: 'rv-502',
+          hints: <TasteHint>[
+            TasteHint(
+              axis: TasteAxis.spicy,
+              ingredientIndex: 1,
+              stepIndex: 1,
+              description: 'Giảm sa tế ở bước 2.',
+            ),
+            TasteHint(
+              axis: TasteAxis.sweet,
+              ingredientIndex: 2,
+              stepIndex: 2,
+              description: 'Giảm đường ở bước 3.',
+            ),
+          ],
+          canAdjust: true,
+          activeDraft: TasteAdjustment(
+            draftId: 'drf-stale',
+            recipeVersion: 'rv-502',
+            axis: TasteAxis.spicy,
+            stepIndex: 1,
+            originalStep: 'Nội dung cũ không còn khớp',
+            suggestion: 'Gợi ý cũ không được phép hiện',
+          ),
+        );
+      final session = TasteSessionController(gateway: tasteGateway);
+      session.syncAccount('1');
+      final tracker = TasteEventTracker(session: session);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: PostDetailScreen(
+            id: '502',
+            gateway: contentGateway,
+            viewerId: '1',
+            tasteSession: session,
+            tasteTracker: tracker,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mismatched originalStep must NOT display stale draft or feedback buttons.
+      expect(find.text('Gợi ý cũ không được phép hiện'), findsNothing);
+      expect(find.text('Vẫn quá cay'), findsNothing);
+      // Multiple hints share ONE servings TextField (never duplicated per hint).
+      expect(find.byType(TextField), findsOneWidget);
+      session.dispose();
+    },
+  );
+
+  testWidgets(
+    'F7: ContentHome plain Back from PostDetailScreen does not refresh feed',
+    (tester) async {
+      final post = _samplePost(id: 'p-1', dishName: 'Bánh cuốn nóng');
+      final contentGateway = _FakeContentGateway(<String, PostData>{
+        'p-1': post,
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: ContentHome(gateway: contentGateway, viewerId: '1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final initialFeedCalls = contentGateway.feedModes.length;
+
+      await tester.tap(find.text('Bánh cuốn nóng'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PostDetailScreen), findsOneWidget);
+
+      // Plain Back pops without changed == true -> feed must NOT reload.
+      Navigator.of(tester.element(find.byType(PostDetailScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(contentGateway.feedModes.length, initialFeedCalls);
+    },
+  );
+
+  testWidgets(
+    'F6: ProfileScreen 320dp @ 200% font scale zero overflow & Đã lưu tab opens collections',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var openedCollections = false;
+      final transport = _stubTransport();
+      final ctrl = ProfileController(ProfileRepository(transport), userId: '1');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: ProfileScreen(
+            controller: ctrl,
+            isOwner: true,
+            onOpenTasteProfile: () {},
+            onOpenCollections: () => openedCollections = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(
+        find.text('Đã lưu'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đã lưu'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Mở bộ sưu tập'), findsOneWidget);
+      await tester.ensureVisible(find.text('Mở bộ sưu tập'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mở bộ sưu tập'));
+      expect(openedCollections, isTrue);
+      ctrl.dispose();
+    },
+  );
+
+  testWidgets(
+    'F9/F10: Search taste pagination loads page 2 & NearbyPanel shows manual area title in standard mode',
+    (tester) async {
+      final post1 = _samplePost(id: 's-1', dishName: 'Bún bò trang 1');
+      final post2 = _samplePost(id: 's-2', dishName: 'Bún bò trang 2');
+      final tasteGateway = _FakeTasteGateway()
+        ..scriptedSearchPages = <TastePage>[
+          TastePage(
+            requestId: 'sr-1',
+            strategy: TasteStrategy.personalized,
+            policyVersion: 'H-3.1',
+            usedDefaultLocation: false,
+            hits: <TasteHit>[
+              TasteHit(
+                token: 'tok-s1',
+                post: post1,
+                evidence: TasteEvidence.supported,
+                matchScore: 95,
+                reasons: const <TasteReason>[TasteReason.sessionMatch],
+                matchedAxes: const <TasteAxis>[TasteAxis.spicy],
+                missingAxes: const <TasteAxis>[],
+                calibratedAxes: const <TasteAxis>[],
+              ),
+            ],
+            endCursor: 'search-cur-1',
+            hasNextPage: true,
+          ),
+          TastePage(
+            requestId: 'sr-2',
+            strategy: TasteStrategy.personalized,
+            policyVersion: 'H-3.1',
+            usedDefaultLocation: false,
+            hits: <TasteHit>[
+              TasteHit(
+                token: 'tok-s2',
+                post: post2,
+                evidence: TasteEvidence.supported,
+                matchScore: 88,
+                reasons: const <TasteReason>[TasteReason.profileMatch],
+                matchedAxes: const <TasteAxis>[TasteAxis.spicy],
+                missingAxes: const <TasteAxis>[],
+                calibratedAxes: const <TasteAxis>[],
+              ),
+            ],
+            hasNextPage: false,
+          ),
+        ];
+      final session = TasteSessionController(gateway: tasteGateway);
+      session.syncAccount('1');
+      session.applyIntent(const <TasteOverride>[
+        TasteOverride(axis: TasteAxis.spicy, target: 1, weight: 3),
+      ]);
+      final tracker = TasteEventTracker(session: session);
+      final transport = _stubTransport();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: DiscoverySearchScreen(
+            repository: DiscoverySearchRepository(transport),
+            initialQuery: 'bún bò',
+            tasteSession: session,
+            tasteTracker: tracker,
+            onOpenPost: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Bún bò trang 1'), findsOneWidget);
+      expect(find.text('Xem thêm'), findsOneWidget);
+
+      await tester.tap(find.text('Xem thêm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bún bò trang 2'), findsOneWidget);
+      expect(find.text('Xem thêm'), findsNothing);
+
+      // Standard (non-taste) NearbyPanel shows manual area label when selected.
+      final nearbyTransport = GraphQLTransport(
+        endpoint: Uri.parse('http://localhost:18080/graphql'),
+        session: MemorySessionStore(),
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          final vars = body['variables'] as Map<String, Object?>? ?? const {};
+          final hasCoords = vars['location'] is Map<String, Object?>;
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'data': <String, Object?>{
+                'nearbyPlaces': <String, Object?>{
+                  'usedDefaultLocation': !hasCoords,
+                  'places': <Object?>[],
+                },
+              },
+            }),
+            200,
+            headers: <String, String>{'content-type': 'application/json'},
+          );
+        }),
+      );
+      session.clearIntent();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: NearbyPanel(
+                repository: DiscoveryRepository(nearbyTransport),
+                locate: () async => null,
+                onSearch: (_) {},
+                tasteSession: session,
+                tasteTracker: tracker,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Quận 1, TP.HCM'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quận 1, TP.HCM'));
+      await tester.pumpAndSettle();
+      expect(find.text('Trong 5 km quanh Quận 1, TP.HCM'), findsOneWidget);
+      session.dispose();
+    },
+  );
 }

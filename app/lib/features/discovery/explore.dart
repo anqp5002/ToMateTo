@@ -2,6 +2,7 @@ import '../../shared/widgets/brand_header.dart';
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -14,8 +15,10 @@ import '../taste/taste_events.dart';
 import '../taste/taste_session_controller.dart';
 import 'assistant_controller.dart';
 import 'assistant_screen.dart';
+import 'browser_position.dart';
 import 'discovery_panels.dart';
 import 'discovery_repository.dart';
+import 'position_android.dart';
 import 'search_repository.dart';
 import 'search_screen.dart';
 
@@ -122,6 +125,10 @@ class Explore extends StatelessWidget {
               if (mode == Section.places)
                 NearbyPanel(
                   repository: repository,
+                  locate:
+                      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                      ? requestAndroidPosition
+                      : requestPosition,
                   onSearch: search,
                   onOpenPost: onOpenPost,
                   tasteSession: tasteSession,

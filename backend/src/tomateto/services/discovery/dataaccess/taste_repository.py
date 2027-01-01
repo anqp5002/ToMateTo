@@ -176,6 +176,7 @@ class TasteStore(Protocol):
     def list_user_events(
         self, owner_id: int, *, post_id: int | None = None
     ) -> list[TasteEventRecord]: ...
+    def list_event_owners(self) -> list[int]: ...
     def upsert_evidence(self, record: TasteEvidenceRecord, now: datetime) -> None: ...
     def list_accepted_evidence(self) -> list[TasteEvidenceRecord]: ...
     def delete_post_taste_data(self, post_id: int) -> None: ...
@@ -216,6 +217,9 @@ class TasteStore(Protocol):
     ) -> TasteDraftRecord | None: ...
     def get_draft_by_id(self, owner_id: int, draft_id: str) -> TasteDraftRecord | None: ...
     def get_draft_by_request(self, owner_id: int, request_id: str) -> TasteDraftRecord | None: ...
+    def get_draft_by_discard_request(
+        self, owner_id: int, request_id: str
+    ) -> TasteDraftRecord | None: ...
     def save_draft(self, draft: TasteDraftRecord, now: datetime) -> None: ...
     def mark_draft_discarded(
         self, owner_id: int, draft_id: str, request_id: str, now: datetime
@@ -593,6 +597,12 @@ class SqlTasteRepository:
                 .all()
             )
         return [self._row_to_event(r) for r in rows]
+
+    def list_event_owners(self) -> list[int]:
+        rows = self._session.execute(
+            text("SELECT DISTINCT owner_id FROM taste_event ORDER BY owner_id ASC")
+        ).all()
+        return [int(r[0]) for r in rows]
 
     @staticmethod
     def _row_to_event(row: Mapping[Any, Any]) -> TasteEventRecord:
@@ -1072,6 +1082,28 @@ class SqlTasteRepository:
         )
         return self._row_to_draft(row) if row is not None else None
 
+    def get_draft_by_discard_request(
+        self, owner_id: int, request_id: str
+    ) -> TasteDraftRecord | None:
+        row = (
+            self._session.execute(
+                text(
+                    """
+                    SELECT owner_id, draft_id, post_id, content_revision, recipe_version,
+                           axis, step_index, original_step, suggestion, request_id,
+                           feedback_action, feedback_level, discarded_at, discard_request_id,
+                           created_at
+                    FROM taste_draft
+                    WHERE owner_id = :owner_id AND discard_request_id = :req_id
+                    """
+                ),
+                {"owner_id": owner_id, "req_id": request_id},
+            )
+            .mappings()
+            .first()
+        )
+        return self._row_to_draft(row) if row is not None else None
+
     @staticmethod
     def _row_to_draft(row: Mapping[Any, Any]) -> TasteDraftRecord:
         return TasteDraftRecord(
@@ -1391,6 +1423,9 @@ class InMemoryTasteStore:
             if uid == owner_id and (post_id is None or ev.post_id == post_id)
         ]
 
+    def list_event_owners(self) -> list[int]:
+        return sorted({uid for (uid, _) in self.events})
+
     def upsert_evidence(self, record: TasteEvidenceRecord, now: datetime) -> None:
         _ = now
         key = (
@@ -1509,6 +1544,14 @@ class InMemoryTasteStore:
     def get_draft_by_request(self, owner_id: int, request_id: str) -> TasteDraftRecord | None:
         for (uid, _), d in self.drafts.items():
             if uid == owner_id and d.request_id == request_id:
+                return d
+        return None
+
+    def get_draft_by_discard_request(
+        self, owner_id: int, request_id: str
+    ) -> TasteDraftRecord | None:
+        for (uid, _), d in self.drafts.items():
+            if uid == owner_id and d.discard_request_id == request_id:
                 return d
         return None
 

@@ -68,7 +68,7 @@ mutation ChangeTaste($input: TasteProfileInput!) {
 ''';
 
 const String _browseTasteQuery = r'''
-query BrowseTaste($input: TasteBrowseInput!) {
+query BrowseTasteHydrated($input: TasteBrowseInput!) {
   tasteBrowse(input: $input) {
     requestId
     policyVersion

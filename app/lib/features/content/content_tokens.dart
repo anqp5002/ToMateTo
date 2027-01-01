@@ -4,7 +4,7 @@ import '../../core/theme/app_tokens.dart';
 
 abstract final class ContentTokens {
   static const Color white = Color(0xFFFFFFFF);
-  static const Color chipBackground = Color(0xFFF2E9DE);
+  static const Color chipBackground = AppTokens.canvasWarm;
   static const Color placeholder = Color(0xFF757575);
   static const List<Color> imageWarm = <Color>[
     AppTokens.imageWarmStart,

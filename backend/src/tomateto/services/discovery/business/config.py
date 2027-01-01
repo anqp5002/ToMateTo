@@ -17,6 +17,11 @@ def _boolean(values: Mapping[str, str], name: str, *, default: bool = False) -> 
     return normalized == "true"
 
 
+_LOCAL_HTTP_HOSTS = frozenset(
+    {"127.0.0.1", "localhost", "::1", "freellmapi", "host.docker.internal"}
+)
+
+
 @dataclass(frozen=True, slots=True)
 class AssistantConfig:
     provider_url: str | None = None
@@ -28,14 +33,21 @@ class AssistantConfig:
     circuit_breaker_enabled: bool = False
     circuit_failure_threshold: int = 5
     circuit_recovery_seconds: float = 30.0
+    allow_local_http: bool = False
+    chat_model: str = "gemini-flash-lite"
 
     def __post_init__(self) -> None:
         if bool(self.provider_url) != bool(self.provider_key):
             raise ValueError("AI_PROVIDER_URL and AI_PROVIDER_KEY must be set together.")
         if self.provider_url:
             parsed = urlsplit(self.provider_url)
+            is_allowed_local = (
+                self.allow_local_http
+                and parsed.scheme == "http"
+                and (parsed.hostname or "").lower() in _LOCAL_HTTP_HOSTS
+            )
             if (
-                parsed.scheme != "https"
+                (parsed.scheme != "https" and not is_allowed_local)
                 or not parsed.hostname
                 or parsed.username
                 or parsed.password
@@ -49,6 +61,8 @@ class AssistantConfig:
             raise ValueError("Circuit breaker configuration is invalid.")
         if self.circuit_recovery_seconds <= 0:
             raise ValueError("Circuit breaker recovery must be positive.")
+        if not self.chat_model or not self.chat_model.strip():
+            raise ValueError("AI_CHAT_MODEL must be non-empty.")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "AssistantConfig":
@@ -63,4 +77,6 @@ class AssistantConfig:
             circuit_breaker_enabled=_boolean(source, "AI_CIRCUIT_BREAKER_ENABLED"),
             circuit_failure_threshold=int(source.get("AI_CIRCUIT_FAILURE_THRESHOLD", "5")),
             circuit_recovery_seconds=float(source.get("AI_CIRCUIT_RECOVERY_SECONDS", "30")),
+            allow_local_http=_boolean(source, "AI_ALLOW_LOCAL_HTTP"),
+            chat_model=(source.get("AI_CHAT_MODEL") or "gemini-flash-lite").strip(),
         )

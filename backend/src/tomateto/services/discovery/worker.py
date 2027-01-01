@@ -17,10 +17,18 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from tomateto.service_kit.clock import Clock
+from tomateto.service_kit.internal_client import InternalClient
 from tomateto.service_kit.job_lock import JobLock
+from tomateto.service_kit.principal import TEST_KEY
 from tomateto.service_kit.run_relay import build_schema_session_factory
 from tomateto.services.discovery.business.config import AssistantConfig
-from tomateto.services.discovery.business.taste_browse import refresh_taste_snapshot
+from tomateto.services.discovery.business.taste_analyzer import TasteAnalyzerService
+from tomateto.services.discovery.business.taste_browse import (
+    HttpSocialInteractionsReconciler,
+    refresh_taste_snapshot,
+)
+from tomateto.services.discovery.business.taste_detail import TastePostSource
+from tomateto.services.discovery.business.taste_ingestion import ingest_post_sources_with_model
 from tomateto.services.discovery.business.trending_service import (
     TrendingJobSkippedError,
     TrendingService,
@@ -97,15 +105,33 @@ def run_refresh_trending_snapshot(
     return result
 
 
+def _build_social_reconciler() -> HttpSocialInteractionsReconciler | None:
+    social_url = os.environ.get("SOCIAL_SERVICE_URL", "").strip()
+    if not social_url:
+        return None
+    raw_key = os.environ.get("INTERNAL_PRINCIPAL_KEY", "").strip()
+    key = raw_key.encode("utf-8") if raw_key else TEST_KEY
+    client = InternalClient(social_url, timeout_s=0.3, signing_key=key)
+    return HttpSocialInteractionsReconciler(client, service="taste")
+
+
 def run_refresh_taste_snapshot(
     session_factory: Callable[[], Session],
     *,
     lock: AdvisoryLock | None = None,
     clock: Clock | None = None,
+    social_reconciler: Callable[
+        [Sequence[tuple[int, int]]], dict[tuple[int, int], tuple[bool, bool]]
+    ]
+    | None = None,
+    analyzer: TasteAnalyzerService | None = None,
+    sources: Sequence[TastePostSource] | None = None,
+    author_ids: dict[int, int] | None = None,
 ) -> JobResult:
-    """Acquire `pg_try_advisory_lock` and publish a taste snapshot independently (H4)."""
+    """Acquire the advisory lock, optionally ingest via V3.3, and publish the taste snapshot."""
     active_lock: AdvisoryLock = lock or JobLock(session_factory)
     active_clock = clock or Clock()
+    reconciler = social_reconciler if social_reconciler is not None else _build_social_reconciler()
     result = JobResult(JobStatus.FAILED, 0)
 
     try:
@@ -116,7 +142,30 @@ def run_refresh_taste_snapshot(
                 session = session_factory()
                 try:
                     store = SqlTasteRepository(session)
-                    policy = refresh_taste_snapshot(store, clock=active_clock)
+                    post_meta: dict[int, tuple[int | None, str | None]] | None = None
+                    if sources:
+                        active_analyzer = analyzer or TasteAnalyzerService.from_env()
+                        owns_analyzer = analyzer is None
+                        try:
+                            ingest_post_sources_with_model(
+                                store,
+                                sources,
+                                active_analyzer,
+                                clock=active_clock,
+                                author_ids=author_ids,
+                            )
+                        finally:
+                            if owns_analyzer:
+                                active_analyzer.close()
+                        post_meta = {
+                            s.post_id: (s.restaurant_id, s.recipe_version) for s in sources
+                        }
+                    policy = refresh_taste_snapshot(
+                        store,
+                        clock=active_clock,
+                        post_meta=post_meta,
+                        social_reconciler=reconciler,
+                    )
                     session.commit()
                     rows_count = int(policy.metrics_json.get("snapshotRows", 0))
                     result = JobResult(JobStatus.SUCCESS, rows_count)

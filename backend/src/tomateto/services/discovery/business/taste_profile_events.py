@@ -7,7 +7,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Final
+from typing import Final, Protocol
 
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.errors import (
@@ -19,6 +19,7 @@ from tomateto.service_kit.errors import (
     FieldError,
     ValidationError,
 )
+from tomateto.service_kit.graphql_context import RequestContext
 from tomateto.service_kit.principal import Principal
 from tomateto.services.discovery.business.taste_ranking import (
     TASTE_AXIS_SET,
@@ -166,17 +167,34 @@ class TasteEventReceipt:
     accepted: bool
 
 
+class EventVisibilityChecker(Protocol):
+    """Live post visibility/block checker (`POST /internal/posts/visibility-batch`)."""
+
+    def check_visibility(
+        self, post_ids: Sequence[int], *, ctx: RequestContext
+    ) -> dict[int, int]: ...
+
+
 class TasteEventsService:
     """D2: Atomic batch ingestion of taste impressions, hides, undo, tastings, and cook feedback."""
 
-    def __init__(self, store: TasteStore, clock: Clock) -> None:
+    def __init__(
+        self,
+        store: TasteStore,
+        clock: Clock,
+        *,
+        visibility: EventVisibilityChecker | None = None,
+    ) -> None:
         self._store = store
         self._clock = clock
+        self._visibility = visibility
 
     def record_events(
         self,
         principal: Principal | None,
         events: Sequence[TasteEventCommand],
+        *,
+        ctx: RequestContext | None = None,
     ) -> list[TasteEventReceipt]:
         if principal is None:
             raise AuthorizationError("Cần đăng nhập để gửi phản hồi khẩu vị.", code=UNAUTHENTICATED)
@@ -321,6 +339,17 @@ class TasteEventsService:
                 )
 
             if is_cooking:
+                if exposure.surface != "DETAIL":
+                    raise ValidationError(
+                        "Phản hồi sau nấu yêu cầu token chi tiết bài.",
+                        field_errors=(
+                            FieldError(
+                                f"events.{idx}.token",
+                                "INVALID_VALUE",
+                                "Cần detail token",
+                            ),
+                        ),
+                    )
                 if draft_id is None:
                     raise ValidationError("Thiếu draftId cho phản hồi sau nấu.")
                 draft = self._store.get_draft_by_id(principal.user_id, draft_id)
@@ -328,6 +357,7 @@ class TasteEventsService:
                     draft is None
                     or draft.discarded_at is not None
                     or draft.post_id != exposure.post_id
+                    or (ev.axis is not None and draft.axis != ev.axis)
                     or (
                         exposure.recipe_version is not None
                         and draft.recipe_version != exposure.recipe_version
@@ -387,6 +417,17 @@ class TasteEventsService:
                     )
                 )
             receipts.append(TasteEventReceipt(event_id=event_id, accepted=True))
+
+        # Recheck live visibility and two-way blocks before writing feedback (INTEGRATION §2).
+        if to_persist and self._visibility is not None and ctx is not None:
+            unique_post_ids = list(dict.fromkeys(rec.post_id for rec in to_persist))
+            visible = self._visibility.check_visibility(unique_post_ids, ctx=ctx)
+            for rec in to_persist:
+                if rec.post_id not in visible:
+                    raise AuthorizationError(
+                        "Bài viết không còn khả dụng để ghi nhận phản hồi.",
+                        code=NOT_AVAILABLE,
+                    )
 
         # Phase 2: Commit all validated events & immediate side-effects atomically.
         if to_persist:

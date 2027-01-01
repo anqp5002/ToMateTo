@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/failure/app_failure.dart';
 import '../../core/result/result.dart';
 import 'taste_models.dart';
+import 'meal_trail.dart';
 import 'taste_repository.dart';
 
 /// Shared in-RAM session controller (H1) across Feed, Search, Nearby, and Detail.
@@ -25,6 +26,12 @@ final class TasteSessionController extends ChangeNotifier {
        _sessionId = _newOpaqueId('ts');
 
   final TasteGateway gateway;
+  late final MealTrail trail = MealTrail(_clock);
+  void setTrailEnabled(bool on) {
+    trail.setEnabled(on);
+    notifyListeners();
+  }
+
   final DateTime Function() _clock;
   final Duration sessionTtl;
 
@@ -36,6 +43,7 @@ final class TasteSessionController extends ChangeNotifier {
   bool _loadingProfile = false;
   AppFailure? _profileFailure;
   List<TasteOverride> _intent = const <TasteOverride>[];
+  List<TasteOverride> _pendingGuestIntent = const <TasteOverride>[];
   final Set<String> _hiddenPostIds = <String>{};
   TasteAreaPreset? _selectedArea;
   DateTime? _backgroundedAt;
@@ -57,6 +65,9 @@ final class TasteSessionController extends ChangeNotifier {
   bool get loadingProfile => _loadingProfile;
   AppFailure? get profileFailure => _profileFailure;
   List<TasteOverride> get intent => List<TasteOverride>.unmodifiable(_intent);
+  List<TasteOverride> get pendingGuestIntent =>
+      List<TasteOverride>.unmodifiable(_pendingGuestIntent);
+  bool get hasPendingGuestIntent => _pendingGuestIntent.isNotEmpty;
   bool get hasIntent => _intent.isNotEmpty;
   bool get hasHardConstraint => _intent.any((o) => o.isHardConstrained);
   Set<String> get hiddenPostIds => Set<String>.unmodifiable(_hiddenPostIds);
@@ -68,6 +79,12 @@ final class TasteSessionController extends ChangeNotifier {
   /// Synchronize with `SessionController` after `restored == true`.
   void syncAccount(String? nextUserId) {
     if (_userId == nextUserId) return;
+    final wasGuest = _userId == null;
+    final previousGuestIntent =
+        wasGuest && nextUserId != null && _intent.isNotEmpty
+        ? List<TasteOverride>.unmodifiable(_intent)
+        : const <TasteOverride>[];
+    trail.setEnabled(true);
     _userId = nextUserId;
     _generation++;
     _savedProfile = TasteProfile.empty;
@@ -78,12 +95,32 @@ final class TasteSessionController extends ChangeNotifier {
     _selectedArea = null;
     _backgroundedAt = null;
     // Always mint a fresh session on login/logout/account switch to prevent cross-account leakage.
+    // On active guest -> login with temporary intent, offer one-time in-RAM carry-over.
     _intent = const <TasteOverride>[];
+    _pendingGuestIntent = previousGuestIntent;
     _sessionId = _newOpaqueId('ts');
     notifyListeners();
     if (_userId != null) {
       loadSavedProfile();
     }
+  }
+
+  /// Apply the one-time carried-over guest intent into the newly logged-in session.
+  void acceptPendingGuestIntent() {
+    if (_pendingGuestIntent.isEmpty) return;
+    final carried = _pendingGuestIntent;
+    _pendingGuestIntent = const <TasteOverride>[];
+    trail.clear();
+    _intent = List<TasteOverride>.unmodifiable(carried);
+    _generation++;
+    notifyListeners();
+  }
+
+  /// Dismiss the one-time carried-over guest intent banner.
+  void dismissPendingGuestIntent() {
+    if (_pendingGuestIntent.isEmpty) return;
+    _pendingGuestIntent = const <TasteOverride>[];
+    notifyListeners();
   }
 
   /// Called on `AppLifecycleState.inactive / hidden / paused`.
@@ -107,21 +144,26 @@ final class TasteSessionController extends ChangeNotifier {
 
   /// End temporary session while preserving saved profile on the server.
   void resetTemporarySession() {
+    trail.clear();
     _generation++;
     _sessionId = _newOpaqueId('ts');
     _intent = const <TasteOverride>[];
+    _pendingGuestIntent = const <TasteOverride>[];
     _selectedArea = null;
     notifyListeners();
   }
 
   void applyIntent(List<TasteOverride> nextIntent) {
+    trail.clear();
     _intent = List<TasteOverride>.unmodifiable(nextIntent);
+    _pendingGuestIntent = const <TasteOverride>[];
     _generation++;
     notifyListeners();
   }
 
   void clearIntent() {
     if (_intent.isEmpty) return;
+    trail.clear();
     _intent = const <TasteOverride>[];
     _generation++;
     notifyListeners();
@@ -137,6 +179,7 @@ final class TasteSessionController extends ChangeNotifier {
   void markHidden(String postId) {
     // Prune immediately across all surfaces without bumping generation so page 2 keeps scroll offset.
     if (_hiddenPostIds.add(postId)) {
+      trail.clear();
       notifyListeners();
     }
   }
@@ -193,6 +236,7 @@ final class TasteSessionController extends ChangeNotifier {
       );
     }
     if (result is Success<TasteProfile>) {
+      trail.clear();
       _savedProfile = result.value;
       _profileLoaded = true;
       _profileFailure = null;

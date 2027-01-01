@@ -238,22 +238,31 @@ final class TasteHit {
   final List<TasteAxis> calibratedAxes;
 
   String shortReasonText() {
-    if (reasons.contains(TasteReason.sessionMatch) && matchedAxes.isNotEmpty) {
-      return 'Độ ${matchedAxes.first.label.toLowerCase()} gần mức bạn chọn hôm nay';
+    if (matchScore == null ||
+        matchedAxes.isEmpty ||
+        evidence == TasteEvidence.insufficient) {
+      return reasons.contains(TasteReason.trending)
+          ? 'Món đang được nhiều người quan tâm'
+          : 'Chưa có đủ nhận xét về vị món này';
     }
-    if (reasons.contains(TasteReason.profileMatch) && matchedAxes.isNotEmpty) {
-      return 'Phù hợp khẩu vị ${matchedAxes.first.label.toLowerCase()} của bạn';
+    if (missingAxes.isNotEmpty) {
+      return 'Chưa rõ độ ${missingAxes.map((a) => a.label.toLowerCase()).join(" và ")} của món này';
+    }
+    if (evidence != TasteEvidence.supported) {
+      return 'Chưa đủ thông tin để biết món này hợp vị đến đâu';
+    }
+    if (matchScore! < 75) return 'Món này hơi khác khẩu vị bạn chọn';
+    if (reasons.contains(TasteReason.sessionMatch)) {
+      return 'Hương vị gần với lựa chọn của bạn cho bữa này';
     }
     if (reasons.contains(TasteReason.newDish)) {
-      return 'Món mới phù hợp nhu cầu hiện tại';
+      return 'Thử một món mới có vị gần với gu của bạn';
     }
-    if (reasons.contains(TasteReason.trending)) {
-      return 'Đang được yêu thích (dự phòng khi thiếu dữ liệu vị)';
+    if (matchedAxes.length <= 2) {
+      final axes = matchedAxes.map((a) => a.label.toLowerCase()).join(' và ');
+      return 'Món này hợp gu bạn về độ $axes';
     }
-    if (reasons.contains(TasteReason.limitedEvidence)) {
-      return 'Chưa đủ dữ liệu vị cho tất cả trục bạn chọn';
-    }
-    return 'Gợi ý theo khẩu vị';
+    return 'Hương vị gần với khẩu vị bạn đã lưu';
   }
 }
 

@@ -9,6 +9,18 @@ from datetime import datetime
 from uuid import UUID
 
 
+def normalize_recipe_lines(lines: Sequence[object]) -> list[str]:
+    """Keep string lines, NFC-normalize and trim ends, drop blanks, preserve order."""
+    normalized: list[str] = []
+    for line in lines:
+        if not isinstance(line, str):
+            continue
+        cleaned = unicodedata.normalize("NFC", line).strip()
+        if cleaned:
+            normalized.append(cleaned)
+    return normalized
+
+
 def compute_recipe_version(
     post_id: int,
     content_revision: int,
@@ -16,17 +28,8 @@ def compute_recipe_version(
     steps: Sequence[str],
 ) -> str | None:
     """Return a deterministic recipeVersion token from ordered normalized recipe lines."""
-
-    def _norm(lines: Sequence[str]) -> list[str]:
-        normalized: list[str] = []
-        for line in lines:
-            cleaned = " ".join(unicodedata.normalize("NFC", line).split())
-            if cleaned:
-                normalized.append(cleaned)
-        return normalized
-
-    norm_ingredients = _norm(ingredients)
-    norm_steps = _norm(steps)
+    norm_ingredients = normalize_recipe_lines(ingredients)
+    norm_steps = normalize_recipe_lines(steps)
     if not norm_ingredients and not norm_steps:
         return None
     canonical = json.dumps(

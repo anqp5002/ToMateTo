@@ -29,11 +29,19 @@ android {
         versionName = flutter.versionName
     }
 
+    val signingPath = System.getenv("TMT_KEYSTORE")
+    if (!signingPath.isNullOrBlank()) {
+        signingConfigs.create("production") {
+            storeFile = file(signingPath)
+            storePassword = requireNotNull(System.getenv("TMT_STORE_PASSWORD"))
+            keyAlias = requireNotNull(System.getenv("TMT_KEY_ALIAS"))
+            keyPassword = requireNotNull(System.getenv("TMT_KEY_PASSWORD"))
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without release credentials, keep the artifact unsigned.
+            signingConfig = signingConfigs.findByName("production")
         }
     }
 }

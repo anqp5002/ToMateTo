@@ -502,6 +502,7 @@ class TasteMutation:
                     )
                     for ev in events
                 ],
+                ctx=info.context,
             )
             return [
                 TasteReceipt(event_id=strawberry.ID(r.event_id), accepted=r.accepted)

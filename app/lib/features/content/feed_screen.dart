@@ -8,15 +8,16 @@ import '../../core/failure/app_failure.dart';
 import '../../core/session/session_store.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../repositories/content_repository.dart';
-import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/brand_header.dart';
 import '../../shared/widgets/editorial_motion.dart';
 import '../../shared/widgets/service_unavailable_banner.dart';
 import '../feed/feed_controller.dart';
 import '../taste/taste_controls.dart';
+import '../taste/meal_trail.dart';
 import '../taste/taste_events.dart';
 import '../taste/taste_feed_controller.dart';
 import '../taste/taste_models.dart';
+import '../taste/today_pick.dart';
 import '../taste/taste_session_controller.dart';
 import 'compose_screen.dart';
 import 'post_card.dart';
@@ -35,6 +36,7 @@ class ContentHome extends StatefulWidget {
     this.refreshRevision,
     this.showCreateAction = true,
     this.onOpenSearch,
+    this.preferTaste = false,
     this.desktopRightActions,
     this.rightRailBuilder,
     this.tasteSession,
@@ -56,6 +58,7 @@ class ContentHome extends StatefulWidget {
   /// Optional search callback rendered as a pill search trigger in the Desktop
   /// editorial topbar (when inside Web sidebar shell).
   final VoidCallback? onOpenSearch;
+  final bool preferTaste;
 
   /// Optional right-side actions (notifications + account avatar) rendered in
   /// the Desktop editorial topbar.
@@ -75,7 +78,7 @@ class _ContentHomeState extends State<ContentHome> {
     ..refresh();
   TasteFeedController? _tasteController;
   bool _tasteTabActive = false;
-  bool _onboardingDismissed = false;
+  String? _mealToken;
   final _scroll = ScrollController();
 
   @override
@@ -87,7 +90,26 @@ class _ContentHomeState extends State<ContentHome> {
         session: ts,
         tracker: widget.tasteTracker ?? TasteEventTracker(session: ts),
       );
+      _tasteTabActive = widget.preferTaste && (ts.isLoggedIn || ts.hasIntent);
+      if (_tasteTabActive) unawaited(_openInitialFeed(_tasteController!));
     }
+  }
+
+  Future<void> _openInitialFeed(TasteFeedController feed) async {
+    // An older team router may not yet serve Taste. Only fall back for the
+    // automatic first open, never for an explicit tab choice or meal filter.
+    final generation = feed.session.generation;
+    await feed.refresh();
+    if (!mounted ||
+        !_tasteTabActive ||
+        generation != feed.session.generation ||
+        feed.session.hasIntent ||
+        feed.session.hasPendingGuestIntent ||
+        feed.hits.isNotEmpty ||
+        feed.failure?.apiCode != 'GRAPHQL_VALIDATION_FAILED') {
+      return;
+    }
+    setState(() => _tasteTabActive = false);
   }
 
   @override
@@ -133,7 +155,14 @@ class _ContentHomeState extends State<ContentHome> {
       }
     }
     final result = await Navigator.of(context).push<Object?>(
-      MaterialPageRoute(builder: (_) => ComposeScreen(gateway: widget.gateway)),
+      MaterialPageRoute(
+        builder: (_) => ComposeScreen(
+          gateway: widget.gateway,
+          onOpenPost: widget.openPost != null
+              ? (id) => widget.openPost!(id)
+              : null,
+        ),
+      ),
     );
     if ((result is PostData || result == true) && mounted) {
       await controller.refresh();
@@ -165,11 +194,17 @@ class _ContentHomeState extends State<ContentHome> {
                 gateway: widget.gateway,
                 viewerId: widget.viewerId,
                 actions: widget.actions,
+                tasteSession: widget.tasteSession,
+                tasteTracker: widget.tasteTracker,
               ),
             ),
           );
-    if (mounted && (changed == true || widget.actions != null)) {
-      await controller.refresh();
+    if (mounted && changed == true) {
+      if (_tasteTabActive) {
+        await _tasteController?.refresh();
+      } else {
+        await controller.refresh();
+      }
     }
   }
 
@@ -236,121 +271,82 @@ class _ContentHomeState extends State<ContentHome> {
     return EditorialEntrance(index: index, child: item);
   }
 
-  Widget _buildTasteCard(BuildContext context, int index, TasteHit hit) {
+  Widget _buildTasteCard(
+    BuildContext context,
+    int index,
+    TasteHit hit, {
+    List<TasteHit>? options,
+  }) {
     final post = hit.post;
-    final bool hasActions = widget.actions != null;
-    final card = PostCard(
-      post: post,
-      index: index,
-      embedded: true,
-      resolveImageUri: widget.gateway.imageUri,
-      onOpen: () => _openPost(post),
-    );
     final tasteCtrl = _tasteController!;
-    final Widget framed = DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTokens.surface,
-        borderRadius: BorderRadius.circular(AppTokens.panelRadius),
-        border: Border.all(color: AppTokens.border),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppTokens.panelRadius - 1),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TasteHitMetaBar(
-              hit: hit,
-              onHide: () async {
-                await tasteCtrl.hideHit(hit);
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    SnackBar(
-                      content: Wrap(
-                        spacing: AppTokens.space8,
-                        runSpacing: AppTokens.space4,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          Text('Đã ẩn “${post.dishName}”.'),
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppTokens.imageWarmStart,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                            ),
-                            onPressed: () {
-                              ScaffoldMessenger.of(context)
-                                  .hideCurrentSnackBar();
-                              unawaited(tasteCtrl.undoHide(hit));
-                            },
-                            child: const Text('Hoàn tác'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-              },
+    Future<void> hide() async {
+      final current = ScaffoldMessenger.of(context);
+      await tasteCtrl.hideHit(hit);
+      if (!mounted || !current.mounted) return;
+      current
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Wrap(
+              spacing: AppTokens.space8,
+              runSpacing: AppTokens.space4,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Text('Đã ẩn “${post.dishName}”'),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTokens.imageWarmStart,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: () {
+                    current.hideCurrentSnackBar();
+                    unawaited(tasteCtrl.undoHide(hit));
+                  },
+                  child: const Text('Hoàn tác'),
+                ),
+              ],
             ),
-            const Divider(height: 1, color: AppTokens.border),
-            card,
-            if (hasActions) ...<Widget>[
-              const Divider(height: 1, color: AppTokens.border),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space12,
-                  vertical: AppTokens.space4,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(child: widget.actions!(post)),
-                    TextButton.icon(
-                      onPressed: () => _openPost(post),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppTokens.brand,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      iconAlignment: IconAlignment.end,
-                      icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                      label: const Text(
-                        'Xem chi tiết',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-    return EditorialEntrance(
-      index: index,
-      child: TasteImpressionGate(
-        tracker: tasteCtrl.tracker,
-        token: hit.token,
-        postId: post.id,
-        child: framed,
+          ),
+        );
+    }
+
+    final pos = options?.indexWhere((h) => h.token == hit.token) ?? -1;
+    final next = options != null && pos >= 0 && pos + 1 < options.length
+        ? options[pos + 1]
+        : null;
+    return TasteImpressionGate(
+      key: ValueKey(hit.token),
+      tracker: tasteCtrl.tracker,
+      token: hit.token,
+      postId: post.id,
+      child: TodayPick(
+        hit: hit,
+        featured: pos >= 0,
+        first: pos == 0,
+        alternative: next,
+        session: tasteCtrl.session,
+        resolveImageUri: widget.gateway.imageUri,
+        reason: tasteCtrl.reasonFor(hit.token),
+        actions: widget.actions?.call(post),
+        onOpen: () => unawaited(_openPost(post)),
+        onOpenRecipe: () {
+          tasteCtrl.session.trail.open(post, MealGoal.cook);
+          unawaited(_openPost(post));
+        },
+        onHide: hide,
+        onChange: next == null
+            ? null
+            : () => setState(() => _mealToken = next.token),
+        onBack: pos > 0 ? () => setState(() => _mealToken = null) : null,
       ),
     );
   }
 
   Widget _modeSwitcher() {
     final hasTaste = _tasteController != null;
-    final switcher = Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: AppTokens.canvasWarm,
-        borderRadius: BorderRadius.circular(AppTokens.chipRadius),
-        border: Border.all(color: AppTokens.border),
-      ),
+    final switcher = Padding(
+      padding: EdgeInsets.zero,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -461,41 +457,82 @@ class _ContentHomeState extends State<ContentHome> {
 
   Widget _buildMobileMasthead(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTokens.space12,
-        AppTokens.space16,
-        AppTokens.space12,
-        AppTokens.space12,
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
+        children: [
           Row(
-            children: <Widget>[
-              const Expanded(
-                child: Text(
-                  'Bảng tin',
-                  style: TextStyle(
-                    fontFamily: AppTokens.headingFont,
-                    fontSize: AppTokens.titleMobile,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
-                    color: AppTokens.ink,
+            children: [
+              if (widget.onOpenSearch != null)
+                Expanded(
+                  child: Material(
+                    color: AppTokens.canvasWarm,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: widget.onOpenSearch,
+                      borderRadius: BorderRadius.circular(12),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 15,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.search_rounded,
+                              size: 22,
+                              color: AppTokens.muted,
+                            ),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Tìm món ăn, quán ngon',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppTokens.muted,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const Expanded(
+                  child: Text(
+                    'Bảng tin',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                   ),
                 ),
-              ),
-              if (widget.showCreateAction)
-                PrimaryButton(
-                  label: 'Tạo bài',
-                  icon: Icons.add_rounded,
-                  onPressed: compose,
-                ),
+              if (widget.showCreateAction) ...[
+                const SizedBox(width: 10),
+                if (widget.onOpenSearch == null &&
+                    MediaQuery.sizeOf(context).width >= 430)
+                  FilledButton.icon(
+                    onPressed: compose,
+                    icon: const Icon(Icons.add_rounded, color: Colors.white),
+                    label: const Text('Tạo bài'),
+                  )
+                else
+                  IconButton.filled(
+                    tooltip: 'Tạo bài',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppTokens.ink,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.square(48),
+                    ),
+                    onPressed: compose,
+                    icon: const Icon(Icons.add_rounded, color: Colors.white),
+                  ),
+              ],
             ],
           ),
-          const SizedBox(height: AppTokens.space12),
-          Align(alignment: Alignment.centerLeft, child: _modeSwitcher()),
-          const SizedBox(height: AppTokens.space12),
-          const Divider(height: 1, color: AppTokens.border),
+          const SizedBox(height: 6),
+          _modeSwitcher(),
         ],
       ),
     );
@@ -527,6 +564,23 @@ class _ContentHomeState extends State<ContentHome> {
     final tasteCtrl = _tasteTabActive ? _tasteController : null;
     if (tasteCtrl != null) {
       final ts = tasteCtrl.session;
+      final options = mealOptions(
+        tasteCtrl.hits,
+        tasteCtrl.strategy,
+        ts,
+      ).toList();
+      final preferred = options.indexWhere(
+        (h) => h.token == tasteCtrl.preferredToken,
+      );
+      if (preferred > 0) options.insert(0, options.removeAt(preferred));
+      final featured =
+          options.where((h) => h.token == _mealToken).firstOrNull ??
+          options.firstOrNull;
+      final display = [
+        ?featured,
+        for (final h in tasteCtrl.hits)
+          if (h.post.id != featured?.post.id) h,
+      ];
       return RefreshIndicator(
         color: AppTokens.brand,
         onRefresh: tasteCtrl.refresh,
@@ -551,18 +605,45 @@ class _ContentHomeState extends State<ContentHome> {
                 child: wrap(
                   Padding(
                     padding: EdgeInsets.fromLTRB(
-                      hasDesktopInsets ? 0 : AppTokens.space12,
+                      hasDesktopInsets ? 0 : 20,
                       0,
-                      hasDesktopInsets ? 0 : AppTokens.space12,
+                      hasDesktopInsets ? 0 : 20,
                       AppTokens.space12,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        TasteIntentBar(session: ts),
-                        if (!_onboardingDismissed &&
-                            ts.savedProfile.preferences.isEmpty &&
-                            !ts.hasIntent) ...<Widget>[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                ts.hasIntent ? 'Vị bạn chọn' : 'Bữa này ăn gì?',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  showTasteIntentSheet(context, session: ts),
+                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              label: Text(ts.hasIntent ? 'Đổi vị' : 'Chọn vị'),
+                            ),
+                          ],
+                        ),
+                        if (ts.hasIntent)
+                          TasteIntentBar(session: ts, compact: true),
+                        if (options.length > 1)
+                          MealStrip(
+                            options: options,
+                            selected: _mealToken == featured?.token
+                                ? _mealToken
+                                : null,
+                            resolveImageUri: widget.gateway.imageUri,
+                            onSelect: (id) => setState(() => _mealToken = id),
+                          ),
+                        if (ts.hasPendingGuestIntent) ...<Widget>[
                           const SizedBox(height: AppTokens.space8),
                           Container(
                             padding: const EdgeInsets.all(AppTokens.space12),
@@ -577,7 +658,7 @@ class _ContentHomeState extends State<ContentHome> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: <Widget>[
                                 const Text(
-                                  'Chưa thiết lập khẩu vị. Chọn vị nhanh cho bữa hôm nay?',
+                                  'Giữ vị đã chọn trước khi đăng nhập?',
                                   style: TextStyle(fontSize: 13.5),
                                 ),
                                 const SizedBox(height: AppTokens.space8),
@@ -587,27 +668,12 @@ class _ContentHomeState extends State<ContentHome> {
                                   alignment: WrapAlignment.end,
                                   children: <Widget>[
                                     TextButton(
-                                      onPressed: () => setState(
-                                        () => _onboardingDismissed = true,
-                                      ),
-                                      child: const Text('Để sau'),
+                                      onPressed: ts.dismissPendingGuestIntent,
+                                      child: const Text('Bỏ qua'),
                                     ),
                                     FilledButton(
-                                      style: FilledButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 10,
-                                        ),
-                                      ),
-                                      onPressed: () => showTasteIntentSheet(
-                                        context,
-                                        session: ts,
-                                      ),
-                                      child: const Text(
-                                        'Chọn vị nhanh',
-                                        softWrap: true,
-                                        textAlign: TextAlign.center,
-                                      ),
+                                      onPressed: ts.acceptPendingGuestIntent,
+                                      child: const Text('Áp dụng'),
                                     ),
                                   ],
                                 ),
@@ -620,21 +686,11 @@ class _ContentHomeState extends State<ContentHome> {
                             tasteCtrl.strategy == TasteStrategy.trending &&
                             tasteCtrl.hits.isNotEmpty) ...<Widget>[
                           const SizedBox(height: AppTokens.space8),
-                          Container(
-                            padding: const EdgeInsets.all(AppTokens.space12),
-                            decoration: BoxDecoration(
-                              color: AppTokens.canvasWarm,
-                              borderRadius: BorderRadius.circular(
-                                AppTokens.controlRadius,
-                              ),
-                              border: Border.all(color: AppTokens.border),
-                            ),
-                            child: const Text(
-                              'Đang hiển thị món đang nổi đã lọc quyền do chưa đủ dữ liệu khẩu vị.',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppTokens.muted,
-                              ),
+                          const Text(
+                            'Món đang nổi',
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -657,7 +713,11 @@ class _ContentHomeState extends State<ContentHome> {
                             ),
                           )
                         : _FeedErrorBanner(
-                            message: 'Chưa tải được danh sách hợp khẩu vị.',
+                            message:
+                                tasteCtrl.failure?.apiCode ==
+                                    'GRAPHQL_VALIDATION_FAILED'
+                                ? 'Máy chủ chưa hỗ trợ gợi ý theo khẩu vị'
+                                : 'Chưa tải được món hợp vị',
                             onRetry: tasteCtrl.refresh,
                           ),
                   ),
@@ -681,8 +741,8 @@ class _ContentHomeState extends State<ContentHome> {
                           const SizedBox(height: AppTokens.space8),
                           Text(
                             ts.hasHardConstraint
-                                ? 'Chưa có bài viết nào đủ bằng chứng thỏa giới hạn vị đang bật.'
-                                : 'Chưa có gợi ý phù hợp.',
+                                ? 'Chưa tìm thấy món nào đáp ứng giới hạn bạn chọn'
+                                : 'Chưa tìm thấy món hợp vị',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontWeight: FontWeight.w600,
@@ -692,8 +752,9 @@ class _ContentHomeState extends State<ContentHome> {
                           if (ts.hasIntent) ...<Widget>[
                             const SizedBox(height: AppTokens.space12),
                             OutlinedButton(
-                              onPressed: ts.clearIntent,
-                              child: const Text('Nới bộ lọc khẩu vị'),
+                              onPressed: () =>
+                                  showTasteIntentSheet(context, session: ts),
+                              child: const Text('Chỉnh lại vị'),
                             ),
                           ],
                         ],
@@ -705,16 +766,19 @@ class _ContentHomeState extends State<ContentHome> {
                 SliverPadding(
                   padding: const EdgeInsets.only(bottom: AppTokens.space32),
                   sliver: SliverList.builder(
-                    itemCount: tasteCtrl.hits.length,
+                    itemCount: display.length,
                     itemBuilder: (context, index) => wrap(
-                      _buildTasteCard(context, index, tasteCtrl.hits[index]),
+                      _buildTasteCard(
+                        context,
+                        index,
+                        display[index],
+                        options: index == 0 ? options : null,
+                      ),
                       padding: EdgeInsets.fromLTRB(
-                        hasDesktopInsets ? 0 : AppTokens.space12,
+                        hasDesktopInsets ? 0 : 20,
                         0,
-                        hasDesktopInsets ? 0 : AppTokens.space12,
-                        index == tasteCtrl.hits.length - 1
-                            ? 0
-                            : AppTokens.space24,
+                        hasDesktopInsets ? 0 : 20,
+                        index == display.length - 1 ? 0 : AppTokens.space24,
                       ),
                     ),
                   ),
@@ -837,9 +901,9 @@ class _ContentHomeState extends State<ContentHome> {
                   itemBuilder: (context, index) => wrap(
                     _buildCard(context, index),
                     padding: EdgeInsets.fromLTRB(
-                      hasDesktopInsets ? 0 : AppTokens.space12,
+                      hasDesktopInsets ? 0 : 20,
                       0,
-                      hasDesktopInsets ? 0 : AppTokens.space12,
+                      hasDesktopInsets ? 0 : 20,
                       index == controller.posts.length - 1
                           ? 0
                           : AppTokens.space24,
@@ -903,7 +967,7 @@ class _ContentHomeState extends State<ContentHome> {
                 ? _buildDesktopTopbar(context)
                 : null,
           ),
-          body: controller.posts.isEmpty && controller.busy
+          body: !_tasteTabActive && controller.posts.isEmpty && controller.busy
               ? SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppTokens.space16,
@@ -989,30 +1053,30 @@ class _FeedModeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppTokens.surface : Colors.transparent,
-      borderRadius: BorderRadius.circular(AppTokens.chipRadius),
-      clipBehavior: Clip.antiAlias,
+    return Semantics(
+      selected: selected,
+      button: true,
       child: InkWell(
         onTap: onTap,
-        hoverColor: AppTokens.surface.withValues(alpha: 0.6),
-        child: AnimatedContainer(
-          duration: AppTokens.hoverDuration,
-          curve: Curves.easeOut,
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
           alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppTokens.chipRadius),
-            border: selected ? Border.all(color: AppTokens.border) : null,
+            border: Border(
+              bottom: BorderSide(
+                width: 2.5,
+                color: selected ? AppTokens.accent : Colors.transparent,
+              ),
+            ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontFamily: AppTokens.bodyFont,
               fontSize: 14,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? AppTokens.brand : AppTokens.muted,
+              color: selected ? AppTokens.ink : AppTokens.muted,
             ),
           ),
         ),

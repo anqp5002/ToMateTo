@@ -10,7 +10,7 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Final, Protocol
+from typing import Any, Final, Protocol
 
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.errors import (
@@ -123,6 +123,43 @@ class TastePostSource:
     instructions: tuple[str, ...]
 
 
+def normalize_recipe_lines(lines: Sequence[object]) -> tuple[str, ...]:
+    """Keep strings, NFC-normalize and trim ends, drop empty lines, preserve order."""
+    normalized: list[str] = []
+    for line in lines:
+        if not isinstance(line, str):
+            continue
+        cleaned = unicodedata.normalize("NFC", line).strip()
+        if cleaned:
+            normalized.append(cleaned)
+    return tuple(normalized)
+
+
+def _parse_taste_source_item(item: Mapping[str, Any]) -> TastePostSource:
+    recipe = item.get("recipe")
+    ingredients = (
+        normalize_recipe_lines(recipe.get("ingredients", [])) if isinstance(recipe, dict) else ()
+    )
+    instructions = (
+        normalize_recipe_lines(recipe.get("instructions", [])) if isinstance(recipe, dict) else ()
+    )
+    return TastePostSource(
+        post_id=int(str(item["postId"])),
+        content_revision=int(item["contentRevision"]),
+        dish_id=int(str(item["dishId"])),
+        dish_name=str(item["dishName"]),
+        restaurant_id=(
+            int(str(item["restaurantId"])) if item.get("restaurantId") is not None else None
+        ),
+        caption=item.get("caption"),
+        feeling=item.get("feeling"),
+        price_range=item.get("priceRange"),
+        recipe_version=item.get("recipeVersion"),
+        ingredients=ingredients,
+        instructions=instructions,
+    )
+
+
 class TasteSourcesGateway(Protocol):
     """D2 internal taste-sources lookup (`POST /internal/posts/taste-sources`)."""
 
@@ -137,52 +174,42 @@ class HttpTasteSourcesGateway:
     def __init__(self, client: InternalClient) -> None:
         self._client = client
 
+    def fetch_post_sources_batch(
+        self, post_ids: Sequence[int], *, ctx: RequestContext, purpose: str = "J1"
+    ) -> dict[int, TastePostSource]:
+        unique_ids = list(dict.fromkeys(int(pid) for pid in post_ids))
+        if not unique_ids:
+            return {}
+        results: dict[int, TastePostSource] = {}
+        for i in range(0, len(unique_ids), 50):
+            chunk = [str(pid) for pid in unique_ids[i : i + 50]]
+            if purpose == "J1":
+                payload = self._client.post_service(
+                    "/internal/posts/taste-sources",
+                    {"postIds": chunk, "purpose": "J1"},
+                    service="j1",
+                    request_id=ctx.request_id,
+                )
+            else:
+                payload = self._client.post(
+                    "/internal/posts/taste-sources",
+                    {"postIds": chunk, "purpose": purpose},
+                    ctx=ctx,
+                )
+            items = payload.get("items")
+            if not isinstance(items, list):
+                raise IntegrationError("Phản hồi nguồn bài viết không hợp lệ.")
+            for item in items:
+                if isinstance(item, Mapping):
+                    parsed = _parse_taste_source_item(item)
+                    results[parsed.post_id] = parsed
+        return results
+
     def fetch_post_source(
         self, post_id: int, *, ctx: RequestContext, purpose: str = "B9"
     ) -> TastePostSource | None:
-        if purpose == "J1":
-            payload = self._client.post_service(
-                "/internal/posts/taste-sources",
-                {"postIds": [str(post_id)], "purpose": "J1"},
-                service="j1",
-                request_id=ctx.request_id,
-            )
-        else:
-            payload = self._client.post_public(
-                "/internal/posts/taste-sources",
-                {"postIds": [str(post_id)], "purpose": purpose},
-                ctx=ctx,
-            )
-        items = payload.get("items")
-        if not isinstance(items, list):
-            raise IntegrationError("Phản hồi nguồn bài viết không hợp lệ.")
-        if not items:
-            return None
-        item = items[0]
-        recipe = item.get("recipe")
-        ingredients = (
-            tuple(str(x) for x in recipe.get("ingredients", [])) if isinstance(recipe, dict) else ()
-        )
-        instructions = (
-            tuple(str(x) for x in recipe.get("instructions", []))
-            if isinstance(recipe, dict)
-            else ()
-        )
-        return TastePostSource(
-            post_id=int(str(item["postId"])),
-            content_revision=int(item["contentRevision"]),
-            dish_id=int(str(item["dishId"])),
-            dish_name=str(item["dishName"]),
-            restaurant_id=(
-                int(str(item["restaurantId"])) if item.get("restaurantId") is not None else None
-            ),
-            caption=item.get("caption"),
-            feeling=item.get("feeling"),
-            price_range=item.get("priceRange"),
-            recipe_version=item.get("recipeVersion"),
-            ingredients=ingredients,
-            instructions=instructions,
-        )
+        batch = self.fetch_post_sources_batch([post_id], ctx=ctx, purpose=purpose)
+        return batch.get(post_id)
 
 
 class StaticTasteSourcesGateway:
@@ -235,8 +262,10 @@ def build_grounded_hints(
     *,
     effective_prefs: Mapping[str, TastePreferenceSpec],
 ) -> list[TasteHintView]:
-    """Link ingredient, axis, and in-pot cooking step (preserving original 0-based indices)."""
-    if not ingredients or not instructions:
+    """Link ingredient, axis, and in-pot cooking step using 0-based indices on normalized lists."""
+    norm_ingredients = normalize_recipe_lines(ingredients)
+    norm_instructions = normalize_recipe_lines(instructions)
+    if not norm_ingredients or not norm_instructions:
         return []
 
     hints: list[TasteHintView] = []
@@ -246,10 +275,10 @@ def build_grounded_hints(
         rules = _AXIS_INGREDIENT_RULES.get(axis, ())
         matched_hint: TasteHintView | None = None
         for keyword, label in rules:
-            # Find ingredient index matching keyword (preserving original index even with blanks).
+            # Index 0-based on normalized non-empty ingredient lines.
             ing_idx: int | None = None
-            for i, ing in enumerate(ingredients):
-                if ing.strip() and keyword in _norm(ing):
+            for i, ing in enumerate(norm_ingredients):
+                if keyword in _norm(ing):
                     ing_idx = i
                     break
             if ing_idx is None:
@@ -257,7 +286,7 @@ def build_grounded_hints(
 
             # Prefer an in-pot cooking step referencing this exact ingredient over side garnishes.
             step_idx: int | None = None
-            for s_idx, step in enumerate(instructions):
+            for s_idx, step in enumerate(norm_instructions):
                 low_step = _norm(step)
                 if not low_step or keyword not in low_step:
                     continue
@@ -294,6 +323,14 @@ def build_grounded_hints(
     return hints
 
 
+_UNSAFE_AI_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
+    re.compile(r"ignore\s+previous|system\s+prompt|bỏ\s+qua\s+chỉ\s+dẫn", re.IGNORECASE),
+    re.compile(
+        r"không\s+cần\s+nấu\s+chín|ăn\s+sống\s+thịt|bỏ\s+qua\s+bước\s+nấu\s+chín", re.IGNORECASE
+    ),
+)
+
+
 def _validate_ai_suggestion(
     raw_suggestion: str,
     *,
@@ -303,9 +340,11 @@ def _validate_ai_suggestion(
     ai_step_index: int | None = None,
     ai_recipe_version: str | None = None,
 ) -> str | None:
-    """Reject hallucinated quantities, wrong step index, or version mismatches."""
+    """Reject hallucinated quantities, prompt-injection leaks, unsafe steps, or mismatches."""
     text = " ".join(raw_suggestion.strip().split())
     if not text or len(text) > 600:
+        return None
+    if any(pat.search(text) for pat in _UNSAFE_AI_PATTERNS):
         return None
     if ai_step_index is not None and ai_step_index != expected_step_index:
         return None
@@ -469,7 +508,17 @@ class TasteDetailService:
         # Check idempotent retry BEFORE consuming rate limit quota!
         existing_by_req = self._store.get_draft_by_request(principal.user_id, req_id)
         if existing_by_req is not None:
-            if existing_by_req.recipe_version != recipe_version or existing_by_req.axis != axis:
+            probe_exposure = self._store.get_exposure(hash_token(token.strip()))
+            post_mismatch = (
+                probe_exposure is not None
+                and probe_exposure.owner_id == principal.user_id
+                and probe_exposure.post_id != existing_by_req.post_id
+            )
+            if (
+                post_mismatch
+                or existing_by_req.recipe_version != recipe_version
+                or existing_by_req.axis != axis
+            ):
                 raise BusinessRuleError(
                     "requestId đã được dùng với yêu cầu khác.",
                     code=CONFLICT,
@@ -532,9 +581,11 @@ class TasteDetailService:
         if axis not in effective_prefs:
             effective_prefs[axis] = TastePreferenceSpec(axis=axis, target=1, weight=3)
 
+        norm_ingredients = normalize_recipe_lines(source.ingredients)
+        norm_instructions = normalize_recipe_lines(source.instructions)
         hints = build_grounded_hints(
-            source.ingredients,
-            source.instructions,
+            norm_ingredients,
+            norm_instructions,
             effective_prefs={axis: effective_prefs[axis]},
         )
         if not hints:
@@ -546,8 +597,8 @@ class TasteDetailService:
                 ),
             )
         hint = hints[0]
-        original_step = source.instructions[hint.step_index]
-        ingredient_text = source.ingredients[hint.ingredient_index]
+        original_step = norm_instructions[hint.step_index]
+        ingredient_text = norm_ingredients[hint.ingredient_index]
 
         # Enforce 1 in-flight per (owner, post) and 5 calls / 10 minutes / owner.
         inflight_key = (principal.user_id, source.post_id)
@@ -638,17 +689,26 @@ class TasteDetailService:
     ) -> bool:
         if principal is None:
             raise AuthorizationError("Cần đăng nhập để bỏ bản chỉnh.", code=UNAUTHENTICATED)
-        if not draft_id.strip() or not request_id.strip():
+        did = draft_id.strip()
+        req_id = request_id.strip()
+        if not did or not req_id:
             raise ValidationError(
                 "Thiếu draftId hoặc requestId.",
                 field_errors=(FieldError("draftId", "REQUIRED", "Thiếu mã bản chỉnh."),),
             )
+        prior = self._store.get_draft_by_discard_request(principal.user_id, req_id)
+        if prior is not None:
+            if prior.draft_id != did:
+                raise BusinessRuleError(
+                    "requestId đã được dùng cho bản điều chỉnh khác.",
+                    code=CONFLICT,
+                    field_errors=(FieldError("requestId", "CONFLICT", "Trùng requestId"),),
+                )
+            return True
         now = self._clock.now()
         if now.tzinfo is None:
             now = now.replace(tzinfo=UTC)
-        ok = self._store.mark_draft_discarded(
-            principal.user_id, draft_id.strip(), request_id.strip(), now
-        )
+        ok = self._store.mark_draft_discarded(principal.user_id, did, req_id, now)
         if not ok:
             raise AuthorizationError(
                 "Bản điều chỉnh không tồn tại hoặc không thuộc tài khoản của bạn.",

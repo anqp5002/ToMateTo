@@ -34,6 +34,7 @@ from tomateto.services.content.domain.records import compute_recipe_version
 from tomateto.services.discovery.app import create_app as create_discovery_app
 from tomateto.services.discovery.business.taste_analyzer import (
     AnalyzerConflictError,
+    AnalyzerTimeoutError,
     AnalyzerValidationError,
     TasteAnalyzerService,
     deterministic_analyze,
@@ -42,8 +43,10 @@ from tomateto.services.discovery.business.taste_analyzer import (
 )
 from tomateto.services.discovery.business.taste_browse import (
     FallbackLocalVisibilityGateway,
+    HttpSocialInteractionsReconciler,
     TasteBrowseRequest,
     TasteBrowseService,
+    UnconfiguredVisibilityGateway,
     refresh_taste_snapshot,
     rollback_taste_policy,
 )
@@ -76,6 +79,7 @@ from tomateto.services.discovery.dataaccess.taste_repository import (
 )
 from tomateto.services.discovery.integration.ai_adapter import AiAdapterFake, AiCompletion
 from tomateto.services.discovery.worker import _build_parser as build_worker_parser
+from tomateto.services.social.internal_api import router as social_internal_router
 
 
 class FixedClock(Clock):
@@ -116,7 +120,9 @@ def test_compute_recipe_version_is_deterministic_and_null_when_empty() -> None:
     assert compute_recipe_version(501, 1, [], []) is None
     assert compute_recipe_version(501, 1, ["  "], ["\n"]) is None
     v1 = compute_recipe_version(501, 7, ["Bún", "Sa tế"], ["Nấu nước dùng", "Nêm sa tế"])
-    v2 = compute_recipe_version(501, 7, [" Bún ", "Sa   tế"], ["Nấu nước dùng", "Nêm sa tế"])
+    v2 = compute_recipe_version(
+        501, 7, [" Bún ", " ", "Sa tế "], [" Nấu nước dùng ", "", " Nêm sa tế "]
+    )
     v3 = compute_recipe_version(501, 8, ["Bún", "Sa tế"], ["Nấu nước dùng", "Nêm sa tế"])
     assert v1 is not None
     assert v1 == v2
@@ -1037,14 +1043,14 @@ def test_discovery_fastapi_graphql_and_internal_v2_analyze_http() -> None:
     assert detail_data["hints"][0]["stepIndex"] == 2
 
 
-def test_grounded_hints_preserves_original_step_index_with_blank_lines() -> None:
+def test_grounded_hints_uses_zero_based_filtered_indices() -> None:
     hints = build_grounded_hints(
-        ["", "Sa tế", "Ớt lát"],
-        ["Chuẩn bị bún", "", "Nêm sa tế vừa ăn", "Dọn ớt riêng"],
+        [" ", " Sa tế ", "Ớt lát"],
+        ["Nấu nước", " ", "Cho bún", " Nêm sa tế "],
         effective_prefs={"SPICY": TastePreferenceSpec(axis="SPICY", target=1, weight=3)},
     )
     assert len(hints) == 1
-    assert hints[0].ingredient_index == 1
+    assert hints[0].ingredient_index == 0
     assert hints[0].step_index == 2
 
 
@@ -1237,7 +1243,7 @@ def test_p0_audit_fixes_commits_session_intent_tasting_loop_and_j1_auth() -> Non
     assert snap_rows[0].sample_count == 2
     assert snap_rows[0].mean_level == pytest.approx(2.0)
 
-    # P0-5: HttpTasteSourcesGateway routes J1 through post_service and B9 through post_public
+    # HttpTasteSourcesGateway routes J1 through post_service and B9 through authenticated user post
     calls: list[tuple[str, str]] = []
 
     class _FakeClient:
@@ -1253,7 +1259,7 @@ def test_p0_audit_fixes_commits_session_intent_tasting_loop_and_j1_auth() -> Non
             calls.append(("service:" + service, path))
             return {"items": []}
 
-        def post_public(
+        def post(
             self,
             path: str,
             payload: dict[str, Any],
@@ -1261,7 +1267,7 @@ def test_p0_audit_fixes_commits_session_intent_tasting_loop_and_j1_auth() -> Non
             ctx: RequestContext,
         ) -> dict[str, Any]:
             _ = (payload, ctx)
-            calls.append(("public", path))
+            calls.append(("user", path))
             return {"items": []}
 
     gw = HttpTasteSourcesGateway(_FakeClient())  # type: ignore[arg-type]
@@ -1269,10 +1275,607 @@ def test_p0_audit_fixes_commits_session_intent_tasting_loop_and_j1_auth() -> Non
     gw.fetch_post_source(501, ctx=_ctx(None, "r-b9", principal=p1, clock=clock), purpose="B9")
     assert calls == [
         ("service:j1", "/internal/posts/taste-sources"),
-        ("public", "/internal/posts/taste-sources"),
+        ("user", "/internal/posts/taste-sources"),
     ]
 
     # P1-5: Worker CLI supports --job taste / all
     parsed = build_worker_parser().parse_args(["--job", "taste", "--once"])
     assert parsed.job == "taste"
     assert parsed.once is True
+
+
+def test_social_interactions_batch_auth_reconciler_and_owner_affinity() -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from tomateto.service_kit.errors import IntegrationError
+    from tomateto.service_kit.principal import sign
+    from tomateto.services.discovery.dataaccess.taste_repository import (
+        TasteEventRecord,
+        TasteExposureRecord,
+    )
+
+    now = datetime(2026, 4, 21, 9, 0, tzinfo=UTC)
+    clock = FixedClock(now)
+    key = b"test-social-internal-secret"
+
+    class _FakeSession:
+        def close(self) -> None:
+            pass
+
+    app = FastAPI()
+    app.state.internal_principal_key = key
+    app.state.social_session_factory = lambda: _FakeSession()
+    app.include_router(social_internal_router)
+    client = TestClient(app)
+
+    # Unauthenticated -> 401
+    res_unauth = client.post(
+        "/internal/social/interactions/batch",
+        json={"pairs": [{"userId": "10", "postId": "200"}]},
+    )
+    assert res_unauth.status_code == 401
+
+    # User principal header -> 403 (worker-only)
+    user_p = Principal(user_id=10, jti=uuid4(), version=0)
+    res_user = client.post(
+        "/internal/social/interactions/batch",
+        json={"pairs": [{"userId": "10", "postId": "200"}]},
+        headers={"x-principal": sign(user_p, key), "x-request-id": "req-u1"},
+    )
+    assert res_user.status_code == 403
+
+    # Reconciler rejects duplicate / unexpected / non-bool items
+    class _BadClient:
+        def __init__(self, payload: dict[str, Any]) -> None:
+            self.payload = payload
+
+        def post_service(
+            self, path: str, payload: dict[str, Any], *, service: str, request_id: str | None = None
+        ) -> dict[str, Any]:
+            _ = (path, payload, service, request_id)
+            return self.payload
+
+    with pytest.raises(IntegrationError):
+        HttpSocialInteractionsReconciler(
+            _BadClient({"items": [{"userId": "10", "postId": "200", "liked": 1, "saved": False}]})  # type: ignore[arg-type]
+        )([(10, 200)])
+    with pytest.raises(IntegrationError):
+        HttpSocialInteractionsReconciler(
+            _BadClient(
+                {
+                    "items": [
+                        {"userId": "10", "postId": "200", "liked": True, "saved": False},
+                        {"userId": "10", "postId": "200", "liked": True, "saved": False},
+                    ]
+                }
+            )  # type: ignore[arg-type]
+        )([(10, 200)])
+    with pytest.raises(IntegrationError):
+        HttpSocialInteractionsReconciler(
+            _BadClient(
+                {"items": [{"userId": "99", "postId": "200", "liked": True, "saved": False}]}
+            )  # type: ignore[arg-type]
+        )([(10, 200)])
+
+    # Non-author owner affinity + pendingSocialPairs when Social omits a pair
+    store = InMemoryTasteStore()
+    store.candidates = [
+        BrowsePostSeed(
+            post_id=200,
+            author_id=99,
+            dish_id=10,
+            dish_name="Bun bo Hue",
+            caption="Bun bo cay",
+            restaurant_id=None,
+            restaurant_name=None,
+            latitude=None,
+            longitude=None,
+            created_at=now,
+            is_trending=False,
+        )
+    ]
+    store.upsert_evidence(
+        TasteEvidenceRecord(
+            source_id="p:200",
+            content_revision=1,
+            segment_id="s1",
+            post_id=200,
+            dish_id=10,
+            axis="SPICY",
+            model_version="author-v1",
+            source_kind="AUTHOR",
+            author_id=99,
+            present=True,
+            level=4,
+            expected_level=4.0,
+            sentiment="POSITIVE",
+            level_needs_review=False,
+            sentiment_needs_review=False,
+            presence_score=1.0,
+            level_score=1.0,
+            sentiment_score=1.0,
+            review_status="ACCEPTED",
+            trusted=True,
+            created_at=now,
+        ),
+        now,
+    )
+    store.save_exposure(
+        TasteExposureRecord(
+            token_hash="tok-viewer-10",  # noqa: S106 - test fixture
+            request_id="req-10",
+            owner_id=10,
+            session_id="sess-10",
+            post_id=200,
+            surface="FEED",
+            position=0,
+            strategy="FALLBACK_TRENDING",
+            policy_version="H-3.1",
+            snapshot_id=None,
+            recipe_version=None,
+            content_revision=1,
+            expires_at=now + timedelta(days=7),
+            created_at=now,
+            dish_id=10,
+        )
+    )
+    store.save_events(
+        [
+            TasteEventRecord(
+                owner_id=10,
+                event_id="ev-click-10",
+                token_hash="tok-viewer-10",  # noqa: S106 - test fixture
+                post_id=200,
+                session_id="sess-10",
+                action="CLICK",
+                observed_at=now,
+                received_at=now,
+                draft_id=None,
+                axis=None,
+                perceived_level=None,
+                payload_hash="h-10",
+                policy_version="H-3.1",
+            )
+        ]
+    )
+    assert 10 in store.list_event_owners()
+    # Social reconciler omits (10, 200) -> counted as pendingSocialPairs, not defaulted to False
+    policy = refresh_taste_snapshot(store, clock=clock, social_reconciler=lambda pairs: {})
+    assert policy.metrics_json.get("pendingSocialPairs") == 1
+
+
+def test_discard_draft_cross_draft_conflict_and_adjust_recipe_cross_post_conflict() -> None:
+    now = datetime(2026, 4, 21, 9, 0, tzinfo=UTC)
+    clock = FixedClock(now)
+    store = InMemoryTasteStore()
+    viewer = Principal(user_id=7, jti=uuid4(), version=0)
+    src_map = {
+        301: TastePostSource(
+            post_id=301,
+            content_revision=1,
+            dish_id=10,
+            dish_name="Bún bò Huế",
+            restaurant_id=None,
+            caption="Bún bò 1",
+            feeling=None,
+            price_range=None,
+            recipe_version="rv-301",
+            ingredients=("Bún", "Sa tế"),
+            instructions=("Nấu nước", "Nêm sa tế vừa ăn"),
+        ),
+        302: TastePostSource(
+            post_id=302,
+            content_revision=1,
+            dish_id=10,
+            dish_name="Bún bò Huế",
+            restaurant_id=None,
+            caption="Bún bò 2",
+            feeling=None,
+            price_range=None,
+            recipe_version="rv-302",
+            ingredients=("Bún", "Sa tế"),
+            instructions=("Nấu nước", "Nêm sa tế vừa ăn"),
+        ),
+    }
+    svc = TasteDetailService(store, StaticTasteSourcesGateway(src_map), clock)
+    ctx = _ctx(None, "r-d", principal=viewer, clock=clock)
+    intent = (TastePreferenceSpec(axis="SPICY", target=1, weight=3),)
+    d1 = svc.taste_detail(viewer, session_id="s-1", post_id=301, intent=intent, ctx=ctx)
+    d2 = svc.taste_detail(viewer, session_id="s-1", post_id=302, intent=intent, ctx=ctx)
+    adj1 = svc.adjust_recipe(
+        viewer,
+        request_id="req-adj-1",
+        token=d1.token,
+        recipe_version="rv-301",
+        axis="SPICY",
+        servings=2,
+        ctx=ctx,
+    )
+    adj2 = svc.adjust_recipe(
+        viewer,
+        request_id="req-adj-2",
+        token=d2.token,
+        recipe_version="rv-302",
+        axis="SPICY",
+        servings=2,
+        ctx=ctx,
+    )
+
+    # Reusing req-adj-1 with a different post's token -> CONFLICT
+    with pytest.raises(BusinessRuleError) as cross_post:
+        svc.adjust_recipe(
+            viewer,
+            request_id="req-adj-1",
+            token=d2.token,
+            recipe_version="rv-302",
+            axis="SPICY",
+            servings=2,
+            ctx=ctx,
+        )
+    assert cross_post.value.code == CONFLICT
+
+    # Discard adj1 with req-disc-1 succeeds and same-draft retry is idempotent True
+    assert svc.discard_draft(viewer, request_id="req-disc-1", draft_id=adj1.draft_id) is True
+    assert svc.discard_draft(viewer, request_id="req-disc-1", draft_id=adj1.draft_id) is True
+
+    # Reusing req-disc-1 on a different draft -> CONFLICT
+    with pytest.raises(BusinessRuleError) as cross_draft:
+        svc.discard_draft(viewer, request_id="req-disc-1", draft_id=adj2.draft_id)
+    assert cross_draft.value.code == CONFLICT
+
+
+def test_internal_endpoints_auth_timeout_and_fail_closed_visibility() -> None:
+    from types import SimpleNamespace
+
+    from tomateto.services.content import internal_api as content_internal_api
+    from tomateto.services.discovery import internal_api as discovery_internal_api
+
+    now = datetime(2026, 4, 21, 9, 0, tzinfo=UTC)
+    clock = FixedClock(now)
+    key = b"test-internal-secret"
+    user_p = Principal(user_id=5, jti=uuid4(), version=0)
+    user_headers = {"x-principal": sign(user_p, key), "x-request-id": "req-u5"}
+    svc_headers_content = {
+        "x-principal": sign_service_call("j1", "/internal/posts/taste-sources", "req-j1", key),
+        "x-request-id": "req-j1",
+    }
+
+    # /internal/posts/taste-sources: J1 requires service, B9 requires user, normalizes recipe
+    fake_rec = SimpleNamespace(
+        id=1,
+        user_id=9,
+        content_revision=2,
+        dish_id=10,
+        restaurant_id=None,
+        caption="Bún bò",
+        feeling="Cay nhẹ",
+        price_range=None,
+        is_hidden=False,
+        recipe_ingredients=[" Bún ", "", "  ", "Sa tế  cay"],
+        recipe_steps=["Nấu nước", " ", "Cho bún", " Nêm sa tế "],
+    )
+
+    class _FakePostRepo:
+        def __init__(self, _session: object) -> None:
+            pass
+
+        def find_taste_sources(self, post_ids: list[int]) -> dict[int, tuple[Any, str]]:
+            return {pid: (fake_rec, "Bún bò Huế") for pid in post_ids}
+
+    orig_repo = content_internal_api.PostRepository
+    orig_filter = content_internal_api._filter_visible_posts
+    try:
+        content_internal_api.PostRepository = _FakePostRepo  # type: ignore[misc]
+        content_internal_api._filter_visible_posts = lambda req, sess, pids, vid: ([], False)  # type: ignore[assignment]
+        c_app = FastAPI()
+        c_app.state.internal_principal_key = key
+        c_app.dependency_overrides[content_internal_api.get_content_session] = lambda: object()
+        c_app.include_router(content_internal_api.router)
+        c_client = TestClient(c_app)
+
+        # J1: user -> 403, guest -> 401, service -> 200 with normalized recipe lines
+        assert (
+            c_client.post(
+                "/internal/posts/taste-sources",
+                json={"postIds": ["1"], "purpose": "J1"},
+                headers=user_headers,
+            ).status_code
+            == 403
+        )
+        assert (
+            c_client.post(
+                "/internal/posts/taste-sources",
+                json={"postIds": ["1"], "purpose": "J1"},
+            ).status_code
+            == 401
+        )
+        ok_j1 = c_client.post(
+            "/internal/posts/taste-sources",
+            json={"postIds": ["1"], "purpose": "J1"},
+            headers=svc_headers_content,
+        )
+        assert ok_j1.status_code == 200
+        rec = ok_j1.json()["items"][0]["recipe"]
+        assert rec["ingredients"] == ["Bún", "Sa tế  cay"]
+        assert rec["instructions"] == ["Nấu nước", "Cho bún", "Nêm sa tế"]
+
+        # B9: service -> 403, guest -> 401, user -> 200
+        assert (
+            c_client.post(
+                "/internal/posts/taste-sources",
+                json={"postIds": ["1"], "purpose": "B9"},
+                headers=svc_headers_content,
+            ).status_code
+            == 403
+        )
+        assert (
+            c_client.post(
+                "/internal/posts/taste-sources",
+                json={"postIds": ["1"], "purpose": "B9"},
+            ).status_code
+            == 401
+        )
+        assert (
+            c_client.post(
+                "/internal/posts/taste-sources",
+                json={"postIds": ["1"], "purpose": "B9"},
+                headers=user_headers,
+            ).status_code
+            == 200
+        )
+    finally:
+        content_internal_api.PostRepository = orig_repo  # type: ignore[misc]
+        content_internal_api._filter_visible_posts = orig_filter  # type: ignore[assignment]
+
+    # Discovery /internal/v2/taste/analyze: service-only + timeout -> 504
+    class _SlowAnalyzer(TasteAnalyzerService):
+        def analyze(self, payload: dict[str, Any]) -> dict[str, Any]:
+            _ = payload
+            raise AnalyzerTimeoutError("analyzer deadline exceeded")
+
+    d_app = FastAPI()
+    d_app.state.internal_principal_key = key
+    d_app.state.taste_analyzer_service = _SlowAnalyzer()
+    d_app.include_router(discovery_internal_api.router)
+    d_client = TestClient(d_app)
+    svc_headers_disc = {
+        "x-principal": sign_service_call("j1", "/internal/v2/taste/analyze", "req-an", key),
+        "x-request-id": "req-an",
+    }
+    assert d_client.post("/internal/v2/taste/analyze", json={"text": "cay"}).status_code == 401
+    assert (
+        d_client.post(
+            "/internal/v2/taste/analyze", json={"text": "cay"}, headers=user_headers
+        ).status_code
+        == 403
+    )
+    assert (
+        d_client.post(
+            "/internal/v2/taste/analyze", json={"text": "cay"}, headers=svc_headers_disc
+        ).status_code
+        == 504
+    )
+
+    # UnconfiguredVisibilityGateway fails closed
+    with pytest.raises(IntegrationError):
+        UnconfiguredVisibilityGateway().check_visibility(
+            [1], ctx=_ctx(None, "r-vis", principal=user_p, clock=clock)
+        )
+
+
+def test_guest_browse_stateless_cursor_session_binding_and_empty_request_id() -> None:
+    now = datetime(2026, 4, 21, 9, 0, tzinfo=UTC)
+    clock = FixedClock(now)
+    store = InMemoryTasteStore()
+    commits = 0
+    orig_commit = store.commit
+
+    def _counting_commit() -> None:
+        nonlocal commits
+        commits += 1
+        orig_commit()
+
+    store.commit = _counting_commit  # type: ignore[method-assign]
+    store.candidates = [
+        BrowsePostSeed(
+            post_id=pid,
+            author_id=2,
+            dish_id=10,
+            dish_name="Bún bò Huế",
+            caption=f"Món {pid} cay nhẹ",
+            restaurant_id=None,
+            restaurant_name=None,
+            latitude=None,
+            longitude=None,
+            created_at=now - timedelta(minutes=pid),
+            is_trending=True,
+        )
+        for pid in (401, 402, 403)
+    ]
+    svc = TasteBrowseService(
+        store,
+        FallbackLocalVisibilityGateway({401: 1, 402: 1, 403: 1}),
+        clock,
+        signing_key=TEST_KEY,
+    )
+
+    # Guest browse: zero exposures persisted, zero commits
+    guest_page = svc.browse(
+        TasteBrowseRequest(
+            surface="FEED",
+            session_id="guest-sess-1",
+            intent=(),
+            first=2,
+        ),
+        ctx=_ctx(None, "r-guest", principal=None, clock=clock),
+    )
+    assert len(guest_page.hits) == 2
+    assert commits == 0
+    assert store.exposures == {}
+
+    # Cursor bound to sessionId -> different sessionId raises CONFLICT (STALE_CURSOR)
+    assert guest_page.end_cursor is not None
+    with pytest.raises(BusinessRuleError) as stale:
+        svc.browse(
+            TasteBrowseRequest(
+                surface="FEED",
+                session_id="guest-sess-OTHER",
+                intent=(),
+                first=2,
+                after=guest_page.end_cursor,
+            ),
+            ctx=_ctx(None, "r-guest-2", principal=None, clock=clock),
+        )
+    assert stale.value.code == CONFLICT
+
+    # Empty browse page still returns non-empty requestId
+    empty_page = svc.browse(
+        TasteBrowseRequest(
+            surface="SEARCH",
+            session_id="guest-sess-1",
+            intent=(),
+            query="khong-co-mon-nao-khop",
+            first=5,
+        ),
+        ctx=_ctx(None, "r-empty", principal=None, clock=clock),
+    )
+    assert empty_page.hits == ()
+    assert empty_page.request_id
+
+
+def test_events_detail_axis_live_visibility_and_pure_dish_name_quarantine() -> None:
+    from tomateto.services.discovery.business.taste_profile_events import hash_token
+    from tomateto.services.discovery.dataaccess.taste_repository import (
+        TasteDraftRecord,
+        TasteExposureRecord,
+    )
+
+    now = datetime(2026, 4, 21, 9, 0, tzinfo=UTC)
+    clock = FixedClock(now)
+    store = InMemoryTasteStore()
+    viewer = Principal(user_id=12, jti=uuid4(), version=0)
+    feed_token, detail_token = uuid4().hex, uuid4().hex
+    store.save_exposure(
+        TasteExposureRecord(
+            token_hash=hash_token(feed_token),
+            request_id="req-f",
+            owner_id=12,
+            session_id="s-12",
+            post_id=601,
+            surface="FEED",
+            position=0,
+            strategy="FALLBACK_TRENDING",
+            policy_version="H-3.1",
+            snapshot_id="snap-1",
+            recipe_version="v1",
+            content_revision=1,
+            expires_at=now + timedelta(days=7),
+            created_at=now,
+        )
+    )
+    store.save_exposure(
+        TasteExposureRecord(
+            token_hash=hash_token(detail_token),
+            request_id="req-d",
+            owner_id=12,
+            session_id="s-12",
+            post_id=601,
+            surface="DETAIL",
+            position=0,
+            strategy="FALLBACK_TRENDING",
+            policy_version="H-3.1",
+            snapshot_id="snap-1",
+            recipe_version="v1",
+            content_revision=1,
+            expires_at=now + timedelta(days=7),
+            created_at=now,
+        )
+    )
+    store.save_draft(
+        TasteDraftRecord(
+            owner_id=12,
+            draft_id="draft-601",
+            post_id=601,
+            content_revision=1,
+            recipe_version="v1",
+            axis="SPICY",
+            step_index=0,
+            original_step="Nêm sa tế",
+            suggestion="Giảm sa tế",
+            request_id="req-adj-601",
+        ),
+        now,
+    )
+    visible: dict[int, int] = {601: 1}
+
+    class _ToggleVisibility:
+        def check_visibility(self, post_ids: list[int], *, ctx: RequestContext) -> dict[int, int]:
+            _ = ctx
+            return {pid: visible[pid] for pid in post_ids if pid in visible}
+
+    ev_svc = TasteEventsService(store, clock, visibility=_ToggleVisibility())
+    ctx = _ctx(None, "r-ev", principal=viewer, clock=clock)
+
+    # JUST_RIGHT on FEED exposure -> ValidationError
+    with pytest.raises(ValidationError):
+        ev_svc.record_events(
+            viewer,
+            [
+                TasteEventCommand(
+                    event_id="ev-fb-feed",
+                    token=feed_token,
+                    action="JUST_RIGHT",
+                    observed_at=now,
+                    axis="SPICY",
+                    draft_id="draft-601",
+                )
+            ],
+            ctx=ctx,
+        )
+
+    # JUST_RIGHT with mismatched axis (SWEET != draft.axis SPICY) -> NOT_AVAILABLE
+    with pytest.raises(AuthorizationError) as bad_axis:
+        ev_svc.record_events(
+            viewer,
+            [
+                TasteEventCommand(
+                    event_id="ev-fb-axis",
+                    token=detail_token,
+                    action="JUST_RIGHT",
+                    observed_at=now,
+                    axis="SWEET",
+                    draft_id="draft-601",
+                )
+            ],
+            ctx=ctx,
+        )
+    assert bad_axis.value.code == NOT_AVAILABLE
+
+    # Hidden/blocked post at event time -> AuthorizationError (NOT_AVAILABLE)
+    visible.clear()
+    with pytest.raises(AuthorizationError) as blocked:
+        ev_svc.record_events(
+            viewer,
+            [
+                TasteEventCommand(
+                    event_id="ev-blocked",
+                    token=detail_token,
+                    action="IMPRESSION",
+                    observed_at=now,
+                )
+            ],
+            ctx=ctx,
+        )
+    assert blocked.value.code == NOT_AVAILABLE
+
+    # Pure dish name (including alias) is quarantined as PENDING_REVIEW (plain_dish_name)
+    segs = segment_taste_text(
+        "Canh chua",
+        primary_dish_id=1,
+        primary_dish_name="Canh chua cá lóc",
+        known_dishes={"Canh chua": 1},
+    )
+    assert len(segs) == 1
+    assert segs[0].status == "PENDING_REVIEW"
+    assert segs[0].reason == "plain_dish_name"

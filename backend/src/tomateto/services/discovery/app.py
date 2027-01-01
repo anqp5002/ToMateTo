@@ -37,9 +37,9 @@ from tomateto.services.discovery.business.search_service import DiscoverySearchS
 from tomateto.services.discovery.business.search_view import SearchViewService
 from tomateto.services.discovery.business.taste_analyzer import TasteAnalyzerService
 from tomateto.services.discovery.business.taste_browse import (
-    FallbackLocalVisibilityGateway,
     HttpVisibilityBatchGateway,
     TasteBrowseService,
+    UnconfiguredVisibilityGateway,
     VisibilityBatchGateway,
 )
 from tomateto.services.discovery.business.taste_detail import (
@@ -212,7 +212,7 @@ def _resolve_content_client(application: FastAPI, signing_key: bytes) -> Interna
     base_url = os.environ.get("CONTENT_SERVICE_URL", "").strip()
     if not base_url:
         return None
-    client = InternalClient(base_url, timeout_s=0.5, signing_key=signing_key)
+    client = InternalClient(base_url, timeout_s=0.3, signing_key=signing_key)
     application.state.content_internal_client = client
     return client
 
@@ -257,7 +257,16 @@ def create_app(
     redis_client: redis.Redis | None = None,
 ) -> FastAPI:
     """Create the standalone Discovery microservice FastAPI application."""
-    application = FastAPI(title="ToMateTo Discovery Service", version="0.1.0")
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def _lifespan(app_inst: FastAPI):
+        yield
+        svc = getattr(app_inst.state, "taste_analyzer_service", None)
+        if isinstance(svc, TasteAnalyzerService):
+            svc.close()
+
+    application = FastAPI(title="ToMateTo Discovery Service", version="0.1.0", lifespan=_lifespan)
     install_service_http_handlers(application, graphql_path="/graphql")
 
     resolved_key = internal_principal_key or resolve_internal_principal_key() or TEST_KEY
@@ -267,6 +276,7 @@ def create_app(
         active_config.provider_url,
         active_config.provider_key,
         active_config.timeout_seconds,
+        chat_model=active_config.chat_model,
         circuit_breaker_enabled=active_config.circuit_breaker_enabled,
         failure_threshold=active_config.circuit_failure_threshold,
         recovery_seconds=active_config.circuit_recovery_seconds,
@@ -354,7 +364,8 @@ def create_app(
     application.state.assistant_owner_service_factory = lambda ctx: _assistant(ctx, frozenset())
     application.state.trending_service_factory = _trending_factory
     application.state.search_service_factory = _search_factory
-    application.state.taste_analyzer_service = TasteAnalyzerService()
+    taste_analyzer = TasteAnalyzerService.from_env()
+    application.state.taste_analyzer_service = taste_analyzer
 
     def _taste_store(ctx: RequestContext) -> TasteStore:
         override = getattr(application.state, "taste_store_override", None)
@@ -369,7 +380,7 @@ def create_app(
         content_client = _resolve_content_client(application, resolved_key)
         if content_client is not None:
             return HttpVisibilityBatchGateway(content_client)
-        return FallbackLocalVisibilityGateway()
+        return UnconfiguredVisibilityGateway()
 
     def _taste_sources() -> TasteSourcesGateway:
         override = getattr(application.state, "taste_sources_gateway", None)
@@ -394,7 +405,7 @@ def create_app(
         _taste_store(ctx), active_clock
     )
     application.state.taste_events_service_factory = lambda ctx: TasteEventsService(
-        _taste_store(ctx), active_clock
+        _taste_store(ctx), active_clock, visibility=_taste_visibility()
     )
     application.state.taste_browse_service_factory = _taste_browse_factory
     application.state.taste_detail_service_factory = lambda ctx: TasteDetailService(

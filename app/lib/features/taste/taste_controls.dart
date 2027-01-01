@@ -4,6 +4,7 @@ import '../../core/result/result.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/widgets/app_buttons.dart';
 import 'taste_models.dart';
+import 'taste_scale.dart';
 import 'taste_session_controller.dart';
 
 /// Quick session-intent chip strip shared across Feed, Search, and Nearby (D1/H3).
@@ -19,6 +20,16 @@ final class TasteIntentBar extends StatelessWidget {
   final VoidCallback? onOpenPicker;
   final bool compact;
 
+  String _summary(TasteOverride item) {
+    final name = item.axis.label;
+    if (item.minimum != null && item.maximum != null) {
+      return '$name ${item.minimum}–${item.maximum}';
+    }
+    if (item.minimum != null) return '$name từ mức ${item.minimum}';
+    if (item.maximum != null) return '$name tối đa ${item.maximum}';
+    return '$name mức ${item.target}';
+  }
+
   bool get _isLowSpicy => session.intent.any(
     (o) => o.axis == TasteAxis.spicy && o.target <= 1 && !o.isHardConstrained,
   );
@@ -27,26 +38,37 @@ final class TasteIntentBar extends StatelessWidget {
     (o) => o.axis == TasteAxis.spicy && o.maximum != null && o.maximum! <= 1,
   );
 
-  void _toggleLowSpicy() {
-    if (_isLowSpicy) {
-      session.clearIntent();
-      return;
-    }
-    session.applyIntent(const <TasteOverride>[
-      TasteOverride(axis: TasteAxis.spicy, target: 1, weight: 3),
+  void _changeSpice(TasteOverride? next) {
+    session.applyIntent([
+      for (final item in session.intent)
+        if (item.axis != TasteAxis.spicy) item,
+      ?next,
     ]);
   }
 
-  void _toggleStrictLowSpicy() {
-    if (_isStrictLowSpicy) {
-      session.applyIntent(const <TasteOverride>[
-        TasteOverride(axis: TasteAxis.spicy, target: 1, weight: 3),
-      ]);
+  void _toggleLowSpicy() {
+    if (_isStrictLowSpicy ||
+        session.intent.any(
+          (o) => o.axis == TasteAxis.spicy && o.isHardConstrained,
+        )) {
       return;
     }
-    session.applyIntent(const <TasteOverride>[
-      TasteOverride(axis: TasteAxis.spicy, target: 1, weight: 3, maximum: 1),
-    ]);
+    _changeSpice(
+      _isLowSpicy
+          ? null
+          : const TasteOverride(axis: TasteAxis.spicy, target: 1, weight: 3),
+    );
+  }
+
+  void _toggleStrictLowSpicy() {
+    _changeSpice(
+      TasteOverride(
+        axis: TasteAxis.spicy,
+        target: 1,
+        weight: 3,
+        maximum: _isStrictLowSpicy ? null : 1,
+      ),
+    );
   }
 
   @override
@@ -54,6 +76,27 @@ final class TasteIntentBar extends StatelessWidget {
     return ListenableBuilder(
       listenable: session,
       builder: (context, _) {
+        if (compact && session.hasIntent) {
+          return Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final item in session.intent)
+                InputChip(
+                  label: Text(_summary(item)),
+                  deleteButtonTooltipMessage:
+                      'Bỏ lựa chọn vị ${item.axis.label.toLowerCase()}',
+                  onDeleted: () => session.applyIntent([
+                    for (final o in session.intent)
+                      if (o.axis != item.axis) o,
+                  ]),
+                  onPressed:
+                      onOpenPicker ??
+                      () => showTasteIntentSheet(context, session: session),
+                ),
+            ],
+          );
+        }
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -61,7 +104,12 @@ final class TasteIntentBar extends StatelessWidget {
               FilterChip(
                 label: const Text('Ít cay hôm nay'),
                 selected: _isLowSpicy || _isStrictLowSpicy,
-                onSelected: (_) => _toggleLowSpicy(),
+                onSelected:
+                    session.intent.any(
+                      (o) => o.axis == TasteAxis.spicy && o.isHardConstrained,
+                    )
+                    ? null
+                    : (_) => _toggleLowSpicy(),
               ),
               const SizedBox(width: AppTokens.space8),
               FilterChip(
@@ -73,7 +121,7 @@ final class TasteIntentBar extends StatelessWidget {
               ActionChip(
                 avatar: const Icon(Icons.tune_rounded, size: 17),
                 label: Text(
-                  session.hasIntent ? 'Đổi khẩu vị phiên' : 'Chọn vị nhanh',
+                  session.hasIntent ? 'Đổi vị bữa này' : 'Chọn vị nhanh',
                 ),
                 onPressed:
                     onOpenPicker ??
@@ -89,7 +137,7 @@ final class TasteIntentBar extends StatelessWidget {
                 const SizedBox(width: AppTokens.space8),
                 ActionChip(
                   avatar: const Icon(Icons.restart_alt_rounded, size: 17),
-                  label: const Text('Kết thúc phiên'),
+                  label: const Text('Kết thúc bữa này'),
                   onPressed: session.resetTemporarySession,
                 ),
               ],
@@ -155,6 +203,15 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
       final target = _targets[axis];
       if (target == null) continue;
       final hard = _hardMax[axis] == true;
+      final previous = widget.session.intent
+          .where((v) => v.axis == axis)
+          .firstOrNull;
+      if (previous != null &&
+          previous.target == target &&
+          hard == (previous.maximum != null)) {
+        result.add(previous);
+        continue;
+      }
       result.add(
         TasteOverride(
           axis: axis,
@@ -178,7 +235,7 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
       builder: (dialog) => AlertDialog(
         title: const Text('Lưu vào khẩu vị của tôi?'),
         content: Text(
-          'Hồ sơ mặc định sẽ cập nhật thành: $summary. Giới hạn lọc cứng chỉ áp dụng trong phiên hôm nay.',
+          'Bạn sẽ lưu $summary. Mức tối đa chỉ áp dụng cho bữa này.',
         ),
         actions: <Widget>[
           TextButton(
@@ -203,9 +260,8 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
     setState(() => _savingProfile = false);
     if (res is Success<TasteProfile>) {
       widget.session.applyIntent(overrides);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã lưu vào khẩu vị của tôi.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Đã lưu khẩu vị')));
       Navigator.of(context).pop();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -233,17 +289,19 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                'Chọn vị cho phiên hôm nay',
+                'Bữa này bạn muốn ăn thế nào?',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppTokens.space4),
               const Text(
-                'Lựa chọn này ưu tiên trên bảng tin, tìm kiếm và bản đồ mà không sửa khẩu vị mặc định.',
+                'Chọn từ 0 đến 4 hoặc bỏ qua để giữ vị đã lưu',
                 style: TextStyle(fontSize: 13.5, color: AppTokens.muted),
               ),
               const SizedBox(height: AppTokens.space16),
               for (final axis in TasteAxis.values) ...<Widget>[
-                Row(
+                Wrap(
+                  spacing: 12,
+                  alignment: WrapAlignment.spaceBetween,
                   children: <Widget>[
                     Text(
                       axis.label,
@@ -252,7 +310,6 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
                         color: AppTokens.ink,
                       ),
                     ),
-                    const Spacer(),
                     Text(
                       _targets[axis] == null
                           ? 'Không đổi'
@@ -265,25 +322,13 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
                   ],
                 ),
                 const SizedBox(height: AppTokens.space4),
-                Wrap(
-                  spacing: AppTokens.space8,
-                  runSpacing: AppTokens.space4,
-                  children: <Widget>[
-                    ChoiceChip(
-                      label: const Text('Bỏ qua'),
-                      selected: _targets[axis] == null,
-                      onSelected: (_) => setState(() {
-                        _targets[axis] = null;
-                        _hardMax[axis] = false;
-                      }),
-                    ),
-                    for (int lvl = 0; lvl <= 4; lvl++)
-                      ChoiceChip(
-                        label: Text('$lvl'),
-                        selected: _targets[axis] == lvl,
-                        onSelected: (_) => setState(() => _targets[axis] = lvl),
-                      ),
-                  ],
+                TasteScale(
+                  axis: axis,
+                  value: _targets[axis],
+                  onChanged: (level) => setState(() {
+                    _targets[axis] = level;
+                    if (level == null) _hardMax[axis] = false;
+                  }),
                 ),
                 if (_targets[axis] != null)
                   CheckboxListTile(
@@ -293,134 +338,61 @@ class _TasteIntentSheetBodyState extends State<_TasteIntentSheetBody> {
                     onChanged: (val) =>
                         setState(() => _hardMax[axis] = val == true),
                     title: Text(
-                      'Chỉ hiện món có ${axis.label.toLowerCase()} ≤ ${_targets[axis]}',
+                      'Chỉ chọn món có độ ${axis.label.toLowerCase()} tối đa mức ${_targets[axis]}',
                       style: const TextStyle(fontSize: 13.5),
                     ),
                   ),
                 const SizedBox(height: AppTokens.space8),
               ],
-              if (widget.session.isLoggedIn) ...<Widget>[
-                OutlinedButton.icon(
-                  onPressed: _savingProfile || _buildOverrides().isEmpty
-                      ? null
-                      : _saveIntoProfile,
-                  icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                  label: const Text('Lưu thành khẩu vị riêng'),
+              const Divider(),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Gợi ý theo hoạt động gần đây'),
+                subtitle: const Text(
+                  'Dựa vào món bạn tìm, mở hoặc lưu trong 20 phút qua',
                 ),
-                const SizedBox(height: AppTokens.space8),
-              ],
+                value: widget.session.trail.enabled,
+                onChanged: (v) {
+                  widget.session.setTrailEnabled(v);
+                  setState(() {});
+                },
+              ),
+              if (widget.session.isLoggedIn && _buildOverrides().isNotEmpty)
+                TextButton.icon(
+                  onPressed: _savingProfile ? null : _saveIntoProfile,
+                  icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                  label: const Text('Lưu làm khẩu vị mặc định'),
+                ),
+              const SizedBox(height: AppTokens.space8),
+              PrimaryButton(
+                label: 'Áp dụng',
+                onPressed: () {
+                  final intent = _buildOverrides();
+                  if (intent.isNotEmpty || widget.session.hasIntent) {
+                    widget.session.applyIntent(intent);
+                  }
+                  Navigator.of(context).pop();
+                },
+              ),
               Wrap(
-                spacing: AppTokens.space8,
-                runSpacing: AppTokens.space8,
                 alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  TextButton(
-                    onPressed: () {
-                      widget.session.clearIntent();
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('Bỏ chọn'),
-                  ),
                   TextButton(
                     onPressed: () {
                       widget.session.resetTemporarySession();
                       Navigator.of(context).pop();
                     },
-                    child: const Text('Kết thúc phiên'),
+                    child: const Text('Kết thúc bữa này'),
                   ),
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('Hủy'),
-                  ),
-                  PrimaryButton(
-                    label: 'Áp dụng',
-                    onPressed: () {
-                      widget.session.applyIntent(_buildOverrides());
-                      Navigator.of(context).pop();
-                    },
                   ),
                 ],
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Explanation & hide strip rendered on a Taste hit card (D1).
-final class TasteHitMetaBar extends StatelessWidget {
-  const TasteHitMetaBar({super.key, required this.hit, required this.onHide});
-
-  final TasteHit hit;
-  final VoidCallback onHide;
-
-  @override
-  Widget build(BuildContext context) {
-    final score = hit.matchScore;
-    final scoreLabel = score == null
-        ? 'Chưa đủ dữ liệu'
-        : 'Hợp ${score.toStringAsFixed(score % 1 == 0 ? 0 : 2)}%';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTokens.space12,
-        vertical: AppTokens.space8,
-      ),
-      color: AppTokens.canvasWarm,
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: InkWell(
-              onTap: () => showTasteExplanationSheet(context, hit: hit),
-              child: Wrap(
-                spacing: AppTokens.space8,
-                runSpacing: AppTokens.space4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTokens.brandSoft,
-                      borderRadius: BorderRadius.circular(AppTokens.chipRadius),
-                    ),
-                    child: Text(
-                      scoreLabel,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTokens.brand,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    hit.shortReasonText(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppTokens.ink,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Không quan tâm',
-            icon: const Icon(
-              Icons.visibility_off_outlined,
-              size: 18,
-              color: AppTokens.muted,
-            ),
-            onPressed: onHide,
-          ),
-        ],
       ),
     );
   }
@@ -429,71 +401,74 @@ final class TasteHitMetaBar extends StatelessWidget {
 Future<void> showTasteExplanationSheet(
   BuildContext context, {
   required TasteHit hit,
-}) {
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: AppTokens.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(AppTokens.panelRadius),
-      ),
-    ),
-    builder: (sheet) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.space16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
+  String? detail,
+  String? reason,
+  VoidCallback? hide,
+}) => showModalBottomSheet<void>(
+  context: context,
+  backgroundColor: AppTokens.surface,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (ctx) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Vì sao chọn món này?',
+            style: Theme.of(ctx).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          Text(reason ?? hit.shortReasonText()),
+          if (hit.matchScore case final score?) ...[
+            const SizedBox(height: 16),
             Text(
-              'Vì sao món này được ưu tiên',
-              style: Theme.of(sheet).textTheme.titleLarge,
+              'Điểm khớp ${score.toStringAsFixed(score % 1 == 0 ? 0 : 2).replaceAll(".", ",")}/100',
+              style: Theme.of(ctx).textTheme.titleMedium,
             ),
-            const SizedBox(height: AppTokens.space8),
-            Text(
-              hit.shortReasonText(),
-              style: const TextStyle(fontSize: 15, color: AppTokens.ink),
-            ),
-            const SizedBox(height: AppTokens.space12),
-            if (hit.matchScore != null)
-              Text(
-                'Điểm khớp khẩu vị (H): ${hit.matchScore!.toStringAsFixed(2)} / 100',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppTokens.brand,
-                ),
-              ),
-            if (hit.matchedAxes.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppTokens.space8),
-              Text(
-                'Trục đã so sánh: ${hit.matchedAxes.map((a) => a.label).join(', ')}',
-              ),
-            ],
-            if (hit.missingAxes.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppTokens.space4),
-              Text(
-                'Trục còn thiếu dữ liệu: ${hit.missingAxes.map((a) => a.label).join(', ')}',
-                style: const TextStyle(color: AppTokens.muted),
-              ),
-            ],
-            if (hit.calibratedAxes.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppTokens.space4),
-              Text(
-                'Đã hiệu chỉnh thang cảm nhận: ${hit.calibratedAxes.map((a) => a.label).join(', ')}',
-                style: const TextStyle(fontSize: 13, color: AppTokens.success),
-              ),
-            ],
-            const SizedBox(height: AppTokens.space16),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.of(sheet).pop(),
-                child: const Text('Đóng'),
-              ),
+            const Text(
+              'Điểm càng cao thì vị món càng gần mức bạn chọn',
+              style: TextStyle(color: AppTokens.muted, fontSize: 14),
             ),
           ],
-        ),
+          if (hit.matchedAxes.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Vị đã so sánh · ${hit.matchedAxes.map((a) => a.label.toLowerCase()).join(", ")}',
+              ),
+            ),
+          if (hit.calibratedAxes.isNotEmpty)
+            Text(
+              'Đã tính theo cảm nhận của bạn về độ ${hit.calibratedAxes.map((a) => a.label.toLowerCase()).join(", ")}',
+            ),
+          if (detail != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(detail),
+            ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            children: [
+              if (hide != null)
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    hide();
+                  },
+                  icon: const Icon(Icons.visibility_off_outlined),
+                  label: const Text('Không quan tâm'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Đóng'),
+              ),
+            ],
+          ),
+        ],
       ),
     ),
-  );
-}
+  ),
+);

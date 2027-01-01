@@ -82,6 +82,7 @@ final class SaveButton extends StatelessWidget {
     required this.controller,
     this.onAuthRequired,
     this.onViewCollection,
+    this.onSaveChanged,
     this.requiresLogin = false,
     super.key,
   });
@@ -89,6 +90,7 @@ final class SaveButton extends StatelessWidget {
   final SaveController controller;
   final VoidCallback? onAuthRequired;
   final ValueChanged<String>? onViewCollection;
+  final ValueChanged<bool>? onSaveChanged;
   final bool requiresLogin;
 
   Future<void> _openPicker(BuildContext context) async {
@@ -139,6 +141,9 @@ final class SaveButton extends StatelessWidget {
         : await controller.saveToCollection(collectionId: choice.collectionId);
     if (!context.mounted) {
       return;
+    }
+    if (failure == null && !controller.stale) {
+      onSaveChanged?.call(controller.saved);
     }
     final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
       context,

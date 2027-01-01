@@ -182,10 +182,12 @@ class ComposeScreen extends StatefulWidget {
     this.draft,
     this.confirmDiscard = false,
     this.onCreated,
+    this.onOpenPost,
   });
   final Map<String, dynamic>? draft;
   final bool confirmDiscard;
   final ValueChanged<PostData>? onCreated;
+  final ValueChanged<String>? onOpenPost;
 
   final ContentGateway gateway;
 
@@ -682,14 +684,21 @@ class ComposeScreenState extends State<ComposeScreen> {
                           ),
                           for (final candidate in controller.possibleMatches!)
                             TextButton(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<bool>(
-                                  builder: (_) => PostDetailScreen(
-                                    id: candidate.id,
-                                    gateway: widget.gateway,
+                              onPressed: () {
+                                final openPost = widget.onOpenPost;
+                                if (openPost != null) {
+                                  openPost(candidate.id);
+                                  return;
+                                }
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<bool>(
+                                    builder: (_) => PostDetailScreen(
+                                      id: candidate.id,
+                                      gateway: widget.gateway,
+                                    ),
                                   ),
-                                ),
-                              ),
+                                );
+                              },
                               child: Text(
                                 'Xem bài ${candidate.dishName} (#${candidate.id})',
                               ),

@@ -96,19 +96,19 @@ class ViewerPostStatePair(BaseModel):
 
 
 class ViewerPostStatesRequest(BaseModel):
-    """Batch request for `POST /internal/social/viewer-post-states`."""
+    """Batch request for `POST /internal/social/interactions/batch`."""
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     pairs: list[ViewerPostStatePair]
 
 
-@router.post("/social/viewer-post-states")
-def post_viewer_post_states(
+@router.post("/social/interactions/batch")
+def post_social_interactions_batch(
     payload: ViewerPostStatesRequest,
     request: Request,
     x_principal: str | None = Header(default=None, alias="x-principal"),
 ) -> Any:
-    """Return authoritative `(liked, saved)` states per `(userId, postId)` for H4 (D2)."""
+    """Return authoritative `(liked, saved)` states per `(userId, postId)` for H4 worker only."""
     key = _resolve_signing_key(request)
     request_id = request.headers.get("x-request-id", "")
     service = verify_service_call(
@@ -118,8 +118,9 @@ def post_viewer_post_states(
         key,
         allowed_services=frozenset({"discovery", "j1", "taste"}),
     )
-    principal = verify(x_principal, key) if service is None else None
-    if service is None and principal is None:
+    if service is None:
+        if verify(x_principal, key) is not None:
+            return JSONResponse({"code": FORBIDDEN}, status_code=403)
         return JSONResponse({"code": UNAUTHENTICATED}, status_code=401)
 
     if not (1 <= len(payload.pairs) <= 50):
@@ -135,8 +136,6 @@ def post_viewer_post_states(
             return JSONResponse({"code": VALIDATION_FAILED}, status_code=422)
         if uid <= 0 or pid <= 0 or (uid, pid) in seen:
             return JSONResponse({"code": VALIDATION_FAILED}, status_code=422)
-        if principal is not None and principal.user_id != uid:
-            return JSONResponse({"code": FORBIDDEN}, status_code=403)
         seen.add((uid, pid))
         parsed_pairs.append((uid, pid))
 

@@ -1,3 +1,5 @@
+import '../taste/meal_trail.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -345,17 +347,19 @@ class NearbyPanel extends StatefulWidget {
 // fallback flag, not a city name. Keep it in sync if the default moves.
 const _defaultCity = 'Hà Nội';
 
-class _NearbyPanelState extends State<NearbyPanel> {
+class _NearbyPanelState extends State<NearbyPanel> with WidgetsBindingObserver {
   Position? _center;
   TasteAreaPreset? _manualArea;
   bool _tasteMode = false;
   bool _locating = false;
+  int _locateToken = 0;
   String? _locationNotice;
   int _generation = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final ts = widget.tasteSession;
     if (ts != null) {
       _tasteMode = ts.hasIntent;
@@ -372,8 +376,23 @@ class _NearbyPanelState extends State<NearbyPanel> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.tasteSession?.removeListener(_onTasteSessionChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      if (_locating) {
+        _locateToken++;
+        if (mounted) {
+          setState(() => _locating = false);
+        }
+      }
+    }
   }
 
   void _onTasteSessionChanged() {
@@ -383,7 +402,9 @@ class _NearbyPanelState extends State<NearbyPanel> {
 
   void _selectArea(TasteAreaPreset? area) {
     widget.tasteSession?.setSelectedArea(area);
+    _locateToken++;
     setState(() {
+      _locating = false;
       _manualArea = area;
       _center = area == null
           ? null
@@ -411,6 +432,7 @@ class _NearbyPanelState extends State<NearbyPanel> {
 
   Future<void> _locate() async {
     if (_locating) return;
+    final token = ++_locateToken;
     setState(() {
       _locating = true;
       _locationNotice = null;
@@ -424,14 +446,17 @@ class _NearbyPanelState extends State<NearbyPanel> {
     } on Exception {
       position = null;
     }
-    if (!mounted) return;
+    if (!mounted || token != _locateToken) return;
     if (position != null &&
         !(position.latitude.abs() <= 90 && position.longitude.abs() <= 180)) {
       position = null;
     }
     setState(() {
       _center = position;
-      if (position != null) _manualArea = null;
+      if (position != null) {
+        _manualArea = null;
+        widget.tasteSession?.setSelectedArea(null);
+      }
       _locationNotice = position != null
           ? null
           : timedOut
@@ -489,18 +514,22 @@ class _NearbyPanelState extends State<NearbyPanel> {
       ),
       if (widget.tasteSession case final ts?) ...<Widget>[
         const SizedBox(height: AppTokens.space8),
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            FilterChip(
-              label: const Text('Hợp khẩu vị'),
-              selected: _tasteMode,
-              onSelected: (val) => setState(() {
-                _tasteMode = val;
-                _generation++;
-              }),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilterChip(
+                label: const Text('Hợp khẩu vị'),
+                selected: _tasteMode,
+                onSelected: (val) => setState(() {
+                  _tasteMode = val;
+                  _generation++;
+                }),
+              ),
             ),
-            const SizedBox(width: AppTokens.space8),
-            Expanded(child: TasteIntentBar(session: ts, compact: true)),
+            const SizedBox(height: AppTokens.space8),
+            TasteIntentBar(session: ts, compact: true),
           ],
         ),
       ],
@@ -595,9 +624,7 @@ class _NearbyPanelState extends State<NearbyPanel> {
                     padding: const EdgeInsets.symmetric(vertical: 20),
                     child: Column(
                       children: <Widget>[
-                        const Text(
-                          'Chưa có quán nào trong 5 km có bài bằng chứng khớp khẩu vị.',
-                        ),
+                        const Text('Chưa tìm thấy quán hợp khẩu vị trong 5 km'),
                         if (ts.hasIntent) ...<Widget>[
                           const SizedBox(height: AppTokens.space8),
                           OutlinedButton(
@@ -623,68 +650,60 @@ class _NearbyPanelState extends State<NearbyPanel> {
                         for (final (i, hit) in visibleHits.indexed) ...<Widget>[
                           if (i > 0)
                             const Divider(height: 1, color: AppTokens.border),
-                          ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: AppTokens.space16,
-                              vertical: AppTokens.space8,
-                            ),
-                            leading: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: AppTokens.brandSoft,
-                                borderRadius: BorderRadius.circular(
-                                  AppTokens.innerRadius,
+                          Builder(
+                            builder: (_) {
+                              void openDish() {
+                                if (widget.onOpenPost == null) {
+                                  widget.onSearch(hit.place!.name);
+                                  return;
+                                }
+                                ts.trail.open(hit.post, MealGoal.dine);
+                                widget.onOpenPost!(hit.post.id);
+                              }
+
+                              final meters = hit.place!.distanceMeters;
+                              final distance = meters >= 1000
+                                  ? '${(meters / 1000).toStringAsFixed(1).replaceAll(".", ",")} km'
+                                  : '$meters m';
+                              final tile = ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
                                 ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                '${i + 1}',
-                                style: const TextStyle(
-                                  fontFamily: AppTokens.headingFont,
-                                  fontWeight: FontWeight.w700,
+                                leading: const Icon(
+                                  Icons.place_outlined,
                                   color: AppTokens.brand,
                                 ),
-                              ),
-                            ),
-                            title: Text(
-                              '${hit.place!.name} · ${hit.post.dishName}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: AppTokens.ink,
-                              ),
-                            ),
-                            subtitle: Text(
-                              '${hit.place!.distanceMeters} m · ${hit.shortReasonText()}',
-                              style: const TextStyle(
-                                fontSize: AppTokens.label,
-                                color: AppTokens.muted,
-                              ),
-                            ),
-                            trailing: Wrap(
-                              spacing: 4,
-                              children: <Widget>[
-                                if (widget.onOpenPost != null)
-                                  TextButton(
-                                    onPressed: () =>
-                                        widget.onOpenPost!(hit.post.id),
-                                    child: const Text('Xem món'),
+                                title: Text(
+                                  hit.place!.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                IconButton(
+                                ),
+                                subtitle: Text(
+                                  '$distance · ${hit.post.dishName}\n${hit.shortReasonText()}',
+                                ),
+                                isThreeLine: true,
+                                trailing: IconButton(
                                   tooltip: 'Tìm quán',
-                                  icon: const Icon(
-                                    Icons.search_rounded,
-                                    size: 20,
-                                    color: AppTokens.muted,
-                                  ),
+                                  icon: const Icon(Icons.search_rounded),
                                   onPressed: () =>
                                       widget.onSearch(hit.place!.name),
                                 ),
-                              ],
-                            ),
-                            onTap: widget.onOpenPost != null
-                                ? () => widget.onOpenPost!(hit.post.id)
-                                : () => widget.onSearch(hit.place!.name),
+                                onTap: openDish,
+                              );
+                              final tracker = widget.tasteTracker;
+                              if (tracker == null) return tile;
+                              return TasteImpressionGate(
+                                key: ValueKey(
+                                  'taste-nearby-${hit.post.id}-${hit.token}',
+                                ),
+                                tracker: tracker,
+                                token: hit.token,
+                                postId: hit.post.id,
+                                child: tile,
+                              );
+                            },
                           ),
                         ],
                       ],
@@ -707,6 +726,8 @@ class _NearbyPanelState extends State<NearbyPanel> {
                 Text(
                   data.defaultLocation
                       ? 'Trong 5 km quanh vị trí mặc định tại $_defaultCity'
+                      : _manualArea != null
+                      ? 'Trong 5 km quanh ${_manualArea!.label}'
                       : 'Trong 5 km quanh vị trí của bạn',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),

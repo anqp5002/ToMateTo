@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from tomateto.service_kit.clock import Clock
 from tomateto.service_kit.db import make_engine, session_factory
 from tomateto.service_kit.errors import (
+    FORBIDDEN,
     INTEGRATION_UNAVAILABLE,
     NOT_FOUND,
     UNAUTHENTICATED,
@@ -37,7 +38,10 @@ from tomateto.services.content.dataaccess.post_repo import PostRepository
 from tomateto.services.content.dataaccess.profile_media_grants_repo import (
     ProfileMediaGrantsRepository,
 )
-from tomateto.services.content.domain.records import compute_recipe_version
+from tomateto.services.content.domain.records import (
+    compute_recipe_version,
+    normalize_recipe_lines,
+)
 
 router = APIRouter(tags=["internal-content"])
 
@@ -63,7 +67,7 @@ class TasteSourcesRequest(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     post_ids: list[Any] = Field(alias="postIds")
-    purpose: str = "B9"
+    purpose: str | None = None
 
 
 def _parse_unique_post_ids(raw_ids: list[Any]) -> list[int] | None:
@@ -356,17 +360,36 @@ def post_taste_sources(
     session: Annotated[Session, Depends(get_content_session)],
 ) -> JSONResponse:
     """Return authorized taste source fields & recipeVersion for J1 or B9 (D2, zero PII)."""
-    if payload.purpose not in {"J1", "B9"}:
+    if payload.purpose is not None and payload.purpose not in {"J1", "B9"}:
         return JSONResponse(
             {"code": VALIDATION_FAILED, "detailCode": "INVALID_VALUE"},
             status_code=422,
         )
 
-    ok, viewer_id, is_service = _resolve_batch_auth(
-        request, allow_service=(payload.purpose == "J1")
-    )
-    if not ok or (payload.purpose == "J1" and not is_service and viewer_id is None):
+    ok, viewer_id, is_service = _resolve_batch_auth(request, allow_service=True)
+    if not ok:
         return JSONResponse({"code": UNAUTHENTICATED}, status_code=401)
+
+    # Infer purpose when omitted: service caller -> J1, authenticated user -> B9.
+    purpose = payload.purpose
+    if purpose is None:
+        if is_service:
+            purpose = "J1"
+        elif viewer_id is not None:
+            purpose = "B9"
+        else:
+            return JSONResponse({"code": UNAUTHENTICATED}, status_code=401)
+
+    if purpose == "J1":
+        if not is_service:
+            if viewer_id is not None:
+                return JSONResponse({"code": FORBIDDEN}, status_code=403)
+            return JSONResponse({"code": UNAUTHENTICATED}, status_code=401)
+    else:  # purpose == "B9"
+        if is_service:
+            return JSONResponse({"code": FORBIDDEN}, status_code=403)
+        if viewer_id is None:
+            return JSONResponse({"code": UNAUTHENTICATED}, status_code=401)
 
     post_ids = _parse_unique_post_ids(payload.post_ids)
     if post_ids is None:
@@ -395,14 +418,16 @@ def post_taste_sources(
         rec, dish_name = entry
         if rec.is_hidden or rec.user_id in deactivated or rec.user_id in excluded:
             continue
+        norm_ingredients = normalize_recipe_lines(rec.recipe_ingredients)
+        norm_instructions = normalize_recipe_lines(rec.recipe_steps)
         recipe_version = compute_recipe_version(
-            rec.id, rec.content_revision, rec.recipe_ingredients, rec.recipe_steps
+            rec.id, rec.content_revision, norm_ingredients, norm_instructions
         )
         recipe_obj: dict[str, list[str]] | None = None
         if recipe_version is not None:
             recipe_obj = {
-                "ingredients": list(rec.recipe_ingredients),
-                "instructions": list(rec.recipe_steps),
+                "ingredients": norm_ingredients,
+                "instructions": norm_instructions,
             }
         items.append(
             {

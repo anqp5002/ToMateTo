@@ -20,12 +20,38 @@ final class TasteEventTracker {
 
   final List<TasteEventDraft> _queue = <TasteEventDraft>[];
   final Set<String> _sentImpressions = <String>{};
+  String? _trackedUserId;
+  String? _trackedSessionId;
   int _trackedGeneration = -1;
   bool _flushing = false;
 
+  int get queuedCount {
+    _syncGeneration();
+    return _queue.length;
+  }
+
+  void reset() {
+    _queue.clear();
+    _sentImpressions.clear();
+    _trackedUserId = session.userId;
+    _trackedSessionId = session.sessionId;
+    _trackedGeneration = session.generation;
+  }
+
   void _syncGeneration() {
+    final accountOrSessionChanged =
+        _trackedUserId != session.userId ||
+        _trackedSessionId != session.sessionId;
+    if (accountOrSessionChanged) {
+      // Always drop queued events and dedup state on logout, login, account switch, or session reset.
+      _queue.clear();
+      _sentImpressions.clear();
+      _trackedUserId = session.userId;
+      _trackedSessionId = session.sessionId;
+      _trackedGeneration = session.generation;
+      return;
+    }
     if (_trackedGeneration != session.generation) {
-      // Clear stale impressions/pending events when account or session resets.
       if (!session.isLoggedIn) {
         _queue.clear();
         _sentImpressions.clear();
@@ -41,7 +67,13 @@ final class TasteEventTracker {
     if (!session.isLoggedIn) {
       return const Result.success(<TasteReceipt>[]);
     }
+    final owner = session.userId;
+    final sid = session.sessionId;
     final result = await session.gateway.recordEvents(<TasteEventDraft>[event]);
+    if (session.userId != owner || session.sessionId != sid) {
+      _syncGeneration();
+      return result;
+    }
     if (result is Failure<List<TasteReceipt>>) {
       // Keep event queued for retry with the exact same eventId while session is alive.
       if (!_queue.any((e) => e.eventId == event.eventId)) {
@@ -73,10 +105,11 @@ final class TasteEventTracker {
     _flushing = true;
     final batch = _queue.take(30).toList(growable: false);
     final owner = session.userId;
+    final sid = session.sessionId;
     try {
       final result = await session.gateway.recordEvents(batch);
-      if (session.userId != owner) {
-        _queue.clear();
+      if (session.userId != owner || session.sessionId != sid) {
+        _syncGeneration();
         return;
       }
       if (result is Success<List<TasteReceipt>>) {
@@ -111,6 +144,7 @@ final class TasteImpressionGate extends StatefulWidget {
 
 final class _TasteImpressionGateState extends State<TasteImpressionGate> {
   Timer? _dwellTimer;
+  ScrollPosition? _scrollPosition;
   bool _reported = false;
 
   @override
@@ -121,8 +155,24 @@ final class _TasteImpressionGateState extends State<TasteImpressionGate> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextPosition = Scrollable.maybeOf(context)?.position;
+    if (_scrollPosition != nextPosition) {
+      _scrollPosition?.removeListener(_evaluate);
+      _scrollPosition = nextPosition;
+      _scrollPosition?.addListener(_evaluate);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _evaluate());
+  }
+
+  @override
   void didUpdateWidget(TasteImpressionGate oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.tracker != widget.tracker) {
+      oldWidget.tracker.session.removeListener(_evaluate);
+      widget.tracker.session.addListener(_evaluate);
+    }
     if (oldWidget.token != widget.token || oldWidget.postId != widget.postId) {
       _cancelTimer();
       _reported = false;
@@ -132,6 +182,8 @@ final class _TasteImpressionGateState extends State<TasteImpressionGate> {
 
   @override
   void dispose() {
+    _scrollPosition?.removeListener(_evaluate);
+    _scrollPosition = null;
     widget.tracker.session.removeListener(_evaluate);
     _cancelTimer();
     super.dispose();
@@ -155,14 +207,31 @@ final class _TasteImpressionGateState extends State<TasteImpressionGate> {
     final size = renderObject.size;
     if (size.height <= 0 || size.width <= 0) return false;
     final topLeft = renderObject.localToGlobal(Offset.zero);
-    final bottomRight = renderObject.localToGlobal(
-      Offset(size.width, size.height),
+    final cardRect = Rect.fromLTWH(
+      topLeft.dx,
+      topLeft.dy,
+      size.width,
+      size.height,
     );
     final screen = MediaQuery.sizeOf(context);
-    final visibleTop = topLeft.dy.clamp(0.0, screen.height);
-    final visibleBottom = bottomRight.dy.clamp(0.0, screen.height);
-    final visibleHeight = (visibleBottom - visibleTop).clamp(0.0, size.height);
-    return (visibleHeight / size.height) >= 0.5;
+    Rect viewport = Rect.fromLTWH(0, 0, screen.width, screen.height);
+    final scrollableRender = Scrollable.maybeOf(context)?.context
+        .findRenderObject();
+    if (scrollableRender is RenderBox && scrollableRender.hasSize) {
+      final sTopLeft = scrollableRender.localToGlobal(Offset.zero);
+      final sRect = Rect.fromLTWH(
+        sTopLeft.dx,
+        sTopLeft.dy,
+        scrollableRender.size.width,
+        scrollableRender.size.height,
+      );
+      viewport = viewport.intersect(sRect);
+    }
+    final visible = cardRect.intersect(viewport);
+    if (visible.width <= 0 || visible.height <= 0) return false;
+    final visibleRatio =
+        (visible.width * visible.height) / (size.width * size.height);
+    return visibleRatio >= 0.5;
   }
 
   void _evaluate() {
@@ -184,13 +253,5 @@ final class _TasteImpressionGateState extends State<TasteImpressionGate> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return NotificationListener<ScrollNotification>(
-      onNotification: (_) {
-        _evaluate();
-        return false;
-      },
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) => widget.child;
 }

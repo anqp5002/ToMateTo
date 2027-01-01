@@ -5,6 +5,7 @@ import '../../core/result/result.dart';
 import 'taste_events.dart';
 import 'taste_models.dart';
 import 'taste_session_controller.dart';
+import 'meal_ranking.dart';
 
 /// D1 controller for the "Hợp khẩu vị" feed tab, fully decoupled from `FeedController` (LATEST/TRENDING).
 final class TasteFeedController extends ChangeNotifier {
@@ -22,7 +23,18 @@ final class TasteFeedController extends ChangeNotifier {
   bool _busy = false;
   AppFailure? _failure;
   int _lastGeneration = -1;
+  bool _disposed = false;
   int _requestToken = 0;
+  ({String token, String reason})? _choice;
+  String? _firstToken;
+  String? get preferredToken =>
+      session.trail.enabled ? _choice?.token ?? _firstToken : _firstToken;
+  String? reasonFor(String token) =>
+      session.trail.enabled && _choice?.token == token ? _choice?.reason : null;
+  void _clearPick() {
+    _choice = null;
+    _firstToken = null;
+  }
 
   List<TasteHit> get hits => List<TasteHit>.unmodifiable(_hits);
   TasteStrategy get strategy => _strategy;
@@ -33,13 +45,21 @@ final class TasteFeedController extends ChangeNotifier {
 
   void _onSessionChanged() {
     // Immediately prune newly hidden posts from loaded pages without waiting for a reload.
+    if (!session.trail.enabled && _choice != null) {
+      _choice = null;
+      notifyListeners();
+    }
     final before = _hits.length;
     _hits.removeWhere((h) => session.isHidden(h.post.id));
     if (_hits.length != before) {
+      _choice = null;
       _cursor = null; // Invalidate stale cursor when hidden set changes.
       notifyListeners();
     }
     if (_lastGeneration != session.generation) {
+      _clearPick();
+      _hits.clear();
+      _strategy = TasteStrategy.empty;
       _lastGeneration = session.generation;
       refresh();
     }
@@ -48,6 +68,7 @@ final class TasteFeedController extends ChangeNotifier {
   Future<void> refresh() => loadMore(replace: true);
 
   Future<void> loadMore({bool replace = false, int autoFollowDepth = 0}) async {
+    if (_disposed) return;
     if (_busy && !replace && autoFollowDepth == 0) return;
     if (!replace && !_hasNext) return;
     final token = ++_requestToken;
@@ -68,7 +89,11 @@ final class TasteFeedController extends ChangeNotifier {
       first: 10,
       after: replace ? null : _cursor,
     );
-    if (token != _requestToken || expectedGen != session.generation) return;
+    if (_disposed ||
+        token != _requestToken ||
+        expectedGen != session.generation) {
+      return;
+    }
 
     _busy = false;
     var added = 0;
@@ -80,11 +105,21 @@ final class TasteFeedController extends ChangeNotifier {
         final existing = replace
             ? <String>{}
             : _hits.map((h) => h.post.id).toSet();
-        if (replace) _hits.clear();
+        if (replace) {
+          _clearPick();
+          _hits.clear();
+        }
         for (final hit in value.hits) {
           if (!session.isHidden(hit.post.id) && existing.add(hit.post.id)) {
             _hits.add(hit);
             added++;
+          }
+        }
+        if (_firstToken == null && _hits.isNotEmpty) {
+          final ranked = mealOptions(_hits, _strategy, session);
+          if (ranked.isNotEmpty) {
+            _firstToken = ranked.first.token;
+            _choice = session.trail.take(ranked);
           }
         }
         _failure = null;
@@ -138,6 +173,8 @@ final class TasteFeedController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _requestToken++;
     session.removeListener(_onSessionChanged);
     super.dispose();
   }

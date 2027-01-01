@@ -178,7 +178,7 @@ NOTIFICATION_OPS = ("Unread",)
 TASTE_OPS = (
     "MyTaste",
     "ChangeTaste",
-    "BrowseTaste",
+    "BrowseTasteHydrated",
     "DetailTaste",
     "AdjustRecipe",
     "DiscardDraft",
@@ -232,7 +232,7 @@ def test_all_fe_operations_are_valid_against_serving_schemas() -> None:
         # Notification and Taste are served by their federation subgraphs / supergraph.
         if op.name in NOTIFICATION_OPS:
             target = notification_schema._schema
-        elif op.name == "BrowseTaste":
+        elif op.name == "BrowseTasteHydrated":
             target = composed
         elif op.name in TASTE_OPS:
             target = discovery_schema._schema

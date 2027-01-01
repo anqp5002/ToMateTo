@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from tomateto.service_kit.db import make_engine, session_factory
 from tomateto.service_kit.errors import (
     CONFLICT,
+    FORBIDDEN,
     INTEGRATION_UNAVAILABLE,
     UNAUTHENTICATED,
     VALIDATION_FAILED,
@@ -31,6 +32,7 @@ from tomateto.service_kit.principal import (
 from tomateto.services.discovery.business.config import AssistantConfig
 from tomateto.services.discovery.business.taste_analyzer import (
     AnalyzerConflictError,
+    AnalyzerTimeoutError,
     AnalyzerUnavailableError,
     AnalyzerValidationError,
     TasteAnalyzerService,
@@ -172,14 +174,14 @@ def _resolve_analyzer(request: Request) -> TasteAnalyzerService:
     existing = getattr(request.app.state, "taste_analyzer_service", None)
     if isinstance(existing, TasteAnalyzerService):
         return existing
-    created = TasteAnalyzerService()
+    created = TasteAnalyzerService.from_env()
     request.app.state.taste_analyzer_service = created
     return created
 
 
 @router.post("/internal/v2/taste/analyze")
 async def post_taste_analyze_v2(request: Request) -> JSONResponse:
-    """D3 internal taste analyzer endpoint (`schemaVersion=2`, private service auth)."""
+    """D3 internal taste analyzer endpoint (`schemaVersion=2`, private service auth only)."""
     key = _resolve_signing_key(request)
     header = request.headers.get("x-principal")
     req_id = request.headers.get("x-request-id", "")
@@ -190,8 +192,9 @@ async def post_taste_analyze_v2(request: Request) -> JSONResponse:
         key,
         allowed_services=frozenset({"discovery", "j1", "taste"}),
     )
-    principal = verify(header, key) if service is None else None
-    if service is None and principal is None:
+    if service is None:
+        if verify(header, key) is not None:
+            return JSONResponse({"code": FORBIDDEN}, status_code=403)
         return JSONResponse({"code": UNAUTHENTICATED}, status_code=401)
 
     raw_bytes = await request.body()
@@ -211,6 +214,8 @@ async def post_taste_analyze_v2(request: Request) -> JSONResponse:
         return JSONResponse({"code": VALIDATION_FAILED}, status_code=422)
     except AnalyzerConflictError:
         return JSONResponse({"code": CONFLICT}, status_code=409)
+    except AnalyzerTimeoutError:
+        return JSONResponse({"code": INTEGRATION_UNAVAILABLE}, status_code=504)
     except AnalyzerUnavailableError:
         return JSONResponse({"code": INTEGRATION_UNAVAILABLE}, status_code=503)
 

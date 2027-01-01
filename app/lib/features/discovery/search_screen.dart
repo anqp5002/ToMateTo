@@ -50,6 +50,9 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   List<SearchHit>? _results;
   List<TasteHit>? _tasteHits;
   TasteStrategy? _tasteStrategy;
+  String? _tasteEndCursor;
+  bool _tasteHasNextPage = false;
+  bool _loadingMoreTaste = false;
   bool _tasteFilterActive = false;
   bool _loading = false;
   FailureKind? _failure;
@@ -76,8 +79,12 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     _type = next;
     _request++;
     _loading = false;
+    _loadingMoreTaste = false;
     _failure = null;
     _results = null;
+    _tasteHits = null;
+    _tasteEndCursor = null;
+    _tasteHasNextPage = false;
     _tooShort = false;
     _lastQuery = '';
     input.text = widget.initialQuery;
@@ -134,7 +141,11 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     if (query.characters.length < 2) {
       _request++;
       _results = null;
+      _tasteHits = null;
+      _tasteEndCursor = null;
+      _tasteHasNextPage = false;
       _loading = false;
+      _loadingMoreTaste = false;
       _failure = null;
       setState(() {
         _tooShort = true;
@@ -145,13 +156,19 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     setState(() {
       _tooShort = false;
       _loading = true;
+      _loadingMoreTaste = false;
       _lastQuery = query;
       _failure = null;
       _results = null;
       _tasteHits = null;
       _tasteStrategy = null;
+      _tasteEndCursor = null;
+      _tasteHasNextPage = false;
     });
-    if (updateUrl) widget.onQueryChanged?.call(query, _type);
+    if (updateUrl) {
+      widget.onQueryChanged?.call(query, _type);
+      widget.tasteSession?.trail.search(query);
+    }
 
     final ts = widget.tasteSession;
     if (_tasteFilterActive && ts != null) {
@@ -171,9 +188,13 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
             _tasteHits = value.hits
                 .where((h) => !ts.isHidden(h.post.id))
                 .toList();
+            _tasteEndCursor = value.endCursor;
+            _tasteHasNextPage = value.hasNextPage;
             _failure = null;
           case Failure<TastePage>(:final failure):
             _tasteHits = null;
+            _tasteEndCursor = null;
+            _tasteHasNextPage = false;
             _failure = failure.kind;
         }
       });
@@ -195,6 +216,53 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
       _failure = result is Failure<List<SearchHit>>
           ? result.failure.kind
           : null;
+    });
+  }
+
+  Future<void> _loadMoreTaste() async {
+    final ts = widget.tasteSession;
+    final cursor = _tasteEndCursor;
+    if (!_tasteFilterActive ||
+        ts == null ||
+        _loading ||
+        _loadingMoreTaste ||
+        !_tasteHasNextPage ||
+        cursor == null ||
+        cursor.isEmpty) {
+      return;
+    }
+    final request = _request;
+    final gen = ts.generation;
+    final query = _lastQuery;
+    setState(() {
+      _loadingMoreTaste = true;
+      _failure = null;
+    });
+    final res = await ts.gateway.browse(
+      surface: TasteSurface.search,
+      sessionId: ts.sessionId,
+      intent: ts.intent,
+      query: query,
+      after: cursor,
+    );
+    if (!mounted || request != _request || gen != ts.generation) return;
+    setState(() {
+      _loadingMoreTaste = false;
+      switch (res) {
+        case Success<TastePage>(:final value):
+          final current = List<TasteHit>.from(_tasteHits ?? const <TasteHit>[]);
+          final seen = current.map((h) => h.post.id).toSet();
+          for (final hit in value.hits) {
+            if (!ts.isHidden(hit.post.id) && seen.add(hit.post.id)) {
+              current.add(hit);
+            }
+          }
+          _tasteHits = current;
+          _tasteEndCursor = value.endCursor;
+          _tasteHasNextPage = value.hasNextPage;
+        case Failure<TastePage>(:final failure):
+          _failure = failure.kind;
+      }
     });
   }
 
@@ -308,7 +376,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                                 builder: (dialog) => AlertDialog(
                                   title: const Text('Rời chế độ lọc khẩu vị?'),
                                   content: const Text(
-                                    'Chuyển sang tìm Món hoặc Quán sẽ tạm tắt bộ lọc khẩu vị đang áp dụng.',
+                                    'Tìm theo món hoặc quán sẽ tạm tắt bộ lọc vị',
                                   ),
                                   actions: <Widget>[
                                     TextButton(
@@ -333,8 +401,11 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                               }
                               _request++;
                               _loading = false;
+                              _loadingMoreTaste = false;
                               _results = null;
                               _tasteHits = null;
+                              _tasteEndCursor = null;
+                              _tasteHasNextPage = false;
                               _failure = null;
                             });
                             if (input.text.trim().isNotEmpty) {
@@ -347,34 +418,41 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                 ),
               if (widget.tasteSession case final ts?) ...<Widget>[
                 const SizedBox(height: AppTokens.space12),
-                Row(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    FilterChip(
-                      label: const Text('Hợp khẩu vị'),
-                      selected: _tasteFilterActive,
-                      onSelected: (enabled) {
-                        setState(() {
-                          _tasteFilterActive = enabled;
-                          if (enabled && _type != 'POST') {
-                            _type = 'POST';
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilterChip(
+                        label: const Text('Hợp khẩu vị'),
+                        selected: _tasteFilterActive,
+                        onSelected: (enabled) {
+                          setState(() {
+                            _tasteFilterActive = enabled;
+                            if (enabled && _type != 'POST') {
+                              _type = 'POST';
+                            }
+                            _results = null;
+                            _tasteHits = null;
+                            _tasteEndCursor = null;
+                            _tasteHasNextPage = false;
+                            _loadingMoreTaste = false;
+                          });
+                          if (input.text.trim().characters.length >= 2) {
+                            _search(input.text);
                           }
-                          _results = null;
-                          _tasteHits = null;
-                        });
-                        if (input.text.trim().characters.length >= 2) {
-                          _search(input.text);
-                        }
-                      },
+                        },
+                      ),
                     ),
-                    const SizedBox(width: AppTokens.space8),
-                    Expanded(child: TasteIntentBar(session: ts, compact: true)),
+                    const SizedBox(height: AppTokens.space8),
+                    TasteIntentBar(session: ts, compact: true),
                   ],
                 ),
                 if (_tasteFilterActive)
                   const Padding(
                     padding: EdgeInsets.only(top: AppTokens.space8),
                     child: Text(
-                      'Đang lọc theo khẩu vị trên phạm vi Bài viết (không trộn mục Món/Quán chưa lọc).',
+                      'Chỉ lọc vị trong bài viết',
                       style: TextStyle(
                         fontSize: AppTokens.label,
                         color: AppTokens.muted,
@@ -382,7 +460,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                     ),
                   ),
               ],
-              if (hits.isEmpty)
+              if (hits.isEmpty && (_tasteHits?.isEmpty ?? true))
                 const Padding(
                   padding: EdgeInsets.only(
                     top: AppTokens.space12,
@@ -445,7 +523,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                       const SizedBox(height: AppTokens.space8),
                       Text(
                         widget.tasteSession?.hasHardConstraint == true
-                            ? 'Có thể có bài về “$_lastQuery”, nhưng không có bài nào thỏa bộ lọc khẩu vị hiện tại.'
+                            ? 'Chưa có bài về “$_lastQuery” phù hợp với vị bạn chọn'
                             : 'Không tìm thấy bài viết phù hợp với “$_lastQuery”.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
@@ -497,43 +575,65 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                               in _tasteHits!.indexed) ...<Widget>[
                             if (idx > 0)
                               const Divider(height: 1, color: AppTokens.border),
-                            ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: AppTokens.space16,
-                                vertical: AppTokens.space8,
-                              ),
-                              title: Text(
-                                hit.post.dishName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTokens.ink,
-                                ),
-                              ),
-                              subtitle: Text(
-                                [
-                                  if (hit.matchScore != null)
-                                    'Hợp ${hit.matchScore!.toStringAsFixed(0)}%',
-                                  hit.shortReasonText(),
-                                ].join(' · '),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: AppTokens.label,
-                                  color: AppTokens.muted,
-                                ),
-                              ),
-                              trailing: const Icon(
-                                Icons.chevron_right_rounded,
-                                color: AppTokens.muted,
-                              ),
-                              onTap: widget.onOpenPost == null
-                                  ? null
-                                  : () => widget.onOpenPost!(hit.post.id),
+                            Builder(
+                              builder: (_) {
+                                final tile = ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: AppTokens.space16,
+                                    vertical: AppTokens.space8,
+                                  ),
+                                  title: Text(
+                                    hit.post.dishName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTokens.ink,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    hit.shortReasonText(),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: AppTokens.label,
+                                      color: AppTokens.muted,
+                                    ),
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: AppTokens.muted,
+                                  ),
+                                  onTap: widget.onOpenPost == null
+                                      ? null
+                                      : () => widget.onOpenPost!(hit.post.id),
+                                );
+                                final tracker = widget.tasteTracker;
+                                if (tracker == null) return tile;
+                                return TasteImpressionGate(
+                                  key: ValueKey(
+                                    'taste-search-${hit.post.id}-${hit.token}',
+                                  ),
+                                  tracker: tracker,
+                                  token: hit.token,
+                                  postId: hit.post.id,
+                                  child: tile,
+                                );
+                              },
                             ),
                           ],
                         ],
                       ),
                     ),
+                    if (_tasteHasNextPage) ...<Widget>[
+                      const SizedBox(height: AppTokens.space12),
+                      Center(
+                        child: OutlinedButton(
+                          onPressed: _loadingMoreTaste ? null : _loadMoreTaste,
+                          child: Text(
+                            _loadingMoreTaste ? 'Đang tải thêm…' : 'Xem thêm',
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               if (_results?.isEmpty ?? false)

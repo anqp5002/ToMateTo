@@ -24,14 +24,16 @@ import 'social/social_repository.dart';
 import 'taste/taste_editor_screen.dart';
 import 'taste/taste_events.dart';
 import 'taste/taste_session_controller.dart';
+import 'taste/meal_trail.dart';
 
-class AppHome extends StatelessWidget {
+class AppHome extends StatefulWidget {
   const AppHome({
     super.key,
     required this.transport,
     required this.gateway,
     required this.session,
     required this.logout,
+    this.socialRepo,
     this.assistantTransport,
     this.tasteSession,
     this.tasteTracker,
@@ -40,14 +42,24 @@ class AppHome extends StatelessWidget {
   final GraphQLTransport? assistantTransport;
   final GraphQLContentRepository gateway;
   final SessionController session;
+  final SocialRepository? socialRepo;
   final VoidCallback logout;
   final TasteSessionController? tasteSession;
   final TasteEventTracker? tasteTracker;
 
   @override
+  State<AppHome> createState() => _AppHomeState();
+}
+
+class _AppHomeState extends State<AppHome> {
+  late final SocialRepository _repo =
+      widget.socialRepo ?? SocialRepository(widget.transport);
+  bool _openingPost = false;
+
+  @override
   Widget build(BuildContext context) {
-    final uid = session.userId;
-    final repo = SocialRepository(transport);
+    final uid = widget.session.userId;
+    final repo = _repo;
     final nav = Navigator.of(context);
     void login() => context.go('/login');
     Future<void> page(Widget child) async {
@@ -55,45 +67,33 @@ class AppHome extends StatelessWidget {
     }
 
     late final Widget Function(PostData) actions;
-    Future<bool?> openPost(String id) {
-      return nav.push<bool>(
-        MaterialPageRoute<bool>(
-          builder: (_) => PostDetailScreen(
-            id: id,
-            gateway: gateway,
-            viewerId: uid,
-            actions: actions,
-            tasteSession: tasteSession,
-            tasteTracker: tasteTracker,
+    Future<bool?> openPost(String id) async {
+      if (_openingPost) return null;
+      _openingPost = true;
+      try {
+        return await nav.push<bool>(
+          MaterialPageRoute<bool>(
+            builder: (_) => PostDetailScreen(
+              id: id,
+              gateway: widget.gateway,
+              viewerId: uid,
+              actions: actions,
+              tasteSession: widget.tasteSession,
+              tasteTracker: widget.tasteTracker,
+            ),
           ),
-        ),
-      );
+        );
+      } finally {
+        _openingPost = false;
+      }
     }
 
     Future<void> openTasteEditor() async {
-      final ts = tasteSession;
+      final ts = widget.tasteSession;
       if (ts == null || uid == null) return;
       await nav.push<void>(
         MaterialPageRoute<void>(builder: (_) => TasteEditorScreen(session: ts)),
       );
-    }
-
-    Future<void> profile(String id) async {
-      final controller = ProfileController(
-        ProfileRepository(transport),
-        userId: id,
-      );
-      await page(
-        ProfileScreen(
-          controller: controller,
-          isOwner: uid == id,
-          onOpenPost: (postId) => openPost(postId),
-          onOpenTasteProfile: uid == id && tasteSession != null
-              ? openTasteEditor
-              : null,
-        ),
-      );
-      controller.dispose();
     }
 
     Future<void> collection(CollectionSummary item) async {
@@ -127,59 +127,96 @@ class AppHome extends StatelessWidget {
       controller.dispose();
     }
 
-    actions = (post) => PostActions(
-      key: ObjectKey(post),
-      post: post,
-      repo: repo,
-      login: login,
-      requiresLogin: uid == null,
-      openAuthor: () => profile(post.author['id'] as String),
-      openSaved: (id) async {
-        final r = await repo.findCollection(id);
-        if (!context.mounted) return;
-        if (r is Success<CollectionSummary?> && r.value != null) {
-          await collection(r.value!);
-        } else {
-          await collections();
-        }
-      },
-    );
+    Future<void> profile(String id) async {
+      final controller = ProfileController(
+        ProfileRepository(widget.transport),
+        userId: id,
+      );
+      await page(
+        ProfileScreen(
+          controller: controller,
+          isOwner: uid == id,
+          onOpenPost: (postId) => openPost(postId),
+          onOpenTasteProfile: uid == id && widget.tasteSession != null
+              ? openTasteEditor
+              : null,
+          onOpenCollections: uid == id ? collections : null,
+        ),
+      );
+      controller.dispose();
+    }
+
+    actions = (post) {
+      final currentSession = widget.tasteSession?.sessionId;
+      return PostActions(
+        onSaveChanged: (saved) {
+          final ts = widget.tasteSession;
+          if (!mounted ||
+              ts == null ||
+              ts.sessionId != currentSession ||
+              ts.userId != uid) {
+            return;
+          }
+          if (saved) {
+            ts.trail.open(post, MealGoal.saved);
+          } else {
+            ts.trail.unsave(post.id);
+          }
+        },
+        key: ObjectKey(post),
+        post: post,
+        repo: repo,
+        login: login,
+        requiresLogin: uid == null,
+        openAuthor: () => profile(post.author['id'] as String),
+        openSaved: (id) async {
+          final r = await repo.findCollection(id);
+          if (!context.mounted) return;
+          if (r is Success<CollectionSummary?> && r.value != null) {
+            await collection(r.value!);
+          } else {
+            await collections();
+          }
+        },
+      );
+    };
     return ContentHome(
+      preferTaste: true,
       key: ValueKey(uid),
-      gateway: gateway,
-      session: session,
+      gateway: widget.gateway,
+      session: widget.session,
       viewerId: uid,
       openPost: openPost,
       actions: actions,
-      tasteSession: tasteSession,
-      tasteTracker: tasteTracker,
-      headerActions: [
-        IconButton(
-          tooltip: 'Tìm kiếm',
-          icon: const Icon(Icons.search),
-          onPressed: () => page(
-            DiscoverySearchScreen(
-              repository: DiscoverySearchRepository(transport),
-              onOpenPost: (id) => openPost(id),
-              tasteSession: tasteSession,
-              tasteTracker: tasteTracker,
-            ),
-          ),
+      tasteSession: widget.tasteSession,
+      tasteTracker: widget.tasteTracker,
+      onOpenSearch: () => page(
+        DiscoverySearchScreen(
+          repository: DiscoverySearchRepository(widget.transport),
+          onOpenPost: (id) => openPost(id),
+          tasteSession: widget.tasteSession,
+          tasteTracker: widget.tasteTracker,
         ),
+      ),
+      headerActions: [
         IconButton(
           tooltip: 'Khám phá',
           icon: const Icon(Icons.explore_outlined),
           onPressed: () => page(
             Explore(
-              transport: transport,
-              assistantTransport: assistantTransport,
+              transport: widget.transport,
+              assistantTransport: widget.assistantTransport,
               loggedIn: uid != null,
               login: login,
-              tasteSession: tasteSession,
-              tasteTracker: tasteTracker,
+              tasteSession: widget.tasteSession,
+              tasteTracker: widget.tasteTracker,
               onDraft: (draft) => nav.push(
                 MaterialPageRoute<Object?>(
-                  builder: (_) => ComposeScreen(gateway: gateway, draft: draft),
+                  builder: (_) => ComposeScreen(
+                    gateway: widget.gateway,
+                    draft: draft,
+                    onOpenPost: (id) => openPost(id),
+                  ),
                 ),
               ),
               onOpenPost: (id) => openPost(id),
@@ -192,7 +229,7 @@ class AppHome extends StatelessWidget {
             icon: const Icon(Icons.notifications_outlined),
             onPressed: () => page(
               NotificationScreen(
-                api: transport,
+                api: widget.transport,
                 onOpen: (target, id) async {
                   if (target == NotificationTarget.post) {
                     await openPost(id);
@@ -216,13 +253,13 @@ class AppHome extends StatelessWidget {
               } else if (choice == 'profile') {
                 profile(uid);
               } else {
-                logout();
+                widget.logout();
               }
             },
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'profile',
-                child: Text('Hồ sơ · ${session.displayName ?? ''}'),
+                child: Text('Hồ sơ · ${widget.session.displayName ?? ''}'),
               ),
               const PopupMenuItem(
                 value: 'collections',
@@ -245,12 +282,14 @@ class PostActions extends StatefulWidget {
     required this.login,
     required this.openSaved,
     required this.openAuthor,
+    this.onSaveChanged,
     this.requiresLogin = false,
   });
   final PostData post;
   final SocialRepository repo;
   final VoidCallback login, openAuthor;
   final ValueChanged<String> openSaved;
+  final ValueChanged<bool>? onSaveChanged;
   final bool requiresLogin;
   @override
   State<PostActions> createState() => _PostActionsState();
@@ -283,6 +322,7 @@ class _PostActionsState extends State<PostActions> {
         controller: save,
         onAuthRequired: widget.login,
         onViewCollection: widget.openSaved,
+        onSaveChanged: widget.onSaveChanged,
         requiresLogin: widget.requiresLogin,
       ),
       if (widget.post.author['id'] is String)

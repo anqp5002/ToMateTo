@@ -92,7 +92,7 @@ class HttpVisibilityBatchGateway:
 
 
 class FallbackLocalVisibilityGateway:
-    """Dev fallback when `CONTENT_SERVICE_URL` is unset (never skips hidden/blocked filters)."""
+    """Test-only visibility stub (injectable in unit tests; never used as production default)."""
 
     def __init__(self, allowed_revisions: Mapping[int, int] | None = None) -> None:
         self._allowed = dict(allowed_revisions) if allowed_revisions is not None else None
@@ -104,6 +104,63 @@ class FallbackLocalVisibilityGateway:
                 int(pid): self._allowed[int(pid)] for pid in post_ids if int(pid) in self._allowed
             }
         return {int(pid): 1 for pid in post_ids}
+
+
+class UnconfiguredVisibilityGateway:
+    """Fail-closed default when `CONTENT_SERVICE_URL` is unset in production."""
+
+    def check_visibility(self, post_ids: Sequence[int], *, ctx: RequestContext) -> dict[int, int]:
+        _ = ctx
+        if not post_ids:
+            return {}
+        raise IntegrationError("Cổng kiểm tra quyền xem bài viết chưa được cấu hình.")
+
+
+class HttpSocialInteractionsReconciler:
+    """Calls Social `POST /internal/social/interactions/batch` for H4 worker reconciliation."""
+
+    def __init__(self, client: InternalClient, *, service: str = "taste") -> None:
+        self._client = client
+        self._service = service
+
+    def __call__(
+        self, pairs: Sequence[tuple[int, int]]
+    ) -> dict[tuple[int, int], tuple[bool, bool]]:
+        unique_pairs = list(dict.fromkeys((int(uid), int(pid)) for uid, pid in pairs))
+        if not unique_pairs:
+            return {}
+        resolved: dict[tuple[int, int], tuple[bool, bool]] = {}
+        for i in range(0, len(unique_pairs), 50):
+            chunk = unique_pairs[i : i + 50]
+            expected = set(chunk)
+            payload = self._client.post_service(
+                "/internal/social/interactions/batch",
+                {"pairs": [{"userId": str(uid), "postId": str(pid)} for uid, pid in chunk]},
+                service=self._service,
+            )
+            items = payload.get("items")
+            if not isinstance(items, list):
+                raise IntegrationError("Phản hồi đối soát tương tác Social không hợp lệ.")
+            seen_in_chunk: set[tuple[int, int]] = set()
+            for item in items:
+                if not isinstance(item, Mapping):
+                    raise IntegrationError("Bản ghi tương tác Social không hợp lệ.")
+                try:
+                    pair_key = (int(str(item["userId"])), int(str(item["postId"])))
+                except (KeyError, ValueError, TypeError) as exc:
+                    raise IntegrationError("Cặp userId/postId từ Social không hợp lệ.") from exc
+                liked = item.get("liked")
+                saved = item.get("saved")
+                if (
+                    pair_key not in expected
+                    or pair_key in seen_in_chunk
+                    or type(liked) is not bool
+                    or type(saved) is not bool
+                ):
+                    raise IntegrationError("Dữ liệu đối soát Social chứa cặp sai hoặc trùng.")
+                seen_in_chunk.add(pair_key)
+                resolved[pair_key] = (liked, saved)
+        return resolved
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,6 +256,7 @@ def _verify_cursor(raw: str, key: bytes) -> dict[str, Any]:
 def _scope_fingerprint(
     *,
     owner_id: int | None,
+    session_id: str,
     surface: str,
     query: str | None,
     lat: float | None,
@@ -210,6 +268,7 @@ def _scope_fingerprint(
 ) -> str:
     data = {
         "owner": owner_id,
+        "session": session_id,
         "surface": surface,
         "query": query.strip() if query else None,
         "lat": round(lat, 4) if lat is not None else None,
@@ -260,6 +319,7 @@ class TasteBrowseService:
         excluded_user_ids: frozenset[int] = frozenset(),
     ) -> TasteBrowsePageView:
         self._validate_request(req)
+        req_id = ctx.request_id or f"req-{secrets.token_hex(6)}"
         principal: Principal | None = ctx.principal
         owner_id = principal.user_id if principal is not None else None
         now = self._clock.now()
@@ -285,6 +345,7 @@ class TasteBrowseService:
 
         scope_fp = _scope_fingerprint(
             owner_id=owner_id,
+            session_id=req.session_id,
             surface=req.surface,
             query=req.query,
             lat=center_lat,
@@ -361,7 +422,7 @@ class TasteBrowseService:
 
         if not visible_seeds:
             return TasteBrowsePageView(
-                request_id=ctx.request_id or "",
+                request_id=req_id,
                 strategy="EMPTY",
                 policy_version=policy_version,
                 used_default_location=used_default_location,
@@ -439,7 +500,7 @@ class TasteBrowseService:
 
         if not outcome.hits:
             return TasteBrowsePageView(
-                request_id=ctx.request_id or "",
+                request_id=req_id,
                 strategy="EMPTY",
                 policy_version=policy_version,
                 used_default_location=used_default_location,
@@ -467,28 +528,28 @@ class TasteBrowseService:
 
         views: list[TasteBrowseHitView] = []
         new_seen = sorted(delivered_ids | {h.candidate.post_id for h in page_hits})
-        req_id = ctx.request_id or f"req-{secrets.token_hex(6)}"
         for pos, hit in enumerate(page_hits):
             raw_token = f"th1_{secrets.token_urlsafe(18)}"
-            self._store.save_exposure(
-                TasteExposureRecord(
-                    token_hash=hash_token(raw_token),
-                    request_id=req_id,
-                    owner_id=owner_id,
-                    session_id=req.session_id,
-                    post_id=hit.candidate.post_id,
-                    surface=req.surface,
-                    position=len(delivered_ids) + pos,
-                    strategy=strategy,
-                    policy_version=policy_version,
-                    snapshot_id=snapshot_id,
-                    recipe_version=None,
-                    dish_id=hit.candidate.dish_id,
-                    content_revision=hit.candidate.content_revision,
-                    expires_at=now + TOKEN_TTL,
-                    created_at=now,
+            if owner_id is not None:
+                self._store.save_exposure(
+                    TasteExposureRecord(
+                        token_hash=hash_token(raw_token),
+                        request_id=req_id,
+                        owner_id=owner_id,
+                        session_id=req.session_id,
+                        post_id=hit.candidate.post_id,
+                        surface=req.surface,
+                        position=len(delivered_ids) + pos,
+                        strategy=strategy,
+                        policy_version=policy_version,
+                        snapshot_id=snapshot_id,
+                        recipe_version=None,
+                        dish_id=hit.candidate.dish_id,
+                        content_revision=hit.candidate.content_revision,
+                        expires_at=now + TOKEN_TTL,
+                        created_at=now,
+                    )
                 )
-            )
             place: TasteBrowsePlace | None = None
             if (
                 hit.candidate.restaurant_id is not None
@@ -520,7 +581,7 @@ class TasteBrowseService:
                     missing_axes=hit.missing_axes,
                 )
             )
-        if views:
+        if views and owner_id is not None:
             self._store.commit()
 
         end_cursor = (
@@ -744,14 +805,15 @@ def refresh_taste_snapshot(
     prev = store.get_active_policy()
     new_version = policy_version or f"H-3.1-{snapshot_id}"
     # Reconcile Social liked/saved signals if reconciler provided (without double-counting).
+    pending_social_pairs = 0
     if social_reconciler is not None:
-        # Refresh affinity for owners who have recent events.
+        # Refresh affinity for ALL owners who have taste events (not only evidence authors).
         post_to_dish = {e.post_id: e.dish_id for e in snap_entries}
-        seen_owners = {ev.author_id for ev in evidence_rows if ev.author_id is not None}
-        for uid in seen_owners:
+        seen_owners = set(store.list_event_owners())
+        for uid in sorted(seen_owners):
             user_events = store.list_user_events(uid)
             by_dish_session: dict[tuple[int, str], tuple[float, float]] = {}
-            pairs = [(uid, ev.post_id) for ev in user_events]
+            pairs = list(dict.fromkeys((uid, ev.post_id) for ev in user_events))
             social_states = social_reconciler(pairs) if pairs else {}
             for uev in user_events:
                 did = post_to_dish.get(uev.post_id)
@@ -764,7 +826,12 @@ def refresh_taste_snapshot(
                 elif uev.action == "MISMATCH":
                     reward = -1.0
                 else:
-                    liked, saved = social_states.get((uid, uev.post_id), (False, False))
+                    # Missing pair must remain pending sync (never assume False/False).
+                    state = social_states.get((uid, uev.post_id))
+                    if state is None:
+                        pending_social_pairs += 1
+                        continue
+                    liked, saved = state
                     if liked or saved:
                         reward = 0.5
                 if reward is not None:
@@ -792,6 +859,7 @@ def refresh_taste_snapshot(
         metrics_json={
             "snapshotRows": len(snap_entries),
             "calibratedUsers": len(user_bias_lookup),
+            "pendingSocialPairs": pending_social_pairs,
         },
         reason=reason,
     )

@@ -20,6 +20,7 @@ import 'features/auth/recovery_screen.dart';
 import 'features/auth/session_controller.dart';
 import 'features/smoke/smoke_controller.dart';
 import 'features/smoke/smoke_screen.dart';
+import 'features/social/social_repository.dart';
 import 'features/taste/taste_events.dart';
 import 'features/taste/taste_repository.dart';
 import 'features/taste/taste_session_controller.dart';
@@ -42,6 +43,7 @@ final class _ToMateToAppState extends State<ToMateToApp>
   late final GoRouter _router;
   late final SmokeController? _smoke;
   late final SessionController _session;
+  SocialRepository? _socialRepo;
   TasteSessionController? _tasteSession;
   TasteEventTracker? _tasteTracker;
   final _navigation = NavigationContext();
@@ -49,6 +51,14 @@ final class _ToMateToAppState extends State<ToMateToApp>
   void _syncTasteAccount() {
     if (!_session.restored) return;
     _tasteSession?.syncAccount(_session.userId);
+  }
+
+  void _clearImperativeRoutesAndTaste() {
+    _tasteSession?.syncAccount(null);
+    _tasteTracker?.reset();
+    _router.routerDelegate.navigatorKey.currentState?.popUntil(
+      (route) => route.isFirst,
+    );
   }
 
   @override
@@ -126,6 +136,7 @@ final class _ToMateToAppState extends State<ToMateToApp>
             onSessionRejected: (token) => _session.handleSessionRejected(token),
           );
     if (transport != null) {
+      _socialRepo = SocialRepository(transport);
       final tasteSession = TasteSessionController(
         gateway: TasteRepository(
           transport,
@@ -156,17 +167,26 @@ final class _ToMateToAppState extends State<ToMateToApp>
           : null,
       home: (context) => ListenableBuilder(
         listenable: _session,
-        builder: (context, _) => transport != null && gateway != null
-            ? AppHome(
-                transport: transport,
-                assistantTransport: assistantTransport,
-                gateway: gateway,
-                session: _session,
-                logout: () => _logout(context),
-                tasteSession: _tasteSession,
-                tasteTracker: _tasteTracker,
-              )
-            : _missingEndpointHome(context),
+        builder: (context, _) {
+          if (transport == null || gateway == null) {
+            return _missingEndpointHome(context);
+          }
+          if (!_session.restored) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return AppHome(
+            transport: transport,
+            assistantTransport: assistantTransport,
+            gateway: gateway,
+            session: _session,
+            socialRepo: _socialRepo,
+            logout: () => _logout(context),
+            tasteSession: _tasteSession,
+            tasteTracker: _tasteTracker,
+          );
+        },
       ),
       authPage: (_, state) => AuthScreen(
         key: ValueKey(state.uri.path),
@@ -200,6 +220,7 @@ final class _ToMateToAppState extends State<ToMateToApp>
         _navigation.clear();
       }
       _smoke?.reset();
+      _clearImperativeRoutesAndTaste();
       _router.go(
         kIsWeb ? webLoginLocation(_navigation.back().path) : '/login',
         extra: true,
@@ -269,6 +290,7 @@ final class _ToMateToAppState extends State<ToMateToApp>
       if (done) {
         _navigation.clear();
         _smoke?.reset();
+        _clearImperativeRoutesAndTaste();
         context.go('/');
         return;
       }
@@ -298,6 +320,7 @@ final class _ToMateToAppState extends State<ToMateToApp>
       if (cleared) {
         _navigation.clear();
         _smoke?.reset();
+        _clearImperativeRoutesAndTaste();
         context.go('/');
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
